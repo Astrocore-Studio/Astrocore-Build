@@ -37,7 +37,7 @@ use crate::combat::{
 use crate::content::groups;
 use crate::damage::DamageableWorldExt;
 use crate::damage::{DamageModifierSet, DamageModify, DamageSpecifier, Damageable};
-use crate::examine::loc;
+use crate::examine::{Examined, loc};
 use crate::fixed_point::FixedPoint2;
 use crate::hands::HandsWorldExt;
 use crate::interaction::InteractionWorldExt;
@@ -175,6 +175,36 @@ pub struct ItemToggleMeleeWeapon {
 
 fn yes() -> bool {
     true
+}
+
+fn hits_left_text() -> String {
+    "examine-battery-hits-left".into()
+}
+fn yellow() -> astrocore_math::Color {
+    astrocore_math::Color::rgba(1.0, 1.0, 0.0, 1.0)
+}
+
+/// Сколько ударов осталось по заряду (`MeleeBatteryHitsLeftComponent`). Цена удара — от
+/// требования заряда (`ModifyHitPowerCostEvent`).
+#[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MeleeBatteryHitsLeft {
+    #[serde(default)]
+    pub hit_power_cost: f32,
+    #[serde(default = "hits_left_text")]
+    pub examine_text: String,
+    #[serde(default = "yellow")]
+    pub color: astrocore_math::Color,
+}
+
+/// Цена удара в заряде (`UpdateHitPowerCost`).
+pub fn update_hit_power_cost(world: &mut World, uid: Entity) {
+    let cost = world
+        .get::<crate::stamina::StaminaDamageOnHitRequiresCharge>(uid)
+        .map_or(0.0, |c| c.required_charge);
+    if let Some(mut component) = world.get_mut::<MeleeBatteryHitsLeft>(uid) {
+        component.hit_power_cost = cost;
+    }
 }
 
 /// Броня: множители урона надетой вещи (`ArmorComponent`).
@@ -692,6 +722,33 @@ fn coordinates((map, position, z): (MapId, Vec2, i16)) -> MapCoordinates {
 }
 
 pub fn install(world: &mut World, side: Side) {
+    world.register_data_component::<MeleeBatteryHitsLeft>();
+    world.register_net_serde::<MeleeBatteryHitsLeft>();
+    world.subscribe::<MeleeBatteryHitsLeft, Examined>(|world, uid, event| {
+        let Some(component) = world.get::<MeleeBatteryHitsLeft>(uid).cloned() else {
+            return;
+        };
+        // Как в SS14 (`GetRemainingUses`): цена 0 — ноль ударов; заряд только своей батареи.
+        let count = if component.hit_power_cost <= 0.0
+            || world.get::<crate::power::Battery>(uid).is_none()
+        {
+            0
+        } else {
+            (crate::battery::charge(world, uid) / component.hit_power_cost) as i64
+        };
+        let text = loc(
+            world,
+            &component.examine_text,
+            &[
+                ("color", component.color.to_hex().into()),
+                ("count", count.into()),
+            ],
+        );
+        event.push_markup(text, 0);
+    });
+    world.subscribe::<MeleeBatteryHitsLeft, astrocore_ecs::MapInit>(|world, uid, _| {
+        update_hit_power_cost(world, uid);
+    });
     world.register_data_component::<DisarmMalus>();
     world.register_data_component::<DisarmProne>();
     world.register_data_component::<BonusMeleeDamage>();

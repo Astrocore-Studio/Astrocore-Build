@@ -147,6 +147,40 @@ pub fn change_charge(world: &mut World, entity: Entity, amount: f32) -> f32 {
     delta
 }
 
+/// Батарея сущности или батарейка в её слоте (`GetChargeEvent`/`ChangeChargeEvent` с
+/// пересылкой `PowerCellSystem.Relay`).
+pub fn charge_source(world: &World, entity: Entity) -> Option<Entity> {
+    if world.get::<Battery>(entity).is_some() {
+        return Some(entity);
+    }
+    crate::power_cell::battery_in_slot(world, entity)
+}
+
+/// Заряд и ёмкость сущности или её батарейки (`GetCharge(EntityUid)`).
+pub fn device_charge(world: &World, entity: Entity) -> (f32, f32) {
+    let Some(source) = charge_source(world, entity) else {
+        return (0.0, 0.0);
+    };
+    let max = world.get::<Battery>(source).map_or(0.0, |b| b.max_charge);
+    (charge(world, source), max)
+}
+
+/// Изменить заряд сущности или её батарейки (`ChangeCharge(EntityUid)`).
+pub fn change_device_charge(world: &mut World, entity: Entity, amount: f32) -> f32 {
+    match charge_source(world, entity) {
+        Some(source) => change_charge(world, source, amount),
+        None => 0.0,
+    }
+}
+
+/// Потратить, если хватает (`TryUseCharge(EntityUid)`).
+pub fn try_use_device_charge(world: &mut World, entity: Entity, amount: f32) -> bool {
+    match charge_source(world, entity) {
+        Some(source) => try_use_charge(world, source, amount),
+        None => false,
+    }
+}
+
 /// Потратить заряд (`UseCharge`).
 pub fn use_charge(world: &mut World, entity: Entity, amount: f32) -> f32 {
     if amount <= 0.0 {

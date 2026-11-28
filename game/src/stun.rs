@@ -175,6 +175,84 @@ pub struct StunOnContact {
     pub blacklist: EntityWhitelist,
 }
 
+fn one_f32() -> f32 {
+    1.0
+}
+fn projectile_fixture() -> String {
+    "projectile".into()
+}
+
+/// Оглушает, сбивает и замедляет, во что попал (`StunOnCollideComponent`): снаряды
+/// тазеров и брошенное. Времена — секунды.
+#[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StunOnCollide {
+    #[serde(default)]
+    pub stun_amount: f64,
+    #[serde(default)]
+    pub knockdown_amount: f64,
+    #[serde(default)]
+    pub slowdown_amount: f64,
+    #[serde(default = "one_f32")]
+    pub walk_speed_modifier: f32,
+    #[serde(default = "one_f32")]
+    pub sprint_speed_modifier: f32,
+    #[serde(default = "yes")]
+    pub refresh: bool,
+    #[serde(default = "yes")]
+    pub auto_stand: bool,
+    #[serde(default = "yes")]
+    pub drop: bool,
+    #[serde(default = "projectile_fixture", rename = "fixture")]
+    pub fixture_id: String,
+    #[serde(default)]
+    pub blacklist: EntityWhitelist,
+}
+
+/// Оглушить попавшего (`TryDoCollideStun`).
+fn try_do_collide_stun(world: &mut World, component: &StunOnCollide, target: Entity) {
+    if component.blacklist.is_valid(world, target) {
+        return;
+    }
+    let secs = Duration::from_secs_f64;
+    try_knockdown(
+        world,
+        target,
+        Some(secs(component.knockdown_amount)),
+        component.refresh,
+        component.auto_stand,
+        component.drop,
+        true,
+    );
+    let slowdown = secs(component.slowdown_amount);
+    let (walk, sprint) = (
+        component.walk_speed_modifier,
+        component.sprint_speed_modifier,
+    );
+    if component.refresh {
+        try_update_stun_duration(world, target, Some(secs(component.stun_amount)), true);
+        crate::movement_mod::try_update_movement_speed_mod_duration(
+            world,
+            target,
+            crate::movement_mod::TASER_SLOWDOWN,
+            Some(slowdown),
+            walk,
+            sprint,
+        );
+    } else {
+        try_add_stun_duration(world, target, secs(component.stun_amount), true);
+        crate::movement_mod::try_add_movement_speed_mod_duration(
+            world,
+            target,
+            crate::movement_mod::TASER_SLOWDOWN,
+            slowdown,
+            walk,
+            sprint,
+            None,
+        );
+    }
+}
+
 fn stars_path() -> String {
     "Mobs/Effects/stunned.rsi".to_owned()
 }
@@ -957,6 +1035,7 @@ pub fn install(world: &mut World, side: Side) {
     world.register_data_component::<StunnedStatusEffect>();
     world.register_data_component::<KnockdownStatusEffect>();
     world.register_data_component::<StunOnContact>();
+    world.register_data_component::<StunOnCollide>();
     world.register_data_component::<StunVisuals>();
     world.register_net_serde::<Stunned>();
     world.register_net_serde::<KnockedDown>();
@@ -980,6 +1059,22 @@ pub fn install(world: &mut World, side: Side) {
         world.set_appearance(uid, SEEING_STARS, stars);
     });
     // Касание оглушает и сбивает (`OnStunOnContactCollide`).
+    world.subscribe::<StunOnCollide, StartCollide>(|world, uid, event| {
+        let Some(component) = world.get::<StunOnCollide>(uid).cloned() else {
+            return;
+        };
+        if event.our_fixture == component.fixture_id {
+            let target = event.other_entity;
+            try_do_collide_stun(world, &component, target);
+        }
+    });
+    world.subscribe::<StunOnCollide, crate::throwing::ThrowDoHit>(|world, uid, event| {
+        let Some(component) = world.get::<StunOnCollide>(uid).cloned() else {
+            return;
+        };
+        let target = event.target;
+        try_do_collide_stun(world, &component, target);
+    });
     world.subscribe::<StunOnContact, StartCollide>(|world, uid, event| {
         let Some(component) = world.get::<StunOnContact>(uid).cloned() else {
             return;

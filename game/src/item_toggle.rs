@@ -5,7 +5,8 @@
 //! `ItemToggleComponent`, `ItemToggleExaminableStatusComponent` SS14 @ 2f4a2aad.
 //!
 //! Нет пока: включения при взятии в обе руки (`Wielded`), зацикленного звука включённого
-//! (`ItemToggleActiveSound`), требований заряда и замка, смены размера, урона и вида в руке.
+//! (`ItemToggleActiveSound`), требования замка, смены размера. Требование заряда
+//! (`ItemToggleRequiresCharge`) и приставка вида в руке (`ItemTogglePrefixSystem`) — здесь же.
 
 use astrocore_audio::{AudioWorldExt, SoundSpecifier};
 use astrocore_ecs::{ComponentStartup, EventWorldExt, MapInit, RegistryWorldExt};
@@ -81,6 +82,34 @@ pub struct ItemToggleExaminableStatus {
     pub on_text: String,
     #[serde(default = "off_text")]
     pub off_text: String,
+}
+
+fn low_charge() -> String {
+    "item-toggle-activated-low-charge".into()
+}
+
+/// Включается только с зарядом (`ItemToggleRequiresChargeComponent`); разрядился —
+/// выключается.
+#[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemToggleRequiresCharge {
+    pub required_charge: f32,
+    #[serde(default = "low_charge")]
+    pub fail_popup: String,
+}
+
+fn on() -> Option<String> {
+    Some("on".into())
+}
+
+/// Приставка вида в руке по включению (`ItemTogglePrefixComponent`).
+#[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemTogglePrefix {
+    #[serde(default = "on")]
+    pub prefix_on: Option<String>,
+    #[serde(default)]
+    pub prefix_off: Option<String>,
 }
 
 /// Можно ли включить (`ItemToggleActivateAttemptEvent`). На предмете.
@@ -280,6 +309,44 @@ fn activation_verb(world: &mut World, entity: Entity, event: &mut GetVerbs) {
 }
 
 pub fn install(world: &mut World, side: Side) {
+    world.register_data_component::<ItemToggleRequiresCharge>();
+    world.register_net_serde::<ItemToggleRequiresCharge>();
+    world.register_data_component::<ItemTogglePrefix>();
+    world.subscribe::<ItemToggleRequiresCharge, ItemToggleActivateAttempt>(|world, uid, event| {
+        if event.cancelled {
+            return;
+        }
+        let Some(component) = world.get::<ItemToggleRequiresCharge>(uid).cloned() else {
+            return;
+        };
+        if crate::battery::device_charge(world, uid).0 >= component.required_charge {
+            return;
+        }
+        event.popup = Some(crate::examine::loc(world, &component.fail_popup, &[]));
+        event.cancelled = true;
+    });
+    world.subscribe::<ItemToggleRequiresCharge, crate::battery::ChargeChanged>(|world, uid, _| {
+        let Some(required) = world
+            .get::<ItemToggleRequiresCharge>(uid)
+            .map(|c| c.required_charge)
+        else {
+            return;
+        };
+        if crate::battery::device_charge(world, uid).0 < required {
+            try_deactivate(world, uid, None, false);
+        }
+    });
+    world.subscribe::<ItemTogglePrefix, ItemToggled>(|world, uid, event| {
+        let Some(component) = world.get::<ItemTogglePrefix>(uid).cloned() else {
+            return;
+        };
+        let prefix = if event.activated {
+            component.prefix_on
+        } else {
+            component.prefix_off
+        };
+        crate::item::set_held_prefix(world, uid, prefix);
+    });
     world.register_data_component::<ItemToggle>();
     world.register_data_component::<ItemToggleExaminableStatus>();
     world.register_net_serde::<ItemToggle>();

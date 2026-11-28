@@ -8,9 +8,8 @@
 //! `StaminaMeleeHitEvent`, `StaminaDamageOnHitAttemptEvent` SS14 @ 2f4a2aad.
 //!
 //! Нет пока: вспышки цвета при уроне (`ColorFlashEffect`), анимации усталости, урона
-//! выносливости при застревании снаряда (`StaminaDamageOnEmbed`), требований заряда и
-//! включения у оружия (`StaminaDamageOnHitRequiresCharge`, `…RequiresToggle` — с
-//! электродубинками, 7.3б), толчка (`DisarmedEvent` — с обезоруживанием, 7.3б), осмотра
+//! выносливости при застревании снаряда (`StaminaDamageOnEmbed`), толчка (`DisarmedEvent` — с
+//! обезоруживанием, 7.3б), осмотра
 //! брони (`ArmorExamineEvent`).
 
 use std::collections::BTreeMap;
@@ -200,6 +199,18 @@ pub struct BeforeStaminaDamage {
 pub struct RefreshStaminaCritThreshold {
     pub threshold_value: f32,
     pub modifier: f32,
+}
+
+/// Отнимает выносливость, только если включено (`StaminaDamageOnHitRequiresToggleComponent`).
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct StaminaDamageOnHitRequiresToggle {}
+
+/// Отнимает выносливость, только если хватает заряда, и тратит его
+/// (`StaminaDamageOnHitRequiresChargeComponent`).
+#[derive(Component, Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StaminaDamageOnHitRequiresCharge {
+    pub required_charge: f32,
 }
 
 /// Удар по выносливости оружием (`StaminaMeleeHitEvent`). На оружии.
@@ -543,6 +554,9 @@ pub fn install(world: &mut World, side: Side) {
     }
     world.register_data_component::<Stamina>();
     world.register_data_component::<StaminaDamageOnHit>();
+    world.register_data_component::<StaminaDamageOnHitRequiresToggle>();
+    world.register_data_component::<StaminaDamageOnHitRequiresCharge>();
+    world.register_net_serde::<StaminaDamageOnHitRequiresCharge>();
     world.register_data_component::<StaminaDamageOnCollide>();
     world.register_data_component::<StaminaModifierStatusEffect>();
     world.register_data_component::<StaminaResistance>();
@@ -614,6 +628,35 @@ pub fn install(world: &mut World, side: Side) {
                 component.sound.as_ref(),
                 false,
             );
+        }
+    });
+    // Шокер: только включённый и с зарядом, удар тратит заряд.
+    world.subscribe::<StaminaDamageOnHitRequiresToggle, StaminaDamageOnHitAttempt>(
+        |world, uid, event| {
+            if !event.cancelled && !crate::item_toggle::is_activated(world, uid) {
+                event.cancelled = true;
+            }
+        },
+    );
+    world.subscribe::<StaminaDamageOnHitRequiresCharge, StaminaDamageOnHitAttempt>(
+        |world, uid, event| {
+            let Some(required) = world
+                .get::<StaminaDamageOnHitRequiresCharge>(uid)
+                .map(|c| c.required_charge)
+            else {
+                return;
+            };
+            if !event.cancelled && crate::battery::device_charge(world, uid).0 < required {
+                event.cancelled = true;
+            }
+        },
+    );
+    world.subscribe::<StaminaDamageOnHitRequiresCharge, StaminaMeleeHit>(|world, uid, _| {
+        if let Some(required) = world
+            .get::<StaminaDamageOnHitRequiresCharge>(uid)
+            .map(|c| c.required_charge)
+        {
+            crate::battery::try_use_device_charge(world, uid, required);
         }
     });
     world.subscribe::<StaminaDamageOnCollide, ProjectileHit>(|world, uid, event| {

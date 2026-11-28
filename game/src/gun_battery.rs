@@ -32,7 +32,6 @@ use crate::gun_ammo::{
 use crate::guns::{AMMO_EXAMINE_COLOR, GetAmmoCount, TakeAmmo};
 use crate::interaction::{ActivateInWorld, UseInHand};
 use crate::popups::{PopupType, PopupWorldExt};
-use crate::power::Battery;
 use crate::power_cell::PowerCellChanged;
 use crate::verbs::{GetVerbs, Verb, VerbKind};
 
@@ -122,28 +121,14 @@ fn now(world: &World) -> f64 {
     world.resource::<GameTime>().cur_time().as_secs_f64()
 }
 
-/// Батарея оружия или батарейка в его слоте (`GetChargeEvent`, `ChangeChargeEvent`).
-fn charge_source(world: &World, uid: Entity) -> Option<Entity> {
-    if world.get::<Battery>(uid).is_some() {
-        return Some(uid);
-    }
-    crate::power_cell::battery_in_slot(world, uid)
-}
-
 /// Заряд и ёмкость (`GetCharge`).
 pub fn get_charge(world: &World, uid: Entity) -> (f32, f32) {
-    let Some(source) = charge_source(world, uid) else {
-        return (0.0, 0.0);
-    };
-    let max = world.get::<Battery>(source).map_or(0.0, |b| b.max_charge);
-    (crate::battery::charge(world, source), max)
+    crate::battery::device_charge(world, uid)
 }
 
 /// Снять заряд (`TakeCharge`).
 pub fn take_charge(world: &mut World, gun: Entity, fire_cost: f32, shots: u32) {
-    if let Some(source) = charge_source(world, gun) {
-        crate::battery::change_charge(world, source, -fire_cost * shots as f32);
-    }
+    crate::battery::change_device_charge(world, gun, -fire_cost * shots as f32);
 }
 
 /// Выстрелов сейчас и всего (`GetShots`).

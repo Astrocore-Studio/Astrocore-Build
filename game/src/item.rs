@@ -67,6 +67,15 @@ impl Default for Item {
     }
 }
 
+/// Сменить приставку вида в руке (`SetHeldPrefix`).
+pub fn set_held_prefix(world: &mut World, entity: Entity, prefix: Option<String>) {
+    if let Some(mut item) = world.get_mut::<Item>(entity)
+        && item.held_prefix != prefix
+    {
+        item.held_prefix = prefix;
+    }
+}
+
 /// Размер предмета (`ItemSize`) или `None`, если сущность не предмет.
 pub fn item_size(world: &World, entity: Entity) -> Option<String> {
     world.get::<Item>(entity).map(|item| item.size.clone())
