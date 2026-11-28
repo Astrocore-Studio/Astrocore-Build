@@ -251,6 +251,7 @@ pub struct PlayerSpawnComplete {
     pub late_join: bool,
     pub station: Option<Entity>,
     pub joined_player_count: i32,
+    pub profile: HumanoidCharacterProfile,
 }
 
 /// Игрок вошёл в лобби (`PlayerJoinedLobbyEvent`). Широковещательно.
@@ -1511,6 +1512,7 @@ fn spawn_player_with(
         late_join,
         station,
         joined_player_count: joined,
+        profile: profile.clone(),
     });
 }
 

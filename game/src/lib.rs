@@ -44,6 +44,7 @@ pub mod container_fill;
 pub mod containment;
 pub mod content;
 pub mod content_eye;
+pub mod criminal_records;
 pub mod crit_actions;
 pub mod cryo_pod;
 pub mod cuffs;
@@ -154,6 +155,7 @@ pub mod solution_transfer;
 pub mod stack;
 pub mod stamina;
 pub mod standing;
+pub mod station_records;
 pub mod station_spawning;
 pub mod stations;
 pub mod status_effect;
@@ -269,6 +271,8 @@ pub mod power_ui;
 pub mod quick_dialog_ui;
 #[cfg(feature = "client")]
 pub mod reagent_dispenser_ui;
+#[cfg(feature = "client")]
+pub mod records_ui;
 #[cfg(feature = "client")]
 pub mod return_to_body_ui;
 #[cfg(feature = "client")]
@@ -428,6 +432,8 @@ pub fn install_content(world: &mut World, side: Side) {
     round_end::install(world, side);
     emergency_shuttle::install(world, side);
     communications::install(world, side);
+    station_records::install(world, side);
+    criminal_records::install(world, side);
     alerts::install(world, side);
     content_eye::install(world, side);
     quick_dialog::install(world, side);
