@@ -4,7 +4,7 @@
 //! (`damage_overlay_view`). Образец — `DamageOverlayComponent`, `SharedDamageOverlaySystem`
 //! SS14 @ 2f4a2aad.
 //!
-//! Онемение от боли (`PainNumbnessStatusEffect`) не учитывается: статус-эффектов пока нет.
+//! Онемение от боли (`PainNumbnessStatusEffect`) убирает уровень боли.
 
 use astrocore_ecs::{ComponentStartup, EventWorldExt, RegistryWorldExt};
 use astrocore_net::NetRegistryWorldExt;
@@ -52,11 +52,19 @@ pub fn update_overlays(world: &mut World, entity: Entity) {
     let crit = crit_threshold.float().max(f32::EPSILON);
     let dead_threshold = world.threshold_for_state(entity, MobState::Dead);
     let per_group = &damageable.damage_per_group;
+    let numb = crate::status_effect_kinds::is_pain_numb(world, entity);
     let Some(mut overlay) = world.get_mut::<DamageOverlay>(entity) else {
         return;
     };
     overlay.current_state = state;
     match state {
+        MobState::Alive if numb => {
+            overlay.pain_level = 0.0;
+            if let Some(oxygen) = per_group.get("Airloss") {
+                overlay.oxygen_level = (oxygen.float() / crit).min(1.0);
+            }
+            overlay.crit_level = 0.0;
+        }
         MobState::Alive => {
             let pain: f32 = injurable
                 .pain_damage_groups

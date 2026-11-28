@@ -6,8 +6,7 @@
 //! `FireProtectionComponent` и `GetFireProtectionEvent` SS14 @ 2f4a2aad.
 //!
 //! Значок «горит» и сопротивление огню нажатием на него (`ResistFireAlert`: две секунды огонь
-//! гаснет в 15 раз быстрее). Нет пока: оглушения при сопротивлении (оглушений нет — с
-//! безопасностью); тушения огнетушителем и водой (`ExtinguishOnInteract`, реакции
+//! гаснет в 15 раз быстрее). Сопротивляющийся парализован на время сопротивления. Нет пока: тушения огнетушителем и водой (`ExtinguishOnInteract`, реакции
 //! реагентов) — с жидкостями. Включённые горячие предметы (`ItemToggleHot`) — в `welder.rs`.
 
 use std::collections::BTreeMap;
@@ -148,6 +147,12 @@ pub fn resist(world: &mut World, entity: Entity) {
         flammable.resist_complete_time = Some(end);
     }
     let text = crate::examine::loc(world, "flammable-component-resist-message", &[]);
+    crate::stun::try_update_paralyze_duration(
+        world,
+        entity,
+        Some(Duration::from_secs_f32(flammable.resist_time.max(0.0))),
+        false,
+    );
     crate::popups::PopupWorldExt::popup_entity_for(
         world,
         &text,

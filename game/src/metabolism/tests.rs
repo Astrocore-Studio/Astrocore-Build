@@ -42,6 +42,14 @@ const PROTOTYPES: &str = r##"
         damage:
           Brute: -1
 - type: reagent
+  id: Saline
+  metabolisms:
+    Bloodstream:
+      effects:
+      - !type:EvenHealthChange
+        damage:
+          Brute: -1
+- type: reagent
   id: Antidote
   metabolisms:
     Bloodstream:
@@ -216,14 +224,15 @@ fn heart_processes_at_most_its_limit() {
     let blood = soln(&mut world, patient, "bloodstream");
     add(&mut world, blood, "Toxin", n(5));
     add(&mut world, blood, "Salve", n(5));
-    add(&mut world, blood, "Antidote", n(5));
+    add(&mut world, blood, "Saline", n(5));
     second(&mut world);
     let processed = [
         amount(&world, blood, "Toxin") < n(5),
         amount(&world, blood, "Salve") < n(5),
-        amount(&world, blood, "Antidote") < n(5),
+        amount(&world, blood, "Saline") < n(5),
     ];
-    // У сердца предел 2 реагента за раз, порядок — случайный.
+    // У сердца предел 2 реагента за раз, порядок — случайный (реагенты друг друга не
+    // убавляют, иначе счёт зависит от порядка).
     assert_eq!(processed.iter().filter(|p| **p).count(), 2, "{processed:?}");
 }
 

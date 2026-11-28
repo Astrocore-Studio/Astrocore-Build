@@ -92,6 +92,7 @@ pub mod inventory;
 pub mod item;
 pub mod item_slots;
 pub mod item_toggle;
+pub mod jittering;
 pub mod labels;
 pub mod lights;
 pub mod lock;
@@ -143,6 +144,7 @@ pub mod standing;
 pub mod station_spawning;
 pub mod stations;
 pub mod status_effect;
+pub mod status_effect_kinds;
 pub mod status_effects;
 pub mod stethoscope;
 pub mod storage;
@@ -221,6 +223,8 @@ pub mod health_analyzer_ui;
 pub mod inhands;
 #[cfg(feature = "client")]
 pub mod inventory_hud;
+#[cfg(feature = "client")]
+pub mod jitter_view;
 #[cfg(feature = "client")]
 pub mod light_visuals;
 #[cfg(feature = "client")]
@@ -411,6 +415,8 @@ pub fn install_content(world: &mut World, side: Side) {
     weldable::install(world, side);
     status_effect::install(world, side);
     status_effects::install(world, side);
+    jittering::install(world, side);
+    status_effect_kinds::install(world, side);
     movement_mod::install(world, side);
     stun::install(world, side);
     stamina::install(world, side);

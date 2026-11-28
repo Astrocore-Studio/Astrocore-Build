@@ -9,7 +9,7 @@
 //! `MultiHandedItemComponent` SS14 @ 2f4a2aad.
 //!
 //! Нет пока гниения тел (`Rotting`: «тело разложилось») и невоскрешаемых
-//! (`Unrevivable`), судорог после удара (статус-эффекты, 7.3).
+//! (`Unrevivable`).
 
 use astrocore_audio::{AudioWorldExt, SoundSpecifier};
 use astrocore_ecs::{EventWorldExt, RegistryWorldExt};
@@ -316,6 +316,8 @@ fn try_revive(
         target,
         Some(defib),
         component.zap_damage,
+        std::time::Duration::from_secs_f32(component.writhe_duration.max(0.0)),
+        true,
         1.0,
         is_original,
     );

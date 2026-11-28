@@ -32,6 +32,7 @@ use crate::action_blocker::{
 use crate::admin_logs::{LogImpact, LogType, add_admin_log};
 use crate::damage::{DamageChanged, Rejuvenate};
 use crate::do_after::{DoAfterArgs, DoAfterDone, DoAfterId, DoAfterStart, DoAfterWorldExt};
+use crate::entity_effects::{EffectKind, EffectsWorldExt, flag};
 use crate::examine::loc;
 use crate::inventory::{EquipAttempt, UnequipAttempt};
 use crate::mobs::{MobState, MobStateChanged};
@@ -44,6 +45,7 @@ use crate::status_effect::{
     StatusEffectApplied, StatusEffectRelayed, StatusEffectRemoved, relay_event,
     try_add_status_effect_duration, try_remove_status_effect, try_update_status_effect_duration,
 };
+use crate::status_effects::{MetabolismType, optional_seconds};
 use crate::whitelist::EntityWhitelist;
 
 /// Прототип оглушения (`StunId`).
@@ -849,7 +851,106 @@ fn install_attempts(world: &mut World) {
     world.subscribe::<KnockedDown, StandAttempt>(|_, _, e| e.cancelled = true);
 }
 
+/// Эффект реагента: сбить с ног (`ModifyKnockdown`).
+#[derive(Debug)]
+struct ModifyKnockdown {
+    crawling: bool,
+    drop: bool,
+    time: Option<Duration>,
+    kind: MetabolismType,
+}
+
+impl EffectKind for ModifyKnockdown {
+    fn apply(&self, world: &mut World, target: Entity, scale: f32, _: Option<Entity>) {
+        if world.get::<StandingState>(target).is_none() {
+            return;
+        }
+        let time = self.time.map(|t| t.mul_f32(scale.max(0.0)));
+        let crawler = world.get::<Crawler>(target).cloned();
+        let is_crawler = crawler.is_some();
+        // `TryCrawling` — только ползающему.
+        let knock = |world: &mut World, time: Option<Duration>, refresh: bool| {
+            if self.crawling {
+                if is_crawler {
+                    try_knockdown(world, target, time, refresh, true, self.drop, false);
+                }
+            } else {
+                try_knockdown(world, target, time, refresh, true, self.drop, false);
+            }
+        };
+        match self.kind {
+            MetabolismType::Update => knock(world, time, true),
+            MetabolismType::Add => knock(world, time, false),
+            MetabolismType::Remove => {
+                // Как в SS14: `AddKnockdownTime` с отрицательным временем — срок не
+                // убавляется ниже текущего момента.
+                if let Some(next) = world.get::<KnockedDown>(target).map(|k| k.next_update) {
+                    let delta = time.unwrap_or_default();
+                    let current = now(world);
+                    if next < current {
+                        set_next_update(world, target, current.saturating_sub(delta));
+                    } else {
+                        set_next_update(world, target, next.saturating_sub(delta));
+                    }
+                }
+            }
+            MetabolismType::Set => {
+                if self.crawling {
+                    let default = crawler.map(|c| secs(c.default_knocked_duration));
+                    knock(world, default, true);
+                } else {
+                    knock(world, time, true);
+                }
+                set_knockdown_time(world, target, time.unwrap_or_default());
+            }
+        }
+    }
+}
+
+/// Эффект реагента: паралич (`ModifyParalysis`).
+#[derive(Debug)]
+struct ModifyParalysis {
+    time: Option<Duration>,
+    kind: MetabolismType,
+}
+
+impl EffectKind for ModifyParalysis {
+    fn apply(&self, world: &mut World, target: Entity, scale: f32, _: Option<Entity>) {
+        let time = self.time.map(|t| t.mul_f32(scale.max(0.0)));
+        match self.kind {
+            MetabolismType::Update => {
+                try_update_paralyze_duration(world, target, time, false);
+            }
+            MetabolismType::Add => {
+                try_add_paralyze_duration(world, target, time, false);
+            }
+            MetabolismType::Remove => {
+                crate::status_effect::try_remove_time(world, target, STUN_ID, time);
+            }
+            MetabolismType::Set => {
+                crate::status_effect::try_set_status_effect_duration(
+                    world, target, STUN_ID, time, None,
+                );
+            }
+        }
+    }
+}
+
 pub fn install(world: &mut World, side: Side) {
+    world.register_effect("ModifyKnockdown", |node| {
+        Some(std::sync::Arc::new(ModifyKnockdown {
+            crawling: flag(node, "crawling").unwrap_or(false),
+            drop: flag(node, "drop").unwrap_or(false),
+            time: optional_seconds(node, "time", Some(2.0)),
+            kind: MetabolismType::parse(node),
+        }))
+    });
+    world.register_effect("ModifyParalysis", |node| {
+        Some(std::sync::Arc::new(ModifyParalysis {
+            time: optional_seconds(node, "time", Some(2.0)),
+            kind: MetabolismType::parse(node),
+        }))
+    });
     world.register_data_component::<Stunned>();
     world.register_data_component::<KnockedDown>();
     world.register_data_component::<Crawler>();

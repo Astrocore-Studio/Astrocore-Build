@@ -6,7 +6,7 @@
 //! `MobStateActionsSystem`, `MobStateActionsComponent`, `CritMobActionsSystem`,
 //! `DeathgaspSystem`, `DeathgaspComponent` SS14 @ 2f4a2aad.
 //!
-//! Немота (`MutedStatusEffect`) не проверяется: статус-эффектов пока нет.
+//! Немому (`MutedStatusEffect`) притвориться мёртвым нельзя.
 
 use std::collections::BTreeMap;
 
@@ -104,6 +104,17 @@ fn succumb(world: &mut World, entity: Entity) -> bool {
 /// «Притвориться мёртвым» (`OnFakeDeath`).
 fn fake_death(world: &mut World, entity: Entity) -> bool {
     if !world.is_mob_critical(entity) {
+        return false;
+    }
+    if crate::status_effect_kinds::is_muted(world, entity) {
+        let text = loc(world, "fake-death-muted", &[]);
+        crate::popups::PopupWorldExt::popup_entity_for(
+            world,
+            &text,
+            entity,
+            entity,
+            crate::popups::PopupType::Small,
+        );
         return false;
     }
     deathgasp(world, entity)

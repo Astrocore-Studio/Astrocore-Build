@@ -567,7 +567,56 @@ pub fn update(world: &mut World) {
     }
 }
 
+/// Эффект реагента (`ModifyStatusEffect`).
+#[derive(Debug)]
+struct ModifyStatusEffect {
+    effect_proto: String,
+    time: Option<Duration>,
+    kind: crate::status_effects::MetabolismType,
+    delay: Duration,
+}
+
+impl crate::entity_effects::EffectKind for ModifyStatusEffect {
+    fn apply(&self, world: &mut World, target: Entity, scale: f32, _: Option<Entity>) {
+        use crate::status_effects::MetabolismType;
+        let time = self.time.map(|t| t.mul_f32(scale.max(0.0)));
+        let delay = Some(self.delay);
+        let proto = &self.effect_proto;
+        match self.kind {
+            MetabolismType::Update => {
+                try_update_status_effect_duration(world, target, proto, time, delay);
+            }
+            MetabolismType::Add => match time {
+                Some(time) => {
+                    try_add_status_effect_duration(world, target, proto, time, delay);
+                }
+                None => {
+                    try_update_status_effect_duration(world, target, proto, None, delay);
+                }
+            },
+            MetabolismType::Remove => {
+                try_remove_time(world, target, proto, time);
+            }
+            MetabolismType::Set => {
+                try_set_status_effect_duration(world, target, proto, time, delay);
+            }
+        }
+    }
+}
+
 pub fn install(world: &mut World, side: Side) {
+    {
+        use crate::entity_effects::{EffectsWorldExt, text};
+        use crate::status_effects::{MetabolismType, optional_seconds};
+        world.register_effect("ModifyStatusEffect", |node| {
+            Some(std::sync::Arc::new(ModifyStatusEffect {
+                effect_proto: text(node, "effectProto")?,
+                time: optional_seconds(node, "time", Some(2.0)),
+                kind: MetabolismType::parse(node),
+                delay: optional_seconds(node, "delay", Some(0.0)).unwrap_or_default(),
+            }))
+        });
+    }
     world.register_data_component::<StatusEffect>();
     world.register_data_component::<StatusEffectContainer>();
     world.register_data_component::<RejuvenateRemovedStatusEffect>();

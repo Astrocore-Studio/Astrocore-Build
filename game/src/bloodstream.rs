@@ -10,9 +10,10 @@
 //! `CleanBloodstream` SS14 @ 2f4a2aad.
 //!
 //! Как в SS14, восстановление крови меняет раствор без проведения изменений (без событий
-//! и реакций). Луж пока нет: вытекшая кровь сверх порога лужи пропадает. Нет ДНК тела
-//! (`DnaComponent`: в данных крови — «неизвестная ДНК») и головокружения от потери крови
-//! (`StatusEffectBloodloss`).
+//! и реакций). Пока крови мало, на теле статус-эффект головокружения
+//! (`StatusEffectBloodloss`); его проявления (размытие, заикание) — с опьянением и речью.
+//! Луж пока нет: вытекшая кровь сверх порога лужи пропадает. Нет ДНК тела (`DnaComponent`: в
+//! данных крови — «неизвестная ДНК»).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -35,6 +36,30 @@ use crate::popups::{PopupType, PopupWorldExt};
 use crate::reactions::ReactionAttempt;
 use crate::solution::{ReagentData, ReagentId, Solution};
 use crate::solution_container::{self as containers, SolutionComponent};
+
+/// Условие: доля крови в пределах (`BloodLevelCondition`). Без крови — не выполнено.
+#[derive(Debug)]
+struct BloodLevelCondition {
+    min: f32,
+    max: f32,
+    min_inclusive: bool,
+    max_inclusive: bool,
+}
+
+impl crate::entity_effects::ConditionKind for BloodLevelCondition {
+    fn check(&self, world: &mut World, target: Entity, _: Option<Entity>) -> bool {
+        if world.get::<Bloodstream>(target).is_none() {
+            return false;
+        }
+        let level = blood_level(world, target);
+        // Как в SS14: `&&` сильнее `||` — строгая граница проходит и без флага.
+        (self.min_inclusive && level >= self.min || level > self.min)
+            && (self.max_inclusive && level <= self.max || level < self.max)
+    }
+}
+
+/// Головокружение от потери крови (`BloodstreamSystem.Bloodloss`).
+pub const BLOODLOSS_EFFECT: &str = "StatusEffectBloodloss";
 
 /// Имена растворов кровотока по умолчанию.
 pub const BLOOD_SOLUTION: &str = "bloodstream";
@@ -446,12 +471,20 @@ fn update_body(world: &mut World, entity: Entity) {
     };
     let level = blood_level(world, entity);
     if level < bloodstream.bloodloss_threshold {
-        // Чем меньше крови, тем сильнее урон.
+        // Чем меньше крови, тем сильнее урон; головокружение — пока крови мало.
         let damage = bloodstream.bloodloss_damage.scale(1.0 / (0.1 + level));
         world.change_damage(entity, &damage, false, false, None);
+        crate::status_effect::try_set_status_effect_duration(
+            world,
+            entity,
+            BLOODLOSS_EFFECT,
+            None,
+            None,
+        );
     } else {
         let heal = bloodstream.bloodloss_heal_damage.scale(level);
         world.change_damage(entity, &heal, true, false, None);
+        crate::status_effect::try_remove_status_effect(world, entity, BLOODLOSS_EFFECT);
     }
 }
 
@@ -678,6 +711,15 @@ impl crate::entity_effects::EffectKind for CleanBloodstream {
 pub fn install(world: &mut World, side: Side) {
     use crate::entity_effects::{EffectsWorldExt, field, number, text};
     world.register_data_component::<Bloodstream>();
+    world.register_condition("BloodLevelCondition", |node| {
+        use crate::entity_effects::flag;
+        Some(Arc::new(BloodLevelCondition {
+            min: number(node, "min").unwrap_or(0.5),
+            max: number(node, "max").unwrap_or(f32::INFINITY),
+            min_inclusive: flag(node, "minInclusive").unwrap_or(false),
+            max_inclusive: flag(node, "maxInclusive").unwrap_or(false),
+        }))
+    });
     world.register_effect("ModifyBleed", |node| {
         Some(Arc::new(ModifyBleed {
             amount: number(node, "amount").unwrap_or(-1.0),

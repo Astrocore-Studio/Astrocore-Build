@@ -290,6 +290,15 @@ pub fn next_state(world: &World, entity: Entity, state: MobState) -> Option<MobS
         .min()
 }
 
+/// Перед уровнем значка здоровья (`BeforeAlertSeverityCheckEvent`): обработчик может
+/// оставить значок с заданным уровнем. На сущности.
+#[derive(Debug, Clone)]
+pub struct BeforeAlertSeverityCheck {
+    pub current_alert: String,
+    pub severity: i16,
+    pub cancel_update: bool,
+}
+
 /// Значок здоровья по состоянию (`UpdateAlerts`): у живого — уровень по доле урона до
 /// следующего порога.
 fn update_alerts(world: &mut World, entity: Entity) {
@@ -317,6 +326,17 @@ fn update_alerts(world: &mut World, entity: Entity) {
         return;
     }
     let mut severity = alert.min_severity();
+    // Эффекты могут оставить значок как есть (`BeforeAlertSeverityCheckEvent`).
+    let mut check = BeforeAlertSeverityCheck {
+        current_alert: alert_type.clone(),
+        severity,
+        cancel_update: false,
+    };
+    world.raise(entity, &mut check);
+    if check.cancel_update {
+        crate::alerts::show_alert(world, entity, &check.current_alert, Some(check.severity));
+        return;
+    }
     let total = world
         .get::<Damageable>(entity)
         .map(|d| d.damage.total())

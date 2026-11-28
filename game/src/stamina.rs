@@ -509,7 +509,38 @@ pub fn update(world: &mut World) {
     }
 }
 
+/// Эффект реагента: урон выносливости (`StaminaDamage`).
+#[derive(Debug)]
+struct StaminaDamageEffect {
+    damage: f32,
+}
+
+impl crate::entity_effects::EffectKind for StaminaDamageEffect {
+    fn apply(&self, world: &mut World, target: Entity, scale: f32, user: Option<Entity>) {
+        if world.get::<Stamina>(target).is_some() {
+            take_stamina_damage(
+                world,
+                target,
+                scale * self.damage,
+                user,
+                None,
+                true,
+                None,
+                false,
+            );
+        }
+    }
+}
+
 pub fn install(world: &mut World, side: Side) {
+    {
+        use crate::entity_effects::{EffectsWorldExt, number};
+        world.register_effect("StaminaDamage", |node| {
+            Some(std::sync::Arc::new(StaminaDamageEffect {
+                damage: number(node, "damage")?,
+            }))
+        });
+    }
     world.register_data_component::<Stamina>();
     world.register_data_component::<StaminaDamageOnHit>();
     world.register_data_component::<StaminaDamageOnCollide>();

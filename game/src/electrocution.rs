@@ -3,9 +3,10 @@
 //! `TryDoElectrocution`, `DoCommonElectrocution`) и `SharedElectrocutionSystem` SS14 @
 //! 2f4a2aad.
 //!
-//! Урон — типом `Shock`, ослабленный изоляцией перчаток и одежды. Оглушение, заикание и
-//! дрожь — вместе со статус-эффектами; виртуальная нагрузка на сеть при ударе от кабеля —
-//! тоже позже.
+//! Урон — типом `Shock`, ослабленный изоляцией перчаток и одежды. На время удара — статус
+//! «Electrocution», при проводимости больше половины — паралич, затем заикание (в полтора
+//! раза дольше) и сильная дрожь. Длительность убывает по цепочке и растёт от напряжения
+//! кабеля. Нет пока виртуальной нагрузки на сеть при ударе от кабеля.
 
 use astrocore_audio::{AudioWorldExt, SoundSpecifier};
 use astrocore_ecs::{EventWorldExt, GameTime, GameWorldExt, MapInit, RegistryWorldExt, Update};
@@ -40,6 +41,18 @@ const STATUS_KEY: &str = "Electrocution";
 const DAMAGE_TYPE: &str = "Shock";
 const WINDOW_TAG: &str = "Window";
 const RECURSIVE_DAMAGE_MULTIPLIER: f32 = 0.75;
+const RECURSIVE_TIME_MULTIPLIER: f32 = 0.8;
+const PARALYZE_TIME_MULTIPLIER: f32 = 1.0;
+const STUTTERING_TIME_MULTIPLIER: f32 = 1.5;
+const JITTER_TIME_MULTIPLIER: f32 = 0.75;
+const JITTER_AMPLITUDE: f32 = 80.0;
+const JITTER_FREQUENCY: f32 = 8.0;
+/// Заикание — эффект-сущность (`StutteringSystem.StutterEffect`).
+const STUTTER_EFFECT: &str = "StatusEffectSlurred";
+
+/// На время удара (`ElectrocutedComponent`).
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct ElectrocutedStatus {}
 /// Сколько видны искры после удара (`ActivatedElectrifiedComponent.TimeLeft`).
 const SPARKS_TIME: f64 = 1.0;
 
@@ -262,12 +275,14 @@ fn electrocution_attempt(
     (!event.cancelled).then_some(event.siemens_coefficient)
 }
 
-/// Урон и сообщения удара (`DoCommonElectrocution`).
+/// Урон, оглушение и сообщения удара (`DoCommonElectrocution`).
 fn common_electrocution(
     world: &mut World,
     target: Entity,
     source: Option<Entity>,
     shock_damage: Option<i32>,
+    time: std::time::Duration,
+    refresh: bool,
     siemens: f32,
 ) -> bool {
     if siemens <= 0.0 {
@@ -277,14 +292,59 @@ fn common_electrocution(
     if shock_damage.is_some_and(|damage| damage <= 0) {
         return false;
     }
-    if !can_apply_effect(world, target, STATUS_KEY) {
+    if !can_apply_effect(world, target, STATUS_KEY)
+        || !crate::status_effects::try_add_status_effect_with(
+            world,
+            target,
+            STATUS_KEY,
+            time,
+            refresh,
+            "Electrocuted",
+        )
+    {
         return false;
+    }
+    if siemens > 0.5 {
+        let paralyze = time.mul_f32(PARALYZE_TIME_MULTIPLIER);
+        if refresh {
+            crate::stun::try_update_paralyze_duration(world, target, Some(paralyze), false);
+        } else {
+            crate::stun::try_add_paralyze_duration(world, target, Some(paralyze), false);
+        }
     }
     if let Some(damage) = shock_damage {
         let specifier =
             DamageSpecifier::new([(DAMAGE_TYPE.to_owned(), FixedPoint2::from_f32(damage as f32))]);
         world.change_damage(target, &specifier, false, true, source);
     }
+    // Заикание (`DoStutter`) и дрожь.
+    let stutter = time.mul_f32(STUTTERING_TIME_MULTIPLIER);
+    if refresh {
+        crate::status_effect::try_update_status_effect_duration(
+            world,
+            target,
+            STUTTER_EFFECT,
+            Some(stutter),
+            None,
+        );
+    } else {
+        crate::status_effect::try_add_status_effect_duration(
+            world,
+            target,
+            STUTTER_EFFECT,
+            stutter,
+            None,
+        );
+    }
+    crate::jittering::do_jitter(
+        world,
+        target,
+        time.mul_f32(JITTER_TIME_MULTIPLIER),
+        refresh,
+        JITTER_AMPLITUDE,
+        JITTER_FREQUENCY,
+        true,
+    );
     let text = loc(
         world,
         "electrocuted-component-mob-shocked-popup-player",
@@ -320,11 +380,14 @@ fn common_electrocution(
 }
 
 /// Ударить током (`TryDoElectrocution`).
+#[allow(clippy::too_many_arguments)]
 pub fn try_do_electrocution(
     world: &mut World,
     target: Entity,
     source: Option<Entity>,
     shock_damage: i32,
+    time: std::time::Duration,
+    refresh: bool,
     siemens: f32,
     ignore_insulation: bool,
 ) -> bool {
@@ -332,7 +395,15 @@ pub fn try_do_electrocution(
     else {
         return false;
     };
-    if !common_electrocution(world, target, source, Some(shock_damage), siemens) {
+    if !common_electrocution(
+        world,
+        target,
+        source,
+        Some(shock_damage),
+        time,
+        refresh,
+        siemens,
+    ) {
         return false;
     }
     world.raise_and_broadcast(
@@ -403,14 +474,19 @@ pub fn try_do_electrified_act(
         return false;
     }
     let targets = chained_targets(world, target);
-    // Длительность (множители времени) — вместе с оглушением.
-    let damage_scalar = if !electrified.require_power || electrified.uses_apc_power {
-        1.0
+    let (damage_scalar, time_scalar) = if !electrified.require_power || electrified.uses_apc_power {
+        (1.0, 1.0)
     } else {
         match powered_node(world, entity, &electrified) {
-            Some((_, Voltage::High)) => electrified.high_voltage_damage_multiplier,
-            Some((_, Voltage::Medium)) => electrified.medium_voltage_damage_multiplier,
-            Some((_, Voltage::Low)) => 1.0,
+            Some((_, Voltage::High)) => (
+                electrified.high_voltage_damage_multiplier,
+                electrified.high_voltage_time_multiplier,
+            ),
+            Some((_, Voltage::Medium)) => (
+                electrified.medium_voltage_damage_multiplier,
+                electrified.medium_voltage_time_multiplier,
+            ),
+            Some((_, Voltage::Low)) => (1.0, 1.0),
             None => return false,
         }
     };
@@ -419,11 +495,14 @@ pub fn try_do_electrified_act(
         let damage = (electrified.shock_damage
             * RECURSIVE_DAMAGE_MULTIPLIER.powi(depth)
             * damage_scalar) as i32;
+        let seconds = electrified.shock_time * RECURSIVE_TIME_MULTIPLIER.powi(depth) * time_scalar;
         last = try_do_electrocution(
             world,
             target,
             Some(entity),
             damage,
+            std::time::Duration::from_secs_f32(seconds.max(0.0)),
+            true,
             electrified.siemens_coefficient,
             false,
         );
@@ -457,7 +536,55 @@ fn update(world: &mut World) {
     }
 }
 
+/// Эффект реагента: удар током (`Electrocute`).
+#[derive(Debug)]
+struct ElectrocuteEffect {
+    electrocute_time: std::time::Duration,
+    shock_damage: i32,
+    refresh: bool,
+    bypass_insulation: bool,
+    siemens_coefficient: f32,
+}
+
+impl crate::entity_effects::EffectKind for ElectrocuteEffect {
+    fn apply(&self, world: &mut World, target: Entity, scale: f32, _: Option<Entity>) {
+        if world
+            .get::<crate::status_effects::StatusEffects>(target)
+            .is_none()
+        {
+            return;
+        }
+        try_do_electrocution(
+            world,
+            target,
+            None,
+            (scale * self.shock_damage as f32) as i32,
+            self.electrocute_time,
+            self.refresh,
+            self.siemens_coefficient,
+            self.bypass_insulation,
+        );
+    }
+}
+
 pub fn install(world: &mut World, side: Side) {
+    {
+        use crate::entity_effects::{EffectsWorldExt, flag, number};
+        world.register_effect("Electrocute", |node| {
+            Some(std::sync::Arc::new(ElectrocuteEffect {
+                electrocute_time: crate::status_effects::seconds_field(
+                    node,
+                    "electrocuteTime",
+                    2.0,
+                ),
+                shock_damage: number(node, "shockDamage").map_or(5, |v| v as i32),
+                refresh: flag(node, "refresh").unwrap_or(true),
+                bypass_insulation: flag(node, "bypassInsulation").unwrap_or(true),
+                siemens_coefficient: number(node, "siemensCoefficient").unwrap_or(1.0),
+            }))
+        });
+    }
+    world.register_data_component_as::<ElectrocutedStatus>("Electrocuted");
     world.register_data_component::<Electrified>();
     world.register_data_component::<Insulated>();
     world.register_net_serde::<Insulated>();
