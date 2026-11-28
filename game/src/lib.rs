@@ -140,6 +140,7 @@ pub mod stack;
 pub mod standing;
 pub mod station_spawning;
 pub mod stations;
+pub mod status_effect;
 pub mod status_effects;
 pub mod stethoscope;
 pub mod storage;
@@ -403,6 +404,7 @@ pub fn install_content(world: &mut World, side: Side) {
     atmos_alarms::install(world, side);
     firelock::install(world, side);
     weldable::install(world, side);
+    status_effect::install(world, side);
     status_effects::install(world, side);
     electrocution::install(world, side);
     doors::install(world, side);
