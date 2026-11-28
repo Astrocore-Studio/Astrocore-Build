@@ -2,14 +2,14 @@
 //! «имя (должность)» по ID-карте, перерыв между объявлениями (90 с, после появления — 30 с);
 //! вызов и отзыв шаттла эвакуации — не после прибытия, не в перерыв конца раунда и не позже
 //! точки невозврата (`shuttle.recall_turning_point` от отсчёта); доступ по считывателю
-//! консоли; окно обновляется при изменении конца раунда и раз в 5 с. Образец —
+//! консоли; выбор уровня тревоги станции (`alert_level.rs`); окно обновляется при изменении
+//! конца раунда, уровня тревоги станции, конце паузы смены уровня и раз в 5 с. Образец —
 //! `CommunicationsConsoleSystem`, `CommunicationsConsoleComponent`,
 //! `SharedCommunicationsConsoleComponent`, `CommunicationConsoleAnnouncementEvent`,
 //! `CommunicationConsoleCallShuttleAttemptEvent`, `CCVars.EmergencyRecallTurningPoint` SS14
 //! @ 2f4a2aad.
 //!
-//! Нет пока: уровней тревоги в окне (уровней тревоги нет) и вывода текста на экраны станции
-//! (`ScreenTextPayload`, экранов нет).
+//! Нет пока: вывода текста на экраны станции (`ScreenTextPayload`, экранов нет).
 
 use std::time::Duration;
 
@@ -27,7 +27,7 @@ use crate::Side;
 use crate::admin_logs::{LogImpact, LogType, add_admin_log};
 use crate::examine::loc;
 use crate::popups::{PopupType, PopupWorldExt};
-use crate::{access, chat, emergency_shuttle, round_end, stations};
+use crate::{access, alert_level, chat, emergency_shuttle, round_end, stations};
 
 pub const COMMS_UI_KEY: &str = "enum.CommunicationsConsoleUiKey.Key";
 
@@ -105,7 +105,17 @@ pub struct CommunicationsConsoleState {
     /// Когда прибудет шаттл, по часам игры.
     pub expected_countdown_end: Option<Duration>,
     pub countdown_started: bool,
+    /// Уровень тревоги станции консоли; без уровней — `Unknown`.
+    #[serde(default)]
+    pub current_alert_level: String,
+    #[serde(default)]
+    pub selectable_alert_levels: Vec<String>,
+    #[serde(default)]
+    pub can_change_alert_level: bool,
 }
+
+/// Уровень без станции или без уровней у неё (`UnknownAlertLevel`).
+pub const UNKNOWN_ALERT_LEVEL: &str = "Unknown";
 
 /// Действия в окне (`CommunicationsConsoleAnnounceMessage`,
 /// `CommunicationsConsoleCallEmergencyShuttleMessage`,
@@ -115,6 +125,8 @@ pub enum CommunicationsConsoleMessage {
     Announce(String),
     CallEmergencyShuttle,
     RecallEmergencyShuttle,
+    /// `CommunicationsConsoleSelectAlertLevelMessage`.
+    SelectAlertLevel(String),
 }
 
 /// Объявление с консоли сделано (`CommunicationConsoleAnnouncementEvent`). Широковещательно.
@@ -196,7 +208,19 @@ pub fn update_interface(world: &mut World, console: Entity) {
         can_call: can_call_or_recall(world, console),
         expected_countdown_end,
         countdown_started: expected_countdown_end.is_some(),
+        current_alert_level: UNKNOWN_ALERT_LEVEL.into(),
+        selectable_alert_levels: vec![UNKNOWN_ALERT_LEVEL.into()],
+        can_change_alert_level: false,
     };
+    // В SS14 окно берёт это с компонента станции; у нас — в состоянии окна.
+    let mut state = state;
+    if let Some(station) = stations::owning_station(world, console)
+        && let Some(level) = alert_level::current_level(world, station)
+    {
+        state.current_alert_level = level;
+        state.selectable_alert_levels = alert_level::selectable_alert_levels(world, station);
+        state.can_change_alert_level = alert_level::can_change_alert_level(world, station);
+    }
     world.set_ui_state(console, COMMS_UI_KEY, &state);
 }
 
@@ -331,6 +355,18 @@ fn recall_shuttle(world: &mut World, console: Entity, user: Entity) {
     );
 }
 
+/// Выбор уровня тревоги (`OnSelectAlertLevelMessage`).
+fn select_alert_level(world: &mut World, console: Entity, user: Entity, level: &str) {
+    if !can_use(world, user, console) {
+        let text = loc(world, "comms-console-permission-denied", &[]);
+        world.popup_cursor(&text, user, PopupType::Medium);
+        return;
+    }
+    if let Some(station) = stations::owning_station(world, console) {
+        alert_level::set_level(world, station, level, true, true, false, None);
+    }
+}
+
 /// Такт: перерыв объявлений и обновление окна раз в 5 с (`Update`).
 fn update(world: &mut World) {
     let frame_time = world
@@ -377,6 +413,16 @@ pub fn install(world: &mut World, side: Side) {
     });
     world
         .subscribe_broadcast::<round_end::RoundEndChanged>(|world, _| update_all_interfaces(world));
+    world.subscribe_broadcast::<alert_level::AlertLevelChanged>(|world, event| {
+        for console in consoles(world) {
+            if stations::owning_station(world, console) == Some(event.station) {
+                update_interface(world, console);
+            }
+        }
+    });
+    world.subscribe_broadcast::<alert_level::AlertLevelDelayFinished>(|world, _| {
+        update_all_interfaces(world);
+    });
     world.subscribe::<CommunicationsConsole, BoundUiMessage<CommunicationsConsoleMessage>>(
         |world, console, event| match &event.message {
             CommunicationsConsoleMessage::Announce(text) => {
@@ -387,6 +433,9 @@ pub fn install(world: &mut World, side: Side) {
             }
             CommunicationsConsoleMessage::RecallEmergencyShuttle => {
                 recall_shuttle(world, console, event.actor);
+            }
+            CommunicationsConsoleMessage::SelectAlertLevel(level) => {
+                select_alert_level(world, console, event.actor, level);
             }
         },
     );

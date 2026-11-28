@@ -161,3 +161,37 @@ fn consoles_that_cannot_shuttle_never_call() {
         .can_shuttle = false;
     assert!(!can_call_or_recall(&world, console));
 }
+
+#[test]
+fn alert_level_is_selected_from_the_console_with_access() {
+    let mut world = world_with(&format!(
+        "{PROTOTYPES}\n- type: alertLevel\n  id: Green\n  name: alert-level-green\n- type: alertLevel\n  id: Blue\n  name: alert-level-blue\n"
+    ));
+    world.resource_mut::<game_ticker::GameTicker>().run_level = GameRunLevel::InRound;
+    let grid = station(&mut world);
+    let station = world.spawn(stations::StationData::default()).id();
+    stations::add_grid_to_station(&mut world, station, grid, None);
+    let console = spawn_at(&mut world, "TestComms", grid, 1, 1);
+    let captain = spawn_at(&mut world, "TestCaptain", grid, 2, 1);
+    let assistant = spawn_at(&mut world, "TestAssistant", grid, 3, 1);
+    // Без уровней у станции — `Unknown`.
+    update_interface(&mut world, console);
+    world.entity_mut(station).insert(alert_level::AlertLevel {
+        available_alert_levels: vec!["Green".into(), "Blue".into()],
+        default_alert_level: "Green".into(),
+        current_alert_level: "Green".into(),
+        is_level_locked: false,
+        delayed_until: None,
+    });
+    select_alert_level(&mut world, console, assistant, "Blue");
+    assert_eq!(
+        alert_level::current_level(&world, station).as_deref(),
+        Some("Green")
+    );
+    select_alert_level(&mut world, console, captain, "Blue");
+    assert_eq!(
+        alert_level::current_level(&world, station).as_deref(),
+        Some("Blue")
+    );
+    assert!(!alert_level::can_change_alert_level(&world, station));
+}

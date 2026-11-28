@@ -6,8 +6,8 @@
 //! `RoundEndSystemChangedEvent`, `CallShuttleCommand`, `RecallShuttleCommand`,
 //! `CCVars.Shuttle` SS14 @ 2f4a2aad.
 //!
-//! Время отсчёта — по умолчанию: уровней тревоги станции (`AlertLevel.ShuttleTime`) пока нет.
-//! Экраны с таймером шаттла (`ScreenShuttlePayload`) — позже, вместе с экранами.
+//! Время отсчёта без заданного — по уровню тревоги станции вызвавшего
+//! (`AlertLevelPrototype.ShuttleTime`), без него — по умолчанию. Экраны с таймером шаттла (`ScreenShuttlePayload`) — позже, вместе с экранами.
 
 use std::time::Duration;
 
@@ -180,7 +180,13 @@ pub fn request_round_end(
     if state(world).requested {
         return;
     }
-    let countdown = countdown.unwrap_or(DEFAULT_COUNTDOWN);
+    // Без своего времени — по уровню тревоги станции вызвавшего, иначе по умолчанию.
+    let countdown = countdown
+        .or_else(|| {
+            let station = crate::stations::owning_station(world, requester?)?;
+            crate::alert_level::shuttle_time(world, station)
+        })
+        .unwrap_or(DEFAULT_COUNTDOWN);
     {
         let mut state = state(world);
         state.requested = true;

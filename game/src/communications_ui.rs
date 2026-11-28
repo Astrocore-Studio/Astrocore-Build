@@ -1,11 +1,12 @@
 //! Окна консолей на клиенте. Консоль связи: поле объявления со счётчиком символов, кнопка
 //! «объявить по радио», вызов и отзыв шаттла эвакуации с отсчётом «мм:сс» до прибытия.
-//! Консоль шаттла эвакуации: отсчёт до досрочного запуска, «разрешить», «отозвать»,
+//! Уровень тревоги: текущий своим цветом, пояснение, выбор из выбираемых и «подтвердить» (не
+//! во время паузы смены и не тот же уровень). Консоль шаттла эвакуации: отсчёт до досрочного запуска, «разрешить», «отозвать»,
 //! «отозвать все», сколько разрешений осталось и чьи уже есть. Образец —
-//! `CommunicationsConsoleMenu`, `MessagingControls`, `ShuttleControls`,
+//! `CommunicationsConsoleMenu`, `MessagingControls`, `AlertLevelControls`, `ShuttleControls`,
 //! `EmergencyConsoleWindow` клиента SS14 @ 2f4a2aad.
 //!
-//! Нет пока: выбора уровня тревоги и вкладки экранов (уровней тревоги и экранов нет).
+//! Выпадающий список SS14 — здесь ряд кнопок уровней: выбранный подсвечен.
 
 use std::time::Duration;
 
@@ -46,6 +47,10 @@ pub struct CommsInput {
     pub text: String,
     pub focused: bool,
 }
+
+/// Выбранный, но не подтверждённый уровень тревоги. Ресурс мира клиента.
+#[derive(bevy_ecs::resource::Resource, Debug, Clone, Default)]
+pub struct CommsAlertSelection(pub Option<String>);
 
 fn input(world: &mut GameWorld) -> bevy_ecs::world::Mut<'_, CommsInput> {
     world.get_resource_or_insert_with(CommsInput::default)
@@ -199,6 +204,7 @@ fn comms_window(
             redraw(world);
         }),
     );
+    alert_level_controls(commands, content, world, style, &state, entity);
     // Шаттл эвакуации.
     spawn_label(
         commands,
@@ -247,6 +253,109 @@ fn comms_window(
                 entity,
                 COMMS_UI_KEY,
                 &CommunicationsConsoleMessage::RecallEmergencyShuttle,
+            );
+        }),
+    );
+}
+
+/// Имя уровня; неизвестный — идентификатор (`GetLocalizedAlertName`).
+pub fn alert_level_name(world: &GameWorld, level: &str) -> String {
+    crate::alert_level::alert_level_prototype(world, level)
+        .map_or_else(|| level.to_owned(), |p| loc(world, &p.name, &[]))
+}
+
+/// Выбор, который ещё можно подтвердить: среди выбираемых (`UpdateAlertLevels`).
+pub fn current_selection(world: &GameWorld, state: &CommunicationsConsoleState) -> Option<String> {
+    world
+        .get_resource::<CommsAlertSelection>()
+        .and_then(|s| s.0.clone())
+        .filter(|s| state.selectable_alert_levels.contains(s))
+}
+
+/// Можно ли нажать «подтвердить» (`EnableDisableConfirmLevelChangeButton`).
+pub fn can_confirm_alert_level(state: &CommunicationsConsoleState, selected: Option<&str>) -> bool {
+    state.can_change_alert_level && selected.is_some_and(|s| s != state.current_alert_level)
+}
+
+fn alert_level_controls(
+    commands: &mut Commands,
+    content: Entity,
+    world: &GameWorld,
+    style: &UiStyle,
+    state: &CommunicationsConsoleState,
+    entity: bevy_ecs::entity::Entity,
+) {
+    let current = row(commands, content);
+    spawn_label(
+        commands,
+        current,
+        style,
+        &loc(world, "comms-console-alert-current-level-header", &[]),
+    );
+    let color = crate::alert_level::alert_level_prototype(world, &state.current_alert_level)
+        .map_or(astrocore_math::Color::WHITE, |p| p.color);
+    colored(
+        commands,
+        current,
+        style,
+        &alert_level_name(world, &state.current_alert_level),
+        Color::srgba(color.r, color.g, color.b, color.a),
+    );
+    let flavour_key = format!(
+        "comms-console-level-{}-flavour-label",
+        state.current_alert_level
+    );
+    if let Some(flavour) = world
+        .get_resource::<astrocore_loc::Loc>()
+        .and_then(|l| l.try_get(&flavour_key, &[]))
+    {
+        spawn_label(commands, content, style, &flavour);
+    }
+    let selected = current_selection(world, state);
+    let choices = row(commands, content);
+    spawn_label(
+        commands,
+        choices,
+        style,
+        &loc(world, "comms-console-change-alert-level-button", &[]),
+    );
+    for level in &state.selectable_alert_levels {
+        let name = alert_level_name(world, level);
+        let text = if selected.as_deref() == Some(level.as_str()) {
+            format!("[{name}]")
+        } else {
+            name
+        };
+        let level = level.clone();
+        button(
+            commands,
+            choices,
+            style,
+            &text,
+            state.can_change_alert_level,
+            UiAction::new(move |world| {
+                world.insert_resource(CommsAlertSelection(Some(level.clone())));
+                redraw(world);
+            }),
+        );
+    }
+    button(
+        commands,
+        content,
+        style,
+        &loc(world, "comms-console-confirm-alert-level-button", &[]),
+        can_confirm_alert_level(state, selected.as_deref()),
+        UiAction::new(move |world| {
+            let Some(level) = world
+                .get_resource::<CommsAlertSelection>()
+                .and_then(|s| s.0.clone())
+            else {
+                return;
+            };
+            world.send_ui_message(
+                entity,
+                COMMS_UI_KEY,
+                &CommunicationsConsoleMessage::SelectAlertLevel(level),
             );
         }),
     );
@@ -450,5 +559,38 @@ mod tests {
         assert_eq!(emergency_countdown(&world, &state), "00:10");
         state.early_launch_time = Some(client_now(&world) + Duration::from_secs(75));
         assert_eq!(emergency_countdown(&world, &state), "01:15");
+    }
+
+    #[test]
+    fn alert_level_confirm_needs_a_new_selectable_level() {
+        let mut world = GameWorld::new();
+        let state = CommunicationsConsoleState {
+            current_alert_level: "Green".into(),
+            selectable_alert_levels: vec!["Green".into(), "Blue".into()],
+            can_change_alert_level: true,
+            ..CommunicationsConsoleState::default()
+        };
+        assert_eq!(current_selection(&world, &state), None);
+        assert!(!can_confirm_alert_level(&state, None));
+        world.insert_resource(CommsAlertSelection(Some("Green".into())));
+        assert!(!can_confirm_alert_level(
+            &state,
+            current_selection(&world, &state).as_deref()
+        ));
+        world.insert_resource(CommsAlertSelection(Some("Blue".into())));
+        assert!(can_confirm_alert_level(
+            &state,
+            current_selection(&world, &state).as_deref()
+        ));
+        // Выбор пропал из списка — не в счёт; в паузу — нельзя.
+        world.insert_resource(CommsAlertSelection(Some("Red".into())));
+        assert_eq!(current_selection(&world, &state), None);
+        let paused = CommunicationsConsoleState {
+            can_change_alert_level: false,
+            ..state
+        };
+        assert!(!can_confirm_alert_level(&paused, Some("Blue")));
+        // Неизвестный уровень — имя по идентификатору.
+        assert_eq!(alert_level_name(&world, "Unknown"), "Unknown");
     }
 }

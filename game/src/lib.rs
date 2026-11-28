@@ -16,6 +16,7 @@ pub mod admin_manager;
 pub mod admin_system;
 pub mod admins;
 pub mod airtight;
+pub mod alert_level;
 pub mod alerts;
 pub mod ame;
 pub mod anchorable;
@@ -185,6 +186,8 @@ pub mod admin_ui;
 pub mod ahelp_ui;
 #[cfg(feature = "client")]
 pub mod alarm_visuals;
+#[cfg(feature = "client")]
+pub mod alert_level_view;
 #[cfg(feature = "client")]
 pub mod alerts_ui;
 #[cfg(feature = "client")]
@@ -381,6 +384,7 @@ pub fn install_content(world: &mut World, side: Side) {
     flash::install(world, side);
     cuffs::install(world, side);
     emp::install(world, side);
+    alert_level::install(world, side);
     containment::install(world, side);
     gas_tank::install(world, side);
     radiation::install(world, side);

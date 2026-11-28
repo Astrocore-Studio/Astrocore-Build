@@ -246,7 +246,11 @@ pub fn command_flags(command: &str) -> Option<&'static [u32]> {
         "lsmap" => &[DEBUG],
         "mapping" | "toggleautosave" => &[SERVER, MAPPING],
         "pausemap" | "unpausemap" => &[SERVER, MAPPING],
-        "explosion" | "dockemergencyshuttle" | "launchemergencyshuttle" | "delayroundend" => &[FUN],
+        "explosion"
+        | "dockemergencyshuttle"
+        | "launchemergencyshuttle"
+        | "delayroundend"
+        | "setalertlevel" => &[FUN],
         "addgas" | "echo" => &[DEBUG],
         "ban" | "pardon" | "banlist" => &[BAN],
         "adminlogs" => &[LOGS],
