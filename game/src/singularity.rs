@@ -450,6 +450,17 @@ pub(crate) fn entities_in_range(world: &World, entity: Entity, range: f32) -> Ve
     let Some(at) = world.map_coordinates(entity) else {
         return Vec::new();
     };
+    entities_in_range_at(world, at, range, Some(entity))
+}
+
+/// Сущности в радиусе от точки, кроме `exclude` и лежащих в контейнерах
+/// (`GetEntitiesInRange`).
+pub(crate) fn entities_in_range_at(
+    world: &World,
+    at: astrocore_map::MapCoordinates,
+    range: f32,
+    exclude: Option<Entity>,
+) -> Vec<Entity> {
     let Some(map) = world.map_entity(at.map) else {
         return Vec::new();
     };
@@ -487,7 +498,7 @@ pub(crate) fn entities_in_range(world: &World, entity: Entity, range: f32) -> Ve
     found.sort();
     found.dedup();
     found.retain(|e| {
-        *e != entity
+        Some(*e) != exclude
             && world.containing_container(*e).is_none()
             && world
                 .map_coordinates(*e)

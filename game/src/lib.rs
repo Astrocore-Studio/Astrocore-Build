@@ -62,6 +62,7 @@ pub mod drag_drop;
 pub mod electrocution;
 pub mod emergency_shuttle;
 pub mod emitter;
+pub mod emp;
 pub mod entity_effects;
 pub mod entity_storage;
 pub mod examine;
@@ -379,6 +380,7 @@ pub fn install_content(world: &mut World, side: Side) {
     trigger::install(world, side);
     flash::install(world, side);
     cuffs::install(world, side);
+    emp::install(world, side);
     containment::install(world, side);
     gas_tank::install(world, side);
     radiation::install(world, side);
