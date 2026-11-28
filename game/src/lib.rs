@@ -56,6 +56,7 @@ pub mod device_network;
 pub mod do_after;
 pub mod docking;
 pub mod doors;
+pub mod drag_drop;
 pub mod electrocution;
 pub mod emergency_shuttle;
 pub mod entity_effects;
@@ -196,6 +197,8 @@ pub mod dev_console;
 #[cfg(feature = "client")]
 pub mod door_visuals;
 #[cfg(feature = "client")]
+pub mod drag_drop_view;
+#[cfg(feature = "client")]
 pub mod explosion_visuals;
 #[cfg(feature = "client")]
 pub mod fire_visuals;
@@ -301,6 +304,7 @@ pub fn install_content(world: &mut World, side: Side) {
     reactions::install(world, side);
     reactive::install(world, side);
     injector::install(world, side);
+    drag_drop::install(world, side);
     labels::install(world, side);
     welder::install(world, side);
     ingestion::install(world, side);

@@ -329,6 +329,8 @@ pub(crate) fn install(world: &mut World, side: crate::Side) {
         .set_inheritance("VisualOrgan", &["data"], &[]);
     world.register_data_component::<VisualBody>();
     world.register_data_component::<HumanoidProfile>();
+    // Клиенту — чтобы тело можно было начать тащить (`CanDrag`).
+    world.register_net_serde::<Body>();
     world.register_net_serde::<VisualOrgan>();
     world.register_net_serde::<HumanoidProfile>();
     world.subscribe::<Body, ComponentInit>(|world, body, _| {

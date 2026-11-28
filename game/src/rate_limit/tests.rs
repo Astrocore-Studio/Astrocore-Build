@@ -102,6 +102,7 @@ fn clients_spamming_interactions_are_cut_off() {
         player: None,
         coordinates: None,
         target: None,
+        replay: false,
     };
     let allowed = (0..8)
         .filter(|_| {

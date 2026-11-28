@@ -937,6 +937,7 @@ fn run() -> Result<(), String> {
     .add_plugins(astrocore_game::solution_transfer_ui::SolutionTransferUiPlugin)
     .add_plugins(astrocore_game::reagent_dispenser_ui::ReagentDispenserUiPlugin)
     .add_plugins(astrocore_game::chem_master_ui::ChemMasterUiPlugin)
+    .add_plugins(astrocore_game::drag_drop_view::DragDropViewPlugin)
     .add_plugins(astrocore_game::ghost_ui::GhostUiPlugin)
     .add_plugins(astrocore_game::decal_visuals::DecalVisualsPlugin)
     .add_plugins(astrocore_game::power_ui::PowerUiPlugin)
