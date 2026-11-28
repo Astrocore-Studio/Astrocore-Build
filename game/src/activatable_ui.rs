@@ -47,7 +47,11 @@ fn verb_text() -> String {
     "ui-verb-toggle-open".to_owned()
 }
 
-/// Открывает интерфейс игроку или закрывает открытый (`InteractUI`).
+/// Окно открывается только при питании, без питания закрывается
+/// (`ActivatableUIRequiresPowerComponent`).
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActivatableUiRequiresPower {}
+
 /// Можно ли открыть окно (`ActivatableUIOpenAttemptEvent`). Поднимается на сущности окна.
 #[derive(Debug, Clone, Copy)]
 pub struct ActivatableUiOpenAttempt {
@@ -96,9 +100,39 @@ pub(crate) fn install(world: &mut World, side: crate::Side) {
     world.add_plugin(astrocore_ui::UiPlugin);
     world.register_data_component_as::<ActivatableUi>("ActivatableUI");
     world.register_net_serde::<ActivatableUi>();
+    world.register_data_component_as::<ActivatableUiRequiresPower>("ActivatableUIRequiresPower");
     if !side.is_server() {
         return;
     }
+    // Без питания окно не открыть и открытое закрывается (`ActivatableUIRequiresPowerSystem`).
+    world.subscribe::<ActivatableUiRequiresPower, ActivatableUiOpenAttempt>(
+        |world, entity, event| {
+            if event.cancelled || crate::power::is_powered(world, entity) {
+                return;
+            }
+            let name = astrocore_loc::EntityNameWorldExt::entity_name(world, entity);
+            let text = crate::examine::loc(
+                world,
+                "base-computer-ui-component-not-powered",
+                &[("machine", name.into())],
+            );
+            crate::popups::PopupWorldExt::popup_entity_for(
+                world,
+                &text,
+                event.user,
+                event.user,
+                crate::popups::PopupType::Small,
+            );
+            event.cancelled = true;
+        },
+    );
+    world.subscribe::<ActivatableUiRequiresPower, crate::power::PowerChanged>(
+        |world, entity, event| {
+            if !event.powered {
+                close_all(world, entity);
+            }
+        },
+    );
     world.subscribe::<ActivatableUi, ActivateInWorld>(|world, entity, event| {
         let Some(activatable) = world.get::<ActivatableUi>(entity).cloned() else {
             return;

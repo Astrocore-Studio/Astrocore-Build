@@ -96,10 +96,18 @@ pub struct ExposedGetAir {
     pub handled: bool,
 }
 
+/// Свой воздух контейнера изменили (правка смеси из `AtmosExposedGetAirEvent`, которую в
+/// SS14 обработчик отдаёт по ссылке). Поднимается на контейнере-владельце; обработчик
+/// сохраняет смесь у себя.
+#[derive(Debug, Clone)]
+pub struct ExposedAirChanged {
+    pub mixture: GasMixture,
+}
+
 /// Где воздух вокруг сущности.
 enum AirAt {
-    /// Свой воздух контейнера (`AtmosExposedGetAirEvent`): копия.
-    Holder(GasMixture),
+    /// Свой воздух контейнера (`AtmosExposedGetAirEvent`): копия и её хозяин.
+    Holder(Entity, GasMixture),
     /// Клетка грида.
     Tile(Entity, TileCoord),
     /// Вне грида — космос.
@@ -115,7 +123,7 @@ fn air_at(world: &mut World, entity: Entity) -> Option<AirAt> {
         };
         world.raise(holder, &mut event);
         if event.handled {
-            return event.mixture.map(AirAt::Holder);
+            return event.mixture.map(|mixture| AirAt::Holder(holder, mixture));
         }
         current = holder;
     }
@@ -138,7 +146,7 @@ fn air_at(world: &mut World, entity: Entity) -> Option<AirAt> {
 /// грида под ней; вне грида — космос.
 pub fn containing_mixture(world: &mut World, entity: Entity) -> Option<GasMixture> {
     Some(match air_at(world, entity)? {
-        AirAt::Holder(mixture) => mixture,
+        AirAt::Holder(_, mixture) => mixture,
         AirAt::Tile(grid, coord) => tile_mixture(world, grid, coord)
             .cloned()
             .unwrap_or_else(GasMixture::space),
@@ -147,8 +155,8 @@ pub fn containing_mixture(world: &mut World, entity: Entity) -> Option<GasMixtur
 }
 
 /// Изменить воздух вокруг сущности (`GetContainingMixture`, изменяемая смесь). Космос не
-/// меняется: правка уходит в копию. Свой воздух контейнера пока тоже только копия — у
-/// шкафов его ещё нет. `excite` — разбудить клетку для атмосферы.
+/// меняется: правка уходит в копию. Свой воздух контейнера возвращается хозяину событием
+/// [`ExposedAirChanged`]. `excite` — разбудить клетку для атмосферы.
 pub fn with_containing_mixture<R>(
     world: &mut World,
     entity: Entity,
@@ -156,7 +164,11 @@ pub fn with_containing_mixture<R>(
     f: impl FnOnce(&mut GasMixture) -> R,
 ) -> Option<R> {
     match air_at(world, entity)? {
-        AirAt::Holder(mut mixture) => Some(f(&mut mixture)),
+        AirAt::Holder(holder, mut mixture) => {
+            let result = f(&mut mixture);
+            world.raise(holder, &mut ExposedAirChanged { mixture });
+            Some(result)
+        }
         AirAt::Tile(grid, coord) => {
             if tile_mixture(world, grid, coord).is_some() {
                 crate::atmos::modify_tile_mixture(world, grid, coord, excite, f)

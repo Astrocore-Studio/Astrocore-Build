@@ -15,6 +15,7 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 
 use astrocore_ecs::{EventWorldExt, GameTime, GameWorldExt, MapInit, RegistryWorldExt, Update};
+use astrocore_map::TransformWorldExt;
 use astrocore_physics::Fixtures;
 use bevy_ecs::component::Component;
 use bevy_ecs::entity::Entity;
@@ -466,6 +467,38 @@ fn exposed_update(world: &mut World, gas_data: &crate::atmos::GasData, entity: E
     });
 }
 
+/// Пороги урона для того, что лежит внутри (`ContainerTemperatureComponent`): криокапсула
+/// позволяет охладить тело ниже обычного порога без урона.
+#[derive(Component, Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContainerTemperature {
+    #[serde(default)]
+    pub heat_damage_threshold: Option<f32>,
+    #[serde(default)]
+    pub cold_damage_threshold: Option<f32>,
+}
+
+/// Лучшие пороги среди предков (`RecalculateParentThresholds`): наибольший порог жары и
+/// наименьший порог холода. В SS14 они запоминаются при смене родителя; здесь считаются при
+/// расчёте урона — результат тот же.
+pub fn parent_thresholds(world: &World, entity: Entity) -> (Option<f32>, Option<f32>) {
+    let mut heat: Option<f32> = None;
+    let mut cold: Option<f32> = None;
+    let mut parent = world.parent(entity);
+    while let Some(current) = parent {
+        if let Some(thresholds) = world.get::<ContainerTemperature>(current) {
+            if let Some(value) = thresholds.heat_damage_threshold {
+                heat = Some(value.max(heat.unwrap_or(0.0)));
+            }
+            if let Some(value) = thresholds.cold_damage_threshold {
+                cold = Some(value.min(cold.unwrap_or(f32::MAX)));
+            }
+        }
+        parent = world.parent(current);
+    }
+    (heat, cold)
+}
+
 /// Урон от температуры (`ChangeDamage`): жара — логистическая кривая до предела, холод —
 /// корень от разницы.
 fn change_damage(world: &mut World, entity: Entity, delta: Duration) {
@@ -485,13 +518,16 @@ fn change_damage(world: &mut World, entity: Entity, delta: Duration) {
     let y = f64::from(component.damage_cap.float());
     let c = y * 2.0;
     let seconds = delta.as_secs_f64();
-    let damage = if temperature >= component.heat_damage_threshold {
-        let diff = f64::from((temperature - component.heat_damage_threshold).abs());
+    let (parent_heat, parent_cold) = parent_thresholds(world, entity);
+    let heat_threshold = parent_heat.unwrap_or(component.heat_damage_threshold);
+    let cold_threshold = parent_cold.unwrap_or(component.cold_damage_threshold);
+    let damage = if temperature >= heat_threshold {
+        let diff = f64::from((temperature - heat_threshold).abs());
         let value = c / (1.0 + (-heat_k * diff).exp()) - y;
         Some(component.heat_damage.scale((value * seconds) as f32))
-    } else if temperature <= component.cold_damage_threshold {
-        let diff = f64::from((temperature - component.cold_damage_threshold).abs());
-        let value = (diff * (y * y / f64::from(component.cold_damage_threshold))).sqrt();
+    } else if temperature <= cold_threshold {
+        let diff = f64::from((temperature - cold_threshold).abs());
+        let value = (diff * (y * y / f64::from(cold_threshold))).sqrt();
         Some(component.cold_damage.scale((value * seconds) as f32))
     } else {
         None
@@ -679,6 +715,7 @@ pub fn install(world: &mut World, side: Side) {
         }))
     });
     world.register_data_component::<TemperatureDamage>();
+    world.register_data_component::<ContainerTemperature>();
     world.register_data_component::<TemperatureSpeed>();
     world.register_data_component::<TemperatureProtection>();
     world.register_data_component::<ChangeTemperatureOnCollide>();

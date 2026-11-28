@@ -207,6 +207,8 @@ pub enum WireAction {
     Access { pulse_timeout: f64 },
     /// Журнал доступа (`LogWireAction`).
     Log { pulse_timeout: f64 },
+    /// Замок криокапсулы (`CryoPodEjectLockWireAction`).
+    CryoPodEjectLock,
     /// Действие, которого ещё нет: режется без последствий.
     Other(String),
 }
@@ -240,6 +242,7 @@ impl WireAction {
             "LogWireAction" => Self::Log {
                 pulse_timeout: seconds_field(node, "pulseTimeout", 30.0),
             },
+            "CryoPodEjectLockWireAction" => Self::CryoPodEjectLock,
             other => Self::Other(other.to_owned()),
         })
     }
@@ -254,8 +257,14 @@ impl WireAction {
             Self::DoorSafety { .. } => "DoorSafety",
             Self::Access { .. } => "Access",
             Self::Log { .. } => "Log",
+            Self::CryoPodEjectLock => "CryoPodEjectLock",
             Self::Other(name) => name,
         }
+    }
+
+    /// Лампочка гаснет без питания (`LightRequiresPower`).
+    fn light_requires_power(&self) -> bool {
+        !matches!(self, Self::CryoPodEjectLock)
     }
 
     /// Название и цвет лампочки (`Name`, `Color`).
@@ -288,6 +297,7 @@ impl WireAction {
                 "AccessWireActionKey.Status",
             ),
             Self::Log { .. } => ("wire-name-log", [0, 0, 255], "LogWireActionKey.Status"),
+            Self::CryoPodEjectLock => ("wire-name-lock", [255, 0, 0], "CryoPodWireActionKey.Key"),
             Self::Other(_) => return None,
         })
     }
@@ -688,15 +698,20 @@ fn light_state(world: &World, entity: Entity, wire: &Wire) -> Option<StatusLight
             Some(reader) => on_off(!reader.logging_disabled),
             None => Some(Off),
         },
+        WireAction::CryoPodEjectLock => match world.get::<crate::cryo_pod::CryoPod>(entity) {
+            Some(pod) => on_off(pod.locked),
+            None => Some(Off),
+        },
         WireAction::Other(_) => None,
     }
 }
 
 /// Лампочка провода (`GetStatusLightData`): без питания погашена.
 fn status_light(world: &World, entity: Entity, wire: &Wire) -> Option<StatusLight> {
-    let (name, color, _) = wire.action.as_ref()?.light()?;
+    let action = wire.action.as_ref()?;
+    let (name, color, _) = action.light()?;
     let text = loc(world, name, &[]);
-    if !is_powered(world, entity) {
+    if action.light_requires_power() && !is_powered(world, entity) {
         return Some(StatusLight {
             color,
             state: StatusLightState::Off,
@@ -989,6 +1004,10 @@ fn cut_action(world: &mut World, entity: Entity, user: Entity, wire: &Wire) -> b
             }
             true
         }
+        Some(WireAction::CryoPodEjectLock) => {
+            crate::cryo_pod::set_wire_lock(world, entity, true);
+            true
+        }
         Some(WireAction::Other(_)) | None => true,
     }
 }
@@ -1028,6 +1047,10 @@ fn mend_action(world: &mut World, entity: Entity, user: Entity, wire: &Wire) -> 
         }
         Some(WireAction::Log { .. }) => {
             set_logging(world, entity, true);
+            true
+        }
+        Some(WireAction::CryoPodEjectLock) => {
+            crate::cryo_pod::set_wire_lock(world, entity, false);
             true
         }
         Some(WireAction::Other(_)) | None => true,
@@ -1089,7 +1112,7 @@ fn pulse_action(world: &mut World, entity: Entity, user: Entity, wire: &Wire) {
                 start_wire_action(world, entity, pulse_timeout, LOG_TIMEOUT, wire.id);
             }
         }
-        Some(WireAction::Other(_)) | None => {}
+        Some(WireAction::CryoPodEjectLock | WireAction::Other(_)) | None => {}
     }
 }
 

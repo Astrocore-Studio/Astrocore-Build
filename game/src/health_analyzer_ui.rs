@@ -95,6 +95,17 @@ fn window(
     style: &UiStyle,
 ) {
     let state = ui.state::<HealthAnalyzerUiState>().unwrap_or_default();
+    health_section(commands, content, &state, world, style);
+}
+
+/// Сведения о пациенте (`HealthAnalyzerControl.Populate`): их показывает и окно криокапсулы.
+pub fn health_section(
+    commands: &mut Commands,
+    content: Entity,
+    state: &HealthAnalyzerUiState,
+    world: &GameWorld,
+    style: &UiStyle,
+) {
     let target = state
         .target_entity
         .and_then(|net| world.get_resource::<NetEntities>()?.entity(net))

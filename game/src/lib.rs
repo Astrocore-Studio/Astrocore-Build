@@ -44,6 +44,7 @@ pub mod containment;
 pub mod content;
 pub mod content_eye;
 pub mod crit_actions;
+pub mod cryo_pod;
 pub mod damage;
 pub mod damage_other_on_hit;
 pub mod damage_overlay;
@@ -189,6 +190,8 @@ pub mod construction_ui;
 #[cfg(feature = "client")]
 pub mod content_eye_view;
 #[cfg(feature = "client")]
+pub mod cryo_pod_ui;
+#[cfg(feature = "client")]
 pub mod damage_overlay_view;
 #[cfg(feature = "client")]
 pub mod decal_visuals;
@@ -305,6 +308,7 @@ pub fn install_content(world: &mut World, side: Side) {
     reactive::install(world, side);
     injector::install(world, side);
     drag_drop::install(world, side);
+    cryo_pod::install(world, side);
     labels::install(world, side);
     welder::install(world, side);
     ingestion::install(world, side);
