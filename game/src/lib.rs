@@ -161,6 +161,7 @@ pub mod tag;
 pub mod temperature;
 pub mod throwing;
 pub mod tools;
+pub mod trigger;
 pub mod use_delay;
 pub mod verbs;
 pub mod virtual_item;
@@ -369,6 +370,7 @@ pub fn install_content(world: &mut World, side: Side) {
     gravity::install(world, side);
     projectiles::install(world, side);
     guns::install(world, side);
+    trigger::install(world, side);
     containment::install(world, side);
     gas_tank::install(world, side);
     radiation::install(world, side);

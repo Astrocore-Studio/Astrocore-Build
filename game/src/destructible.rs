@@ -109,9 +109,16 @@ pub enum Behavior {
     SolutionExplosionBehavior {},
     SpillBehavior {},
     TimerStartBehavior {},
-    TriggerBehavior {},
+    TriggerBehavior {
+        #[serde(default = "trigger_key", rename = "keyOut")]
+        key_out: Option<String>,
+    },
     VomitBehavior {},
     WeightedSpawnEntityBehavior {},
+}
+
+fn trigger_key() -> Option<String> {
+    Some(crate::trigger::DEFAULT_TRIGGER_KEY.into())
 }
 
 fn half() -> f32 {
@@ -390,6 +397,12 @@ fn execute(world: &mut World, owner: Entity, behavior: &Behavior, cause: Option<
             }
         }
         Behavior::ExplodeBehavior {} => crate::explosion::trigger_explosive(world, owner, cause),
+        Behavior::TriggerBehavior { key_out } => {
+            crate::trigger::trigger(world, owner, cause, key_out.as_deref());
+        }
+        Behavior::TimerStartBehavior {} => {
+            crate::trigger::activate_timer_trigger(world, owner, cause);
+        }
         Behavior::EmptyContainersBehaviour { containers } => {
             empty_containers(world, owner, Some(containers))
         }
