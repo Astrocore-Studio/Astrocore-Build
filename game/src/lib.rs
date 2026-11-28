@@ -79,6 +79,7 @@ pub mod ghost;
 pub mod ghost_roles;
 pub mod gravity;
 pub mod gun_ammo;
+pub mod gun_magazine;
 pub mod guns;
 pub mod hands;
 pub mod healing;

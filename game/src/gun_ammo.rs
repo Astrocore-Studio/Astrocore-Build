@@ -180,6 +180,33 @@ pub struct BallisticAmmoProvider {
     pub fill_delay: f64,
 }
 
+/// Вид магазина на спрайте оружия (`MagazineVisualsComponent` клиента): слои
+/// `enum.GunVisualLayers.Mag` и `MagUnshaded` по доле патронов.
+#[derive(Component, Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MagazineVisuals {
+    #[serde(default)]
+    pub mag_state: Option<String>,
+    #[serde(default, rename = "steps")]
+    pub mag_steps: i32,
+    #[serde(default)]
+    pub zero_visible: bool,
+}
+
+fn base_state() -> String {
+    "base".into()
+}
+
+/// Вид стреляной гильзы (`SpentAmmoVisualsComponent` клиента).
+#[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpentAmmoVisuals {
+    #[serde(default = "yes")]
+    pub suffix: bool,
+    #[serde(default = "base_state")]
+    pub state: String,
+}
+
 /// Перед зарядкой патрона (`BeforeAmmoLoadedEvent`). На патроне.
 #[derive(Debug, Clone, Copy)]
 pub struct BeforeAmmoLoaded {
@@ -720,6 +747,8 @@ pub fn install(world: &mut World, side: Side) {
     world.register_data_component::<CartridgeAmmo>();
     world.register_net_serde::<CartridgeAmmo>();
     world.register_data_component::<ProjectileSpread>();
+    world.register_data_component::<MagazineVisuals>();
+    world.register_data_component::<SpentAmmoVisuals>();
     world.register_data_component::<BasicEntityAmmoProvider>();
     world.register_net_serde::<BasicEntityAmmoProvider>();
     world.register_data_component::<BallisticAmmoProvider>();

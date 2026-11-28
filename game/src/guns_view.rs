@@ -7,20 +7,26 @@
 //! Клиент не знает времени сервера, поэтому просьбы идут с темпом оружия, а лишние сервер
 //! отклоняет (в SS14 клиент сверяется с предсказанным `NextFire`). Удержание стреляет и в
 //! одиночном режиме, если включено `control.hold_to_attack_ranged`. Цель под курсором не
-//! выбирается (`GetBestTarget`), подсветки света вспышки нет.
+//! выбирается (`GetBestTarget`), подсветки света вспышки нет. Вид магазина на спрайте оружия
+//! и стреляных гильз — `GunSystem.MagazineVisuals`, `GunSystem.SpentAmmo`.
 
 use astrocore_client::{Cursor, Game, Sprite};
 use astrocore_console::{CVarDef, CVarFlags, ConfigWorldExt};
-use astrocore_ecs::LifecycleWorldExt;
+use astrocore_ecs::{ComponentInit, EventWorldExt, LifecycleWorldExt};
 use astrocore_input::{BoundKeyState, InputWorldExt, functions};
 use astrocore_map::{MapWorldExt, SpawnWorldExt, TransformWorldExt};
 use astrocore_math::{Angle, Vec2};
-use astrocore_net::{ClientNet, NetEntities, NetEntity, NetEvent, NetEventWorldExt};
+use astrocore_net::{
+    AppearanceChange, AppearanceValue, AppearanceWorldExt, ClientNet, NetEntities, NetEntity,
+    NetEvent, NetEventWorldExt,
+};
 use bevy::prelude::*;
 use bevy_ecs::entity::Entity as GameEntity;
 use bevy_ecs::world::World as GameWorld;
 
 use crate::combat::CombatWorldExt;
+use crate::gun_ammo::{AMMO_COUNT, AMMO_MAX, AMMO_SPENT, MagazineVisuals, SpentAmmoVisuals};
+use crate::gun_magazine::AMMO_MAG_LOADED;
 use crate::guns::{Gun, MuzzleFlash, RequestShoot, RequestStopShoot, try_get_gun};
 use crate::projectiles::TimedDespawn;
 
@@ -200,6 +206,124 @@ fn update_effects(time: Res<Time>, mut game: ResMut<Game>) {
     }
 }
 
+// Вид магазина и гильз.
+
+fn int(world: &GameWorld, entity: GameEntity, key: &str) -> Option<i64> {
+    match world.appearance(entity, key)? {
+        AppearanceValue::Int(value) => Some(*value),
+        _ => None,
+    }
+}
+
+const MAG_LAYER: &str = "enum.GunVisualLayers.Mag";
+const MAG_UNSHADED_LAYER: &str = "enum.GunVisualLayers.MagUnshaded";
+
+fn set_layer(sprite: &mut Sprite, key: &str, visible: bool, state: Option<String>) {
+    if let Some(index) = sprite.layer_index(key) {
+        sprite.layers[index].visible = visible;
+        if let Some(state) = state {
+            sprite.layers[index].state = Some(state);
+        }
+    }
+}
+
+/// Магазин на спрайте (`OnMagazineVisualsInit`, `OnMagazineVisualsChange`).
+fn update_magazine(world: &mut GameWorld, entity: GameEntity, init: bool) {
+    let Some(visuals) = world.get::<MagazineVisuals>(entity).cloned() else {
+        return;
+    };
+    let Some(mut sprite) = world.get::<Sprite>(entity).cloned() else {
+        return;
+    };
+    let state = visuals.mag_state.clone().unwrap_or_default();
+    if init {
+        let last = visuals.mag_steps - 1;
+        set_layer(
+            &mut sprite,
+            MAG_LAYER,
+            false,
+            Some(format!("{state}-{last}")),
+        );
+        set_layer(
+            &mut sprite,
+            MAG_UNSHADED_LAYER,
+            false,
+            Some(format!("{state}-unshaded-{last}")),
+        );
+    } else {
+        let loaded = !matches!(
+            world.appearance(entity, AMMO_MAG_LOADED),
+            Some(AppearanceValue::Bool(false))
+        );
+        if loaded {
+            let capacity = int(world, entity, AMMO_MAX).unwrap_or(i64::from(visuals.mag_steps));
+            let current = int(world, entity, AMMO_COUNT).unwrap_or(i64::from(visuals.mag_steps));
+            let step = crate::temperature::round_to_levels(
+                current as f64,
+                capacity as f64,
+                visuals.mag_steps,
+            );
+            if step == 0 && !visuals.zero_visible {
+                set_layer(&mut sprite, MAG_LAYER, false, None);
+                set_layer(&mut sprite, MAG_UNSHADED_LAYER, false, None);
+            } else {
+                set_layer(
+                    &mut sprite,
+                    MAG_LAYER,
+                    true,
+                    Some(format!("{state}-{step}")),
+                );
+                set_layer(
+                    &mut sprite,
+                    MAG_UNSHADED_LAYER,
+                    true,
+                    Some(format!("{state}-unshaded-{step}")),
+                );
+            }
+        } else {
+            set_layer(&mut sprite, MAG_LAYER, false, None);
+            set_layer(&mut sprite, MAG_UNSHADED_LAYER, false, None);
+        }
+    }
+    if let Some(mut current) = world.get_mut::<Sprite>(entity)
+        && *current != sprite
+    {
+        *current = sprite;
+    }
+}
+
+/// Стреляная гильза (`OnSpentAmmoAppearance`): слой `Tip` убирается.
+fn update_spent(world: &mut GameWorld, entity: GameEntity) {
+    let Some(visuals) = world.get::<SpentAmmoVisuals>(entity).cloned() else {
+        return;
+    };
+    let Some(AppearanceValue::Bool(spent)) = world.appearance(entity, AMMO_SPENT).cloned() else {
+        return;
+    };
+    let state = if spent {
+        if visuals.suffix {
+            format!("{}-spent", visuals.state)
+        } else {
+            "spent".to_owned()
+        }
+    } else {
+        visuals.state.clone()
+    };
+    let Some(mut sprite) = world.get::<Sprite>(entity).cloned() else {
+        return;
+    };
+    set_layer(&mut sprite, "enum.AmmoVisualLayers.Base", true, Some(state));
+    // Как в SS14: кончик снимается и у целого патрона.
+    if let Some(index) = sprite.layer_index("enum.AmmoVisualLayers.Tip") {
+        sprite.layers.remove(index);
+    }
+    if let Some(mut current) = world.get_mut::<Sprite>(entity)
+        && *current != sprite
+    {
+        *current = sprite;
+    }
+}
+
 /// Кнопки стрельбы и вспышки в мире клиента.
 pub(crate) fn install(world: &mut GameWorld) {
     world.init_resource::<GunInput>();
@@ -217,6 +341,15 @@ pub(crate) fn install(world: &mut GameWorld) {
         false
     });
     world.subscribe_net_event::<MuzzleFlash>(on_muzzle_flash);
+    world.subscribe::<MagazineVisuals, ComponentInit>(|world, entity, _| {
+        update_magazine(world, entity, true);
+    });
+    world.subscribe::<MagazineVisuals, AppearanceChange>(|world, entity, _| {
+        update_magazine(world, entity, false);
+    });
+    world.subscribe::<SpentAmmoVisuals, AppearanceChange>(|world, entity, _| {
+        update_spent(world, entity);
+    });
 }
 
 /// Стрельба удержанием и эффекты.
@@ -225,5 +358,74 @@ pub struct GunsViewPlugin;
 impl Plugin for GunsViewPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Update, (request_shots, update_effects));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use astrocore_client::SpriteLayer;
+    use astrocore_net::Appearance;
+
+    use super::*;
+
+    fn layer(key: &str) -> SpriteLayer {
+        SpriteLayer {
+            map: vec![key.to_owned()],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn casing_turns_spent_and_magazine_follows_ammo() {
+        let mut world = GameWorld::new();
+        let casing = world
+            .spawn((
+                Sprite {
+                    layers: vec![
+                        layer("enum.AmmoVisualLayers.Base"),
+                        layer("enum.AmmoVisualLayers.Tip"),
+                    ],
+                    ..Default::default()
+                },
+                Appearance::default(),
+                SpentAmmoVisuals {
+                    suffix: true,
+                    state: "base".into(),
+                },
+            ))
+            .id();
+        world.set_appearance(casing, AMMO_SPENT, true);
+        update_spent(&mut world, casing);
+        let sprite = world.get::<Sprite>(casing).unwrap();
+        assert_eq!(sprite.layers.len(), 1);
+        assert_eq!(sprite.layers[0].state.as_deref(), Some("base-spent"));
+
+        let rifle = world
+            .spawn((
+                Sprite {
+                    layers: vec![layer(MAG_LAYER)],
+                    ..Default::default()
+                },
+                Appearance::default(),
+                MagazineVisuals {
+                    mag_state: Some("mag".into()),
+                    mag_steps: 3,
+                    zero_visible: false,
+                },
+            ))
+            .id();
+        update_magazine(&mut world, rifle, true);
+        assert!(!world.get::<Sprite>(rifle).unwrap().layers[0].visible);
+        world.set_appearance(rifle, AMMO_MAG_LOADED, true);
+        world.set_appearance(rifle, AMMO_COUNT, 10_i64);
+        world.set_appearance(rifle, AMMO_MAX, 30_i64);
+        update_magazine(&mut world, rifle, false);
+        let mag = &world.get::<Sprite>(rifle).unwrap().layers[0];
+        assert!(mag.visible);
+        assert_eq!(mag.state.as_deref(), Some("mag-1"));
+        // Пустой магазин не виден.
+        world.set_appearance(rifle, AMMO_COUNT, 0_i64);
+        update_magazine(&mut world, rifle, false);
+        assert!(!world.get::<Sprite>(rifle).unwrap().layers[0].visible);
     }
 }
