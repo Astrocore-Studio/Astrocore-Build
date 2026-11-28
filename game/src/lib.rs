@@ -68,6 +68,7 @@ pub mod explosion;
 pub mod firelock;
 pub mod fixed_point;
 pub mod flammable;
+pub mod flash;
 pub mod flatpack;
 pub mod floor_tile;
 pub mod friction;
@@ -221,6 +222,8 @@ pub mod explosion_visuals;
 #[cfg(feature = "client")]
 pub mod fire_visuals;
 #[cfg(feature = "client")]
+pub mod flash_view;
+#[cfg(feature = "client")]
 pub mod gas_overlay_visuals;
 #[cfg(feature = "client")]
 pub mod ghost_ui;
@@ -371,6 +374,7 @@ pub fn install_content(world: &mut World, side: Side) {
     projectiles::install(world, side);
     guns::install(world, side);
     trigger::install(world, side);
+    flash::install(world, side);
     containment::install(world, side);
     gas_tank::install(world, side);
     radiation::install(world, side);

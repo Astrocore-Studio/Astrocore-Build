@@ -111,7 +111,7 @@ impl Default for EffectKeys {
 
 impl EffectKeys {
     /// Цель эффекта, если ключ подходит (`XOnTriggerSystem.OnTrigger`).
-    fn target(&self, owner: Entity, event: &Trigger) -> Option<Entity> {
+    pub(crate) fn target(&self, owner: Entity, event: &Trigger) -> Option<Entity> {
         if event
             .key
             .as_ref()
