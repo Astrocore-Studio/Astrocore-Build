@@ -2,8 +2,9 @@
 //! оружием в руке, перчатками или кулаком вместо взаимодействия. Образец —
 //! `Content.Shared/CombatMode` и `Content.Shared/Weapons/Melee` SS14 @ 2f4a2aad
 //! (`CombatModeComponent`, `SharedCombatModeSystem`, `MeleeWeaponComponent`,
-//! `SharedMeleeWeaponSystem`: лёгкий удар, `MeleeSoundSystem`). Размашистый удар,
-//! обезоруживание, выпад и вспышка цели — фаза 7.3.
+//! `SharedMeleeWeaponSystem`: удары, `MeleeSoundSystem`). Лёгкий удар бьёт с множителем
+//! прицельного удара, тупой урон отнимает выносливость. Широкий взмах, обезоруживание,
+//! выпад, бонусы и броня — `melee.rs`.
 
 use std::collections::BTreeMap;
 
@@ -179,6 +180,11 @@ pub struct MeleeWeapon {
     pub must_be_equipped_to_use: bool,
     #[serde(default = "five")]
     pub undamaged_alert_threshold: i32,
+    /// Ударов подряд без урона по одной цели (`UndamagedSwings`).
+    #[serde(skip)]
+    pub undamaged_swings: i32,
+    #[serde(skip)]
+    pub last_undamaged_hit_entity: Option<Entity>,
 }
 
 /// Звук удара по сущности по типу или группе урона. В данных — компонент `MeleeSound`.
@@ -206,7 +212,27 @@ pub struct GetMeleeDamage {
     pub weapon: Entity,
     pub user: Entity,
     pub damage: DamageSpecifier,
+    /// Наборы множителей, применяемые к урону (`Modifiers`).
+    pub modifiers: Vec<crate::damage::DamageModifierSet>,
     pub resistance_bypass: bool,
+}
+
+/// Темп ударов (`GetMeleeAttackRateEvent`). На оружии.
+#[derive(Debug, Clone, Copy)]
+pub struct GetMeleeAttackRate {
+    pub weapon: Entity,
+    pub rate: f32,
+    pub multipliers: f32,
+    pub user: Entity,
+}
+
+/// Множитель урона прицельного удара (`GetHeavyDamageModifierEvent`). На оружии.
+#[derive(Debug, Clone, Copy)]
+pub struct GetHeavyDamageModifier {
+    pub weapon: Entity,
+    pub damage_modifier: FixedPoint2,
+    pub multipliers: f32,
+    pub user: Entity,
 }
 
 /// Можно ли махнуть (`AttemptMeleeEvent`). На оружии.
@@ -224,6 +250,10 @@ pub struct MeleeHit {
     pub weapon: Entity,
     pub base_damage: DamageSpecifier,
     pub bonus_damage: DamageSpecifier,
+    /// Наборы множителей урона по цели (`ModifiersList`).
+    pub modifiers_list: Vec<crate::damage::DamageModifierSet>,
+    /// Направление широкого взмаха (`Direction`).
+    pub direction: Option<Vec2>,
     pub hit_sound_override: Option<SoundSpecifier>,
     pub handled: bool,
 }
@@ -250,6 +280,17 @@ pub struct LightAttack {
     pub coordinates: (MapId, Vec2, i16),
 }
 
+/// Какой удар (`AttackEvent`: `LightAttackEvent`, `HeavyAttackEvent`, `DisarmAttackEvent`).
+#[derive(Debug, Clone)]
+pub enum AttackKind {
+    /// Лёгкий удар по сущности или промах в точку.
+    Light { target: Option<Entity> },
+    /// Широкий взмах: задетые сущности.
+    Heavy { entities: Vec<Entity> },
+    /// Обезоруживание.
+    Disarm { target: Option<Entity> },
+}
+
 /// Бой на `World`.
 pub trait CombatWorldExt {
     fn is_in_combat_mode(&self, entity: Entity) -> bool;
@@ -257,7 +298,7 @@ pub trait CombatWorldExt {
     fn set_in_combat_mode(&mut self, entity: Entity, value: bool);
     /// Чем бьёт сущность (`TryGetWeapon`).
     fn melee_weapon_of(&mut self, entity: Entity) -> Option<Entity>;
-    /// Урон оружия с поправками (`GetDamage`).
+    /// Урон оружия с поправками (`GetDamage`, `GetResistanceBypass`).
     fn melee_damage(&mut self, weapon: Entity, user: Entity) -> (DamageSpecifier, bool);
     /// Лёгкий удар по сущности (`AttemptLightAttack`); без цели — промах в точку.
     fn attempt_light_attack(
@@ -265,6 +306,14 @@ pub trait CombatWorldExt {
         user: Entity,
         weapon: Entity,
         target: Option<Entity>,
+        at: MapCoordinates,
+    ) -> bool;
+    /// Любой удар (`AttemptAttack`).
+    fn attempt_attack(
+        &mut self,
+        user: Entity,
+        weapon: Entity,
+        attack: AttackKind,
         at: MapCoordinates,
     ) -> bool;
 }
@@ -283,8 +332,13 @@ impl CombatWorldExt for World {
             return;
         }
         component.is_in_combat_mode = value;
+        let rotator = component.toggle_mouse_rotator;
         if let Some(action) = component.combat_toggle_action_entity {
             self.set_toggled(action, value);
+        }
+        // Поворот к курсору (`SetMouseRotatorComponents`).
+        if rotator {
+            crate::mouse_rotator::set_mouse_rotator(self, entity, value);
         }
     }
 
@@ -322,10 +376,15 @@ impl CombatWorldExt for World {
             weapon,
             user,
             damage: component.damage.clone(),
+            modifiers: Vec::new(),
             resistance_bypass: component.resistance_bypass,
         };
         self.raise(weapon, &mut event);
-        (event.damage, event.resistance_bypass)
+        let mut damage = event.damage;
+        for set in &event.modifiers {
+            damage = damage.apply_modifier_set(set);
+        }
+        (damage, event.resistance_bypass)
     }
 
     fn attempt_light_attack(
@@ -335,6 +394,16 @@ impl CombatWorldExt for World {
         target: Option<Entity>,
         at: MapCoordinates,
     ) -> bool {
+        self.attempt_attack(user, weapon, AttackKind::Light { target }, at)
+    }
+
+    fn attempt_attack(
+        &mut self,
+        user: Entity,
+        weapon: Entity,
+        attack: AttackKind,
+        at: MapCoordinates,
+    ) -> bool {
         let Some(component) = self.get::<MeleeWeapon>(weapon).cloned() else {
             return false;
         };
@@ -342,11 +411,26 @@ impl CombatWorldExt for World {
         if component.next_attack > now || !self.is_in_combat_mode(user) {
             return false;
         }
-        if !can_attack(self, user, target, Some(weapon), false) || target == Some(weapon) {
-            return false;
+        match &attack {
+            AttackKind::Light { target } => {
+                if !can_attack(self, user, *target, Some(weapon), false) || *target == Some(weapon)
+                {
+                    return false;
+                }
+            }
+            AttackKind::Disarm { target } => {
+                if !can_attack(self, user, *target, Some(weapon), true) {
+                    return false;
+                }
+            }
+            AttackKind::Heavy { .. } => {
+                if !can_attack(self, user, None, Some(weapon), false) {
+                    return false;
+                }
+            }
         }
         // Удары по темпу оружия: пропущенные за время между тактами наносятся сразу.
-        let rate = component.attack_rate.max(0.001);
+        let rate = attack_rate(self, weapon, user).max(0.001);
         let fire_rate = 1.0 / f64::from(rate);
         let mut next = component.next_attack.max(now);
         let mut swings = 0;
@@ -357,11 +441,13 @@ impl CombatWorldExt for World {
         let mut attempt = AttemptMelee::default();
         if let Some(mut stored) = self.get_mut::<MeleeWeapon>(weapon) {
             stored.next_attack = next;
-            if stored.swing_beverage {
-                stored.swing_left = !stored.swing_left;
-            }
         }
         self.raise(weapon, &mut attempt);
+        if let Some(mut stored) = self.get_mut::<MeleeWeapon>(weapon)
+            && stored.swing_beverage
+        {
+            stored.swing_left = !stored.swing_left;
+        }
         if attempt.cancelled {
             if let Some(message) = attempt.message {
                 self.popup_entity_for(&message, weapon, user, PopupType::Small);
@@ -369,13 +455,134 @@ impl CombatWorldExt for World {
             return false;
         }
         for _ in 0..swings {
-            do_light_attack(self, user, weapon, target, at);
+            let animation = match &attack {
+                AttackKind::Light { target } => {
+                    do_light_attack(self, user, weapon, *target, at);
+                    component.animation.clone()
+                }
+                AttackKind::Disarm { target } => {
+                    if !crate::melee::do_disarm(self, user, weapon, *target) {
+                        return false;
+                    }
+                    component.animation.clone()
+                }
+                AttackKind::Heavy { entities } => {
+                    if !crate::melee::do_heavy_attack(self, user, weapon, entities, at) {
+                        return false;
+                    }
+                    component.wide_animation.clone()
+                }
+            };
+            crate::melee::do_lunge_animation(
+                self,
+                user,
+                weapon,
+                component.angle,
+                at,
+                component.range,
+                &animation,
+            );
         }
         self.raise(user, &mut MeleeAttack { weapon });
         if let Some(mut stored) = self.get_mut::<MeleeWeapon>(weapon) {
             stored.attacking = true;
         }
         true
+    }
+}
+
+/// Темп ударов с поправками (`GetAttackRate`).
+pub fn attack_rate(world: &mut World, weapon: Entity, user: Entity) -> f32 {
+    let Some(rate) = world.get::<MeleeWeapon>(weapon).map(|w| w.attack_rate) else {
+        return 0.0;
+    };
+    let mut event = GetMeleeAttackRate {
+        weapon,
+        rate,
+        multipliers: 1.0,
+        user,
+    };
+    world.raise(weapon, &mut event);
+    event.rate * event.multipliers
+}
+
+/// Множитель урона прицельного удара (`GetHeavyDamageModifier`).
+pub fn heavy_damage_modifier(world: &mut World, weapon: Entity, user: Entity) -> FixedPoint2 {
+    let Some(modifier) = world
+        .get::<MeleeWeapon>(weapon)
+        .map(|w| w.click_damage_modifier)
+    else {
+        return FixedPoint2::ZERO;
+    };
+    let mut event = GetHeavyDamageModifier {
+        weapon,
+        damage_modifier: modifier,
+        multipliers: 1.0,
+        user,
+    };
+    world.raise(weapon, &mut event);
+    event.damage_modifier.scale(event.multipliers)
+}
+
+/// Журнал удара (`AdminLogger.Add(LogType.MeleeHit, …)`).
+pub(crate) fn log_melee(
+    world: &mut World,
+    user: Entity,
+    weapon: Entity,
+    kind: &str,
+    target: Option<(Entity, FixedPoint2)>,
+) {
+    use astrocore_loc::EntityNameWorldExt;
+    let actor = world.entity_name(user);
+    let with = if weapon == user {
+        "their hands".to_owned()
+    } else {
+        world.entity_name(weapon)
+    };
+    let (impact, text) = match target {
+        Some((target, total)) => (
+            crate::admin_logs::LogImpact::Medium,
+            format!(
+                "{actor} melee attacked ({kind}) {} using {with} and dealt {total} damage",
+                world.entity_name(target)
+            ),
+        ),
+        None => (
+            crate::admin_logs::LogImpact::Low,
+            format!("{actor} melee attacked ({kind}) using {with} and missed"),
+        ),
+    };
+    crate::admin_logs::add_admin_log(
+        world,
+        crate::admin_logs::LogType::MeleeHit,
+        impact,
+        &text,
+        &[],
+        &[],
+    );
+}
+
+/// Тупой урон отнимает выносливость (`BluntStaminaDamageFactor`).
+pub(crate) fn blunt_stamina(
+    world: &mut World,
+    target: Entity,
+    dealt: &DamageSpecifier,
+    factor: FixedPoint2,
+    user: Entity,
+    weapon: Entity,
+) {
+    if let Some(blunt) = dealt.types.get("Blunt") {
+        let with = (weapon != user).then_some(weapon);
+        crate::stamina::take_stamina_damage(
+            world,
+            target,
+            (*blunt * factor).float(),
+            Some(user),
+            with,
+            false,
+            None,
+            false,
+        );
     }
 }
 
@@ -391,19 +598,23 @@ fn do_light_attack(
         return;
     };
     let (damage, resistance_bypass) = world.melee_damage(weapon, user);
-    let damage = scale_fixed(&damage, component.click_damage_modifier);
+    // Как в SS14: лёгкий удар бьёт с множителем тяжёлого (`GetHeavyDamageModifier`).
+    let damage = scale_fixed(&damage, heavy_damage_modifier(world, weapon, user));
     let reachable = target.filter(|target| {
         world.is_alive(*target)
             && world.get::<Damageable>(*target).is_some()
             && world.in_range_unobstructed(user, *target, component.range)
     });
     let Some(target) = reachable else {
+        log_melee(world, user, weapon, "light", None);
         let mut miss = MeleeHit {
             hit_entities: Vec::new(),
             user,
             weapon,
             base_damage: damage,
             bonus_damage: DamageSpecifier::default(),
+            modifiers_list: Vec::new(),
+            direction: None,
             hit_sound_override: None,
             handled: false,
         };
@@ -417,6 +628,8 @@ fn do_light_attack(
         weapon,
         base_damage: damage.clone(),
         bonus_damage: DamageSpecifier::default(),
+        modifiers_list: Vec::new(),
+        direction: None,
         hit_sound_override: None,
         handled: false,
     };
@@ -430,8 +643,22 @@ fn do_light_attack(
         bonus_damage: DamageSpecifier::default(),
     };
     world.raise(target, &mut attacked);
-    let modified = &(&damage + &hit.bonus_damage) + &attacked.bonus_damage;
-    world.change_damage(target, &modified, resistance_bypass, true, Some(user));
+    let mut modified = &(&damage + &hit.bonus_damage) + &attacked.bonus_damage;
+    for set in &hit.modifiers_list {
+        modified = modified.apply_modifier_set(set);
+    }
+    let dealt = world.change_damage(target, &modified, resistance_bypass, true, Some(user));
+    if !dealt.is_empty() {
+        blunt_stamina(
+            world,
+            target,
+            &dealt,
+            component.blunt_stamina_damage_factor,
+            user,
+            weapon,
+        );
+        log_melee(world, user, weapon, "light", Some((target, dealt.total())));
+    }
     let kind = highest_damage_sound(world, &modified);
     play_hit_sound(
         world,
@@ -440,6 +667,9 @@ fn do_light_attack(
         hit.hit_sound_override.as_ref(),
         &component,
     );
+    if world.is_alive(target) {
+        crate::melee::after_hit(world, weapon, user, &[target], dealt.total());
+    }
 }
 
 fn scale_fixed(damage: &DamageSpecifier, factor: FixedPoint2) -> DamageSpecifier {
@@ -453,7 +683,7 @@ fn scale_fixed(damage: &DamageSpecifier, factor: FixedPoint2) -> DamageSpecifier
 }
 
 /// Звук попадания (`MeleeSoundSystem.PlayHitSound`).
-fn play_hit_sound(
+pub(crate) fn play_hit_sound(
     world: &mut World,
     target: Entity,
     damage_type: Option<&str>,
@@ -568,6 +798,43 @@ pub(crate) fn install(world: &mut World, side: crate::Side) {
                 weapon: net,
                 coordinates: (at.map, at.position, at.z),
             });
+            false
+        });
+        // Правый щелчок в бою: кулаками — обезоруживание, иначе широкий взмах
+        // (`MeleeWeaponSystem.Update`: `UseSecondary`).
+        world.bind_input(astrocore_input::functions::USE_SECONDARY, |world, args| {
+            if args.state != BoundKeyState::Down {
+                return false;
+            }
+            let Some(player) = args.player else {
+                return false;
+            };
+            if !world.is_in_combat_mode(player) {
+                return false;
+            }
+            let Some(weapon) = world.melee_weapon_of(player) else {
+                return false;
+            };
+            let (Some(at), Some(net)) = (args.coordinates, world.get::<NetEntity>(weapon).copied())
+            else {
+                return false;
+            };
+            let coordinates = (at.map, at.position, at.z);
+            let alt_disarm = world
+                .get::<MeleeWeapon>(weapon)
+                .is_some_and(|w| w.alt_disarm);
+            if alt_disarm && weapon == player {
+                let target = args.target.and_then(|t| world.get::<NetEntity>(t).copied());
+                world.send_net_event_to_server(&crate::melee::DisarmAttack {
+                    target,
+                    coordinates,
+                });
+            } else {
+                world.send_net_event_to_server(&crate::melee::HeavyAttack {
+                    weapon: net,
+                    coordinates,
+                });
+            }
             false
         });
         return;

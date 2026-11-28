@@ -88,7 +88,7 @@ pub fn health_markup(world: &mut World, entity: Entity) -> Vec<String> {
 }
 
 /// Показать строки в окне осмотра (`SendExamineTooltip`).
-fn send_tooltip(world: &mut World, user: Entity, target: Entity, lines: Vec<String>) {
+pub(crate) fn send_tooltip(world: &mut World, user: Entity, target: Entity, lines: Vec<String>) {
     let (Some(session), Some(net)) = (
         world.get::<Actor>(user).map(|a| a.session),
         world.get::<NetEntity>(target).copied(),

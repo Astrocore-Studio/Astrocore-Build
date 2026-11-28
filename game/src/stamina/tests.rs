@@ -61,6 +61,8 @@ fn stamina_recovers_after_cooldown_and_melee_hits_drain_it() {
         weapon: baton,
         base_damage: Default::default(),
         bonus_damage: Default::default(),
+        modifiers_list: Vec::new(),
+        direction: None,
         hit_sound_override: None,
         handled: false,
     };

@@ -360,6 +360,14 @@ fn open_menu(
     if !mouse.just_pressed(MouseButton::Right) {
         return;
     }
+    // В режиме боя правый щелчок — удар, не меню (`EntityMenuUIController`).
+    let player = game
+        .0
+        .get_resource::<astrocore_net::ClientNet>()
+        .and_then(|n| n.attached);
+    if player.is_some_and(|p| crate::combat::CombatWorldExt::is_in_combat_mode(&game.0, p)) {
+        return;
+    }
     let Some(cursor) = window.and_then(|window| window.cursor_position()) else {
         return;
     };

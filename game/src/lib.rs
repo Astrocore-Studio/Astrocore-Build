@@ -99,9 +99,11 @@ pub mod lock;
 pub mod map_commands;
 pub mod mapping_autosave;
 pub mod markings;
+pub mod melee;
 pub mod metabolism;
 pub mod mind;
 pub mod mobs;
+pub mod mouse_rotator;
 pub mod movement_mod;
 pub mod movement_speed;
 pub mod multipart;
@@ -232,7 +234,11 @@ pub mod lobby_ui;
 #[cfg(feature = "client")]
 pub mod mapping_ui;
 #[cfg(feature = "client")]
+pub mod melee_view;
+#[cfg(feature = "client")]
 pub mod mob_visuals;
+#[cfg(feature = "client")]
+pub mod mouse_rotator_view;
 #[cfg(feature = "client")]
 pub mod network_configurator_ui;
 #[cfg(feature = "client")]
@@ -334,6 +340,8 @@ pub fn install_content(world: &mut World, side: Side) {
     pulling::install(world, side);
     actions::install(world, side);
     combat::install(world, side);
+    melee::install(world, side);
+    mouse_rotator::install(world, side);
     body::install(world, side);
     damage_other_on_hit::install(world, side);
     map_commands::install(world, side);
