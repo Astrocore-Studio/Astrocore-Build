@@ -75,6 +75,7 @@ pub mod flammable;
 pub mod flash;
 pub mod flatpack;
 pub mod floor_tile;
+pub mod forensic_scanner;
 pub mod forensics;
 pub mod friction;
 pub mod game_maps;
@@ -235,6 +236,8 @@ pub mod fire_visuals;
 #[cfg(feature = "client")]
 pub mod flash_view;
 #[cfg(feature = "client")]
+pub mod forensic_scanner_ui;
+#[cfg(feature = "client")]
 pub mod gas_overlay_visuals;
 #[cfg(feature = "client")]
 pub mod ghost_ui;
@@ -343,6 +346,7 @@ pub fn install_content(world: &mut World, side: Side) {
     healing::install(world, side);
     bloodstream::install(world, side);
     forensics::install(world, side);
+    forensic_scanner::install(world, side);
     health_examinable::install(world, side);
     health_analyzer::install(world, side);
     stethoscope::install(world, side);
