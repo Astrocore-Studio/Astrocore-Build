@@ -928,6 +928,8 @@ fn run() -> Result<(), String> {
     .add_plugins(astrocore_game::network_configurator_ui::NetworkConfiguratorUiPlugin)
     .add_plugins(astrocore_game::vote_ui::VoteUiPlugin)
     .add_plugins(astrocore_game::communications_ui::CommunicationsUiPlugin)
+    .add_plugins(astrocore_game::text_screen_view::TextScreenPlugin)
+    .add_plugins(astrocore_game::signal_timer_ui::SignalTimerUiPlugin)
     .add_plugins(astrocore_game::content_eye_view::ContentEyeViewPlugin)
     .add_plugins(astrocore_game::alerts_ui::AlertsUiPlugin)
     .add_plugins(astrocore_game::quick_dialog_ui::QuickDialogUiPlugin)

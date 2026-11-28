@@ -95,7 +95,7 @@ pub fn alert_level_prototype(world: &World, id: &str) -> Option<AlertLevelProtot
 }
 
 /// Время из данных: `HH:MM:SS`, `MM:SS` или секунды числом (`TimeSpan`).
-fn parse_time_span(text: &str) -> Option<Duration> {
+pub(crate) fn parse_time_span(text: &str) -> Option<Duration> {
     let parts: Vec<f64> = text
         .split(':')
         .map(|p| p.trim().parse::<f64>())

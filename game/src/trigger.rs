@@ -1,14 +1,14 @@
 //! Спусковые механизмы: «спуск» сущности по ключу (`trigger`, `timer` …) поднимает событие, на
 //! которое отзываются эффекты с подходящим ключом. Спуск — использованием в руке, «использовать»
-//! (E), касанием, приземлением, при появлении, по таймеру (с выбором задержки глаголом, писком,
+//! (E), касанием, приземлением, при появлении, сигналом на порт, по таймеру (с выбором задержки глаголом, писком,
 //! случайной задержкой, повтором) и от разрушения (`TriggerBehavior`, `TimerStartBehavior`).
-//! Эффекты: удалить, создать сущность, звук, взрыв, сообщение, урон. Образец —
-//! `TriggerSystem` (`.Timer`, `.Interaction`, `.Collide`, `.Spawn`), `XOnTriggerSystem`,
+//! Эффекты: удалить, создать сущность, звук, взрыв, сообщение, урон, сигнал на порт. Образец —
+//! `TriggerSystem` (`.Timer`, `.Interaction`, `.Collide`, `.Spawn`, `.Signal`), `XOnTriggerSystem`,
 //! `TriggerOnLandSystem`, `EmitSoundOnTriggerSystem`, `ExplodeOnTriggerSystem`,
 //! `PopupOnTriggerSystem`, `DamageOnTriggerSystem`, компоненты `Content.Shared/Trigger` SS14 @
 //! 2f4a2aad. Вспышка — `flash.rs`.
 //!
-//! Нет пока: спуска сигналом, голосом, близостью, по шагу, остальных эффектов (их много — по
+//! Нет пока: спуска голосом, близостью, по шагу, остальных эффектов (их много — по
 //! мере систем, которые они трогают).
 
 use std::time::Duration;
@@ -300,6 +300,29 @@ pub struct TriggerOnCollide {
     pub ignore_other_non_hard: bool,
     #[serde(default)]
     pub max_triggers: Option<i32>,
+}
+
+fn trigger_port() -> String {
+    "Trigger".into()
+}
+
+/// Спуск сигналом на порт (`TriggerOnSignalComponent`).
+#[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TriggerOnSignal {
+    #[serde(default = "default_key")]
+    pub key_out: Option<String>,
+    #[serde(default = "trigger_port")]
+    pub port: String,
+}
+
+/// Сигнал на выход по спуску (`SignalOnTriggerComponent`).
+#[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SignalOnTrigger {
+    #[serde(flatten)]
+    pub keys: EffectKeys,
+    #[serde(default = "trigger_port")]
+    pub port: String,
 }
 
 /// Удалить (`DeleteOnTriggerComponent`).
@@ -601,6 +624,8 @@ pub fn install(world: &mut World, side: Side) {
     world.register_data_component::<ExplodeOnTrigger>();
     world.register_data_component::<PopupOnTrigger>();
     world.register_data_component::<DamageOnTrigger>();
+    world.register_data_component::<TriggerOnSignal>();
+    world.register_data_component::<SignalOnTrigger>();
     world.subscribe::<TimerTrigger, Examined>(|world, uid, event| {
         let Some(timer) = world.get::<TimerTrigger>(uid).cloned() else {
             return;
@@ -696,6 +721,43 @@ pub fn install(world: &mut World, side: Side) {
         }
         let other = event.other_entity;
         trigger(world, uid, Some(other), component.key_out.as_deref());
+    });
+    // Сигналы (`TriggerSystem.Signal`).
+    world.subscribe::<TriggerOnSignal, astrocore_ecs::ComponentInit>(|world, uid, _| {
+        if let Some(port) = world.get::<TriggerOnSignal>(uid).map(|c| c.port.clone()) {
+            crate::device_linking::ensure_sink_ports(world, uid, &[port.as_str()]);
+        }
+    });
+    world.subscribe::<SignalOnTrigger, astrocore_ecs::ComponentInit>(|world, uid, _| {
+        if let Some(port) = world.get::<SignalOnTrigger>(uid).map(|c| c.port.clone()) {
+            crate::device_linking::ensure_source_ports(world, uid, &[port.as_str()]);
+        }
+    });
+    world.subscribe::<TriggerOnSignal, crate::device_linking::SignalReceived>(
+        |world, uid, event| {
+            let Some(component) = world.get::<TriggerOnSignal>(uid).cloned() else {
+                return;
+            };
+            if event.port != component.port {
+                return;
+            }
+            let user = event.trigger;
+            trigger(world, uid, user, component.key_out.as_deref());
+        },
+    );
+    world.subscribe::<SignalOnTrigger, Trigger>(|world, uid, event| {
+        let Some(component) = world.get::<SignalOnTrigger>(uid).cloned() else {
+            return;
+        };
+        if event
+            .key
+            .as_ref()
+            .is_some_and(|k| !component.keys.keys_in.contains(k))
+        {
+            return;
+        }
+        crate::device_linking::invoke_port(world, uid, &component.port);
+        event.handled = true;
     });
     // Эффекты.
     world.subscribe::<DeleteOnTrigger, Trigger>(|world, uid, event| {

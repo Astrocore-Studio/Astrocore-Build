@@ -6,7 +6,7 @@
 //! Образец — `DoorSignalControlComponent`/`System`, `SignalSwitchComponent`/`System`,
 //! `TwoWayLeverComponent`/`System`, `LogicGateComponent`/`System` SS14 @ 2f4a2aad.
 //!
-//! Нет пока: таймеров (`SignalTimer`), детекторов фронта, ячеек памяти, случайных элементов,
+//! Таймеры — в `signal_timer.rs`. Нет пока: детекторов фронта, ячеек памяти, случайных элементов,
 //! передатчиков (`Signaller`), задержки нажатия (`UseDelay`).
 
 use astrocore_audio::{AudioParams, AudioWorldExt, SoundSpecifier};

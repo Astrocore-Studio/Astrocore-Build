@@ -4,6 +4,26 @@ use super::*;
 use crate::testing::{spawn_at, station, world_with};
 
 const PROTOTYPES: &str = r#"
+- type: sinkPort
+  id: Trigger
+  name: signal-port-name-trigger
+- type: sourcePort
+  id: Trigger
+  name: signal-port-name-trigger
+- type: sinkPort
+  id: Open
+  name: signal-port-name-open
+- type: entity
+  id: SignalBomb
+  components:
+  - type: TriggerOnSignal
+  - type: SignalOnTrigger
+  - type: DeleteOnTrigger
+- type: entity
+  id: SignalProbe
+  components:
+  - type: DeviceLinkSink
+    ports: [ Open ]
 - type: entity
   id: Confetti
   components:
@@ -97,4 +117,44 @@ fn repeating_trigger_fires_every_delay() {
     let pulser = spawn_at(&mut world, "Pulser", grid, 2, 2);
     run(&mut world, 3.1);
     assert_eq!(world.total_damage(pulser).to_string(), "3");
+}
+
+#[test]
+fn signal_triggers_and_trigger_sends_signal() {
+    let mut world = world_with(PROTOTYPES);
+    let grid = station(&mut world);
+    let bomb = spawn_at(&mut world, "SignalBomb", grid, 1, 1);
+    let probe = spawn_at(&mut world, "SignalProbe", grid, 2, 1);
+    // Порты добавлены при появлении.
+    assert!(
+        world
+            .get::<crate::device_linking::DeviceLinkSink>(bomb)
+            .unwrap()
+            .ports
+            .contains("Trigger")
+    );
+    crate::device_linking::toggle_link(&mut world, None, bomb, probe, "Trigger", "Open");
+    let heard = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen = heard.clone();
+    world
+        .subscribe::<crate::device_linking::DeviceLinkSink, crate::device_linking::SignalReceived>(
+            move |_, entity, event| seen.lock().unwrap().push((entity, event.port.clone())),
+        );
+    // Чужой порт — нет.
+    world.raise(
+        bomb,
+        &mut crate::device_linking::SignalReceived {
+            port: "Open".into(),
+            trigger: None,
+        },
+    );
+    assert!(world.get_entity(bomb).is_ok());
+    world.raise(
+        bomb,
+        &mut crate::device_linking::SignalReceived {
+            port: "Trigger".into(),
+            trigger: None,
+        },
+    );
+    assert!(heard.lock().unwrap().contains(&(probe, "Open".to_owned())));
 }

@@ -146,6 +146,7 @@ pub mod round_end;
 pub mod server;
 pub mod shuttles;
 pub mod signal_devices;
+pub mod signal_timer;
 pub mod singularity;
 pub mod solution;
 pub mod solution_container;
@@ -271,6 +272,8 @@ pub mod reagent_dispenser_ui;
 #[cfg(feature = "client")]
 pub mod return_to_body_ui;
 #[cfg(feature = "client")]
+pub mod signal_timer_ui;
+#[cfg(feature = "client")]
 pub mod smooth;
 #[cfg(feature = "client")]
 pub mod solution_transfer_ui;
@@ -284,6 +287,8 @@ pub mod storage_hud;
 pub mod storage_visuals;
 #[cfg(feature = "client")]
 pub mod stun_visuals;
+#[cfg(feature = "client")]
+pub mod text_screen_view;
 #[cfg(feature = "client")]
 pub mod vote_ui;
 #[cfg(feature = "client")]
@@ -439,6 +444,7 @@ pub fn install_content(world: &mut World, side: Side) {
     device_linking::install(world, side);
     network_configurator::install(world, side);
     signal_devices::install(world, side);
+    signal_timer::install(world, side);
     atmos_devices::install(world, side);
     atmos_portables::install(world, side);
     gas_analyzer::install(world, side);
