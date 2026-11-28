@@ -101,6 +101,7 @@ pub mod markings;
 pub mod metabolism;
 pub mod mind;
 pub mod mobs;
+pub mod movement_mod;
 pub mod movement_speed;
 pub mod multipart;
 pub mod network_configurator;
@@ -137,6 +138,7 @@ pub mod solution;
 pub mod solution_container;
 pub mod solution_transfer;
 pub mod stack;
+pub mod stamina;
 pub mod standing;
 pub mod station_spawning;
 pub mod stations;
@@ -144,6 +146,7 @@ pub mod status_effect;
 pub mod status_effects;
 pub mod stethoscope;
 pub mod storage;
+pub mod stun;
 pub mod tag;
 pub mod temperature;
 pub mod throwing;
@@ -250,6 +253,8 @@ pub mod stack_visuals;
 pub mod storage_hud;
 #[cfg(feature = "client")]
 pub mod storage_visuals;
+#[cfg(feature = "client")]
+pub mod stun_visuals;
 #[cfg(feature = "client")]
 pub mod vote_ui;
 #[cfg(feature = "client")]
@@ -406,6 +411,9 @@ pub fn install_content(world: &mut World, side: Side) {
     weldable::install(world, side);
     status_effect::install(world, side);
     status_effects::install(world, side);
+    movement_mod::install(world, side);
+    stun::install(world, side);
+    stamina::install(world, side);
     electrocution::install(world, side);
     doors::install(world, side);
     docking::install(world, side);

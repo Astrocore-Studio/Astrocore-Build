@@ -12,7 +12,7 @@
 //! тревога температуры тела в капсуле считается по обычным порогам.
 //!
 //! Нет пока: взлома электромагнитом (`GotEmaggedEvent`), залезания при выходе
-//! (`ForciblySetClimbing`), сбитых с ног (`KnockedDown`) при выходе.
+//! (`ForciblySetClimbing`).
 
 use std::time::Duration;
 
@@ -239,11 +239,13 @@ pub fn insert_body(world: &mut World, pod: Entity, target: Entity) -> bool {
     true
 }
 
-/// Вынуть тело (`EjectBody`): лежачим выходит тот, кто без сознания.
+/// Вынуть тело (`EjectBody`): лежачим выходит сбитый с ног или без сознания.
 pub fn eject_body(world: &mut World, pod: Entity) -> Option<Entity> {
     let contained = patient(world, pod)?;
     world.remove_from_container(contained, None).ok()?;
-    if world.is_incapacitated(contained) {
+    if world.get::<crate::stun::KnockedDown>(contained).is_some()
+        || world.is_incapacitated(contained)
+    {
         world.down(contained, true, false);
     } else {
         world.stand(contained, false);
