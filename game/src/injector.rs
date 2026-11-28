@@ -11,7 +11,7 @@
 //! Как в SS14: при заборе с белым списком реагентов из тела или при неудаче временно
 //! отделённые реагенты пропадают; сообщение «нельзя набрать» при полном шприце в момент
 //! забора показывается ключом без перевода. Нет пока: закрытых ёмкостей (`Openable`, считаются
-//! открытыми), следов ДНК (`TransferDna`), состояния в строке предмета на клиенте.
+//! открытыми), состояния в строке предмета на клиенте.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -651,7 +651,7 @@ fn try_inject(
         pretty(world, injector)
     );
     log(world, LogType::ForceFeed, message);
-    after_inject(world, injector, user);
+    after_inject(world, injector, user, target);
     true
 }
 
@@ -762,11 +762,13 @@ fn draw_success(
         target,
         user,
     );
-    after_draw(world, injector, user);
+    after_draw(world, injector, user, target);
 }
 
 /// Пауза использования и переход пустого на забор (`AfterInject`).
-fn after_inject(world: &mut World, injector: Entity, user: Entity) {
+fn after_inject(world: &mut World, injector: Entity, user: Entity, target: Entity) {
+    // ДНК того, в кого кололи, остаётся на инъекторе.
+    crate::forensics::transfer_dna(world, injector, target, true);
     crate::use_delay::try_reset_delay(world, injector, false, crate::use_delay::DEFAULT_ID);
     let Some(soln) = injector_solution_entity(world, injector) else {
         return;
@@ -778,7 +780,9 @@ fn after_inject(world: &mut World, injector: Entity, user: Entity) {
 }
 
 /// Переход полного на впрыск (`AfterDraw`).
-fn after_draw(world: &mut World, injector: Entity, user: Entity) {
+fn after_draw(world: &mut World, injector: Entity, user: Entity, target: Entity) {
+    // ДНК того, из кого брали, остаётся на инъекторе.
+    crate::forensics::transfer_dna(world, injector, target, true);
     let Some(soln) = injector_solution_entity(world, injector) else {
         return;
     };

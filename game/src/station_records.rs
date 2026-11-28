@@ -12,8 +12,7 @@
 //! в состоянии окна, а выбор и фильтр живут на клиенте, как у SS14. Открытые окна обновляются
 //! при каждом изменении записей (в SS14 — по новому состоянию компонента на клиенте:
 //! обработчики событий записей на консоли не срабатывают, события широковещательные). Нет
-//! пока: смены имени записи при переименовании (`EntityRenamedEvent`), отпечатков и ДНК в
-//! записи (их ещё нет).
+//! пока: смены имени записи при переименовании (`EntityRenamedEvent`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -525,9 +524,8 @@ fn on_player_spawn(world: &mut World, event: &mut PlayerSpawnComplete) {
     let Some(id) = world.slot_entity(event.mob, "id") else {
         return;
     };
-    // Отпечатки и ДНК — с криминалистикой (`FingerprintComponent`, `DnaComponent`).
-    let fingerprint = None;
-    let dna = None;
+    let fingerprint = crate::forensics::fingerprint(world, event.mob);
+    let dna = crate::forensics::dna(world, event.mob);
     let profile = event.profile.clone();
     create_general_record(
         world,

@@ -81,6 +81,8 @@ pub enum Behavior {
         offset: f32,
         #[serde(default, rename = "spawnInContainer")]
         spawn_in_container: bool,
+        #[serde(default, rename = "transferForensics")]
+        transfer_forensics: bool,
     },
     PlaySoundBehavior {
         sound: SoundSpecifier,
@@ -319,7 +321,30 @@ fn random_offset(world: &mut World, offset: f32) -> Vec2 {
     )
 }
 
-fn spawn_entities(world: &mut World, owner: Entity, spawn: &BTreeMap<String, MinMax>, offset: f32) {
+/// Следы на осколки (`TransferForensics`): ДНК — всегда, отпечатки и волокна — в 40 %
+/// случаев; как в SS14, наборы заменяются, а не дополняются.
+fn transfer_forensics(world: &mut World, spawned: Entity, owner: Entity) {
+    let Some(source) = world.get::<crate::forensics::Forensics>(owner).cloned() else {
+        return;
+    };
+    world.ensure_comp::<crate::forensics::Forensics>(spawned);
+    let copy_prints = random(world).prob(0.4);
+    if let Some(mut target) = world.get_mut::<crate::forensics::Forensics>(spawned) {
+        target.dnas = source.dnas;
+        if copy_prints {
+            target.fingerprints = source.fingerprints;
+            target.fibers = source.fibers;
+        }
+    }
+}
+
+fn spawn_entities(
+    world: &mut World,
+    owner: Entity,
+    spawn: &BTreeMap<String, MinMax>,
+    offset: f32,
+    forensics: bool,
+) {
     let Some(position) = world.map_coordinates(owner) else {
         return;
     };
@@ -346,10 +371,14 @@ fn spawn_entities(world: &mut World, owner: Entity, spawn: &BTreeMap<String, Min
                 let shift = random_offset(world, offset);
                 let at =
                     MapCoordinates::on_level(position.map, position.position + shift, position.z);
-                if let Ok(spawned) = world.spawn_on_map(prototype, at)
-                    && is_stack
-                {
+                let Ok(spawned) = world.spawn_on_map(prototype, at) else {
+                    continue;
+                };
+                if is_stack {
                     world.set_stack_count(spawned, count);
+                }
+                if forensics {
+                    transfer_forensics(world, spawned, owner);
                 }
             }
         }
@@ -379,9 +408,12 @@ fn execute(world: &mut World, owner: Entity, behavior: &Behavior, cause: Option<
                 destroy_entity(world, owner);
             }
         }
-        Behavior::SpawnEntitiesBehavior { spawn, offset, .. } => {
-            spawn_entities(world, owner, spawn, *offset)
-        }
+        Behavior::SpawnEntitiesBehavior {
+            spawn,
+            offset,
+            transfer_forensics,
+            ..
+        } => spawn_entities(world, owner, spawn, *offset, *transfer_forensics),
         Behavior::PlaySoundBehavior { sound } => {
             if let Some(at) = world.map_coordinates(owner) {
                 world.play_at(sound, at, None);

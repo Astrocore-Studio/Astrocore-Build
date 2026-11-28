@@ -637,6 +637,9 @@ fn do_light_attack(
     if hit.handled {
         return;
     }
+    // Касание с оружием и с целью; оружие с целью — нет: ДНК на оружие кладёт криминалистика.
+    crate::interaction::contact(world, user, weapon);
+    crate::interaction::contact(world, user, target);
     let mut attacked = Attacked {
         used: weapon,
         user,

@@ -713,7 +713,8 @@ pub(crate) fn face(world: &mut World, user: Entity, click: MapCoordinates) {
     let _ = world.set_local_rotation(user, Angle(wanted.0 - parent_rotation));
 }
 
-fn contact(world: &mut World, a: Entity, b: Entity) {
+/// Касание двух сущностей (`DoContactInteraction`): событие на обеих.
+pub fn contact(world: &mut World, a: Entity, b: Entity) {
     if a == b || paused(world, a) || paused(world, b) {
         return;
     }

@@ -12,8 +12,8 @@
 //! Как в SS14, восстановление крови меняет раствор без проведения изменений (без событий
 //! и реакций). Пока крови мало, на теле статус-эффект головокружения
 //! (`StatusEffectBloodloss`); его проявления (размытие, заикание) — с опьянением и речью.
-//! Луж пока нет: вытекшая кровь сверх порога лужи пропадает. Нет ДНК тела (`DnaComponent`: в
-//! данных крови — «неизвестная ДНК»).
+//! ДНК крови — ДНК тела (`forensics.rs`), без неё — «неизвестная». Луж пока нет: вытекшая
+//! кровь сверх порога лужи пропадает.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -414,8 +414,7 @@ pub fn change_blood_reagents(world: &mut World, entity: Entity, reagents: &Solut
     containers::add_solution(world, soln, &solution);
 }
 
-/// Данные реагентов крови тела (`GetEntityBloodData`): ДНК; без ДНК тела —
-/// «неизвестная».
+/// Данные реагентов крови тела (`GetEntityBloodData`): заданные или новые.
 pub fn entity_blood_data(world: &mut World, entity: Entity) -> Vec<ReagentData> {
     if let Some(data) = world
         .get::<Bloodstream>(entity)
@@ -423,13 +422,37 @@ pub fn entity_blood_data(world: &mut World, entity: Entity) -> Vec<ReagentData> 
     {
         return data;
     }
-    let data = vec![ReagentData::Dna {
-        dna: loc(world, "forensics-dna-unknown", &[]),
-    }];
-    if let Some(mut bloodstream) = world.get_mut::<Bloodstream>(entity) {
-        bloodstream.blood_data = Some(data.clone());
+    new_entity_blood_data(world, entity)
+}
+
+/// Новые данные крови (`NewEntityBloodData`): ДНК тела, без неё — «неизвестная». Как в SS14,
+/// не запоминаются.
+fn new_entity_blood_data(world: &World, entity: Entity) -> Vec<ReagentData> {
+    let dna = crate::forensics::dna(world, entity)
+        .unwrap_or_else(|| loc(world, "forensics-dna-unknown", &[]));
+    vec![ReagentData::Dna { dna }]
+}
+
+/// ДНК задана (`OnDnaGenerated`): в эталон и в кровь.
+fn on_dna_generated(world: &mut World, entity: Entity) {
+    let Some(name) = world
+        .get::<Bloodstream>(entity)
+        .map(|b| b.blood_solution_name.clone())
+    else {
+        return;
+    };
+    let Some((blood, _)) = containers::ensure_solution(world, entity, &name) else {
+        return;
+    };
+    let data = new_entity_blood_data(world, entity);
+    if let Some(mut component) = world.get_mut::<Bloodstream>(entity) {
+        component
+            .blood_reference_solution
+            .set_reagent_data(data.clone());
     }
-    data
+    if let Some(mut component) = world.get_mut::<SolutionComponent>(blood) {
+        component.solution.set_reagent_data(data);
+    }
 }
 
 /// Течь кровью за обновление (`TickBleed`).
@@ -752,6 +775,9 @@ pub fn install(world: &mut World, side: Side) {
     });
     world.subscribe::<SolutionComponent, ReactionAttempt>(on_reaction_attempt);
     world.subscribe::<Bloodstream, MapInit>(|world, entity, _| on_map_init(world, entity));
+    world.subscribe::<Bloodstream, crate::forensics::GenerateDna>(|world, entity, _| {
+        on_dna_generated(world, entity)
+    });
     world.subscribe::<Bloodstream, DamageChanged>(|world, entity, event| {
         on_damage_changed(world, entity, event);
     });

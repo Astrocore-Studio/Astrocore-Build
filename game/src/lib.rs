@@ -75,6 +75,7 @@ pub mod flammable;
 pub mod flash;
 pub mod flatpack;
 pub mod floor_tile;
+pub mod forensics;
 pub mod friction;
 pub mod game_maps;
 pub mod game_ticker;
@@ -341,6 +342,7 @@ pub fn install_content(world: &mut World, side: Side) {
     mobs::install(world, side);
     healing::install(world, side);
     bloodstream::install(world, side);
+    forensics::install(world, side);
     health_examinable::install(world, side);
     health_analyzer::install(world, side);
     stethoscope::install(world, side);

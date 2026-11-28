@@ -334,6 +334,11 @@ pub fn do_heavy_attack(
     if hit.handled {
         return true;
     }
+    // Касание с оружием и со всеми целями (оружие с целью — нет, см. криминалистику).
+    crate::interaction::contact(world, user, weapon);
+    for target in &targets {
+        crate::interaction::contact(world, user, *target);
+    }
     let mut applied = DamageSpecifier::default();
     let mut hit_targets = Vec::new();
     for target in &targets {
@@ -523,6 +528,7 @@ pub fn do_disarm(world: &mut World, user: Entity, weapon: Entity, target: Option
     if !disarmed.handled {
         return false;
     }
+    crate::interaction::contact(world, user, target);
     let text = format!(
         "{} used disarm on {}",
         world.entity_name(user),

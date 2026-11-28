@@ -650,6 +650,8 @@ fn do_pickup(world: &mut World, user: Entity, hand: &str, item: Entity) -> bool 
     if world.insert_into_container(item, user, hand).is_err() {
         return false;
     }
+    // Как в SS14, при подборе щелчком касание может случиться дважды.
+    crate::interaction::contact(world, user, item);
     if world.active_hand(user).as_deref() == Some(hand) {
         world.raise(item, &mut HandSelected { user });
     }

@@ -65,6 +65,11 @@ const PROTOTYPES: &str = r#"
       types:
         Bloodloss: -1
 - type: entity
+  id: DnaBody
+  parent: Body
+  components:
+  - type: Dna
+- type: entity
   id: Gingerbread
   components:
   - type: Damageable
@@ -172,6 +177,22 @@ fn body_starts_with_reference_blood() {
         FixedPoint2::new(4)
     );
     assert!(named_solution(&world, entity, METABOLITES_SOLUTION).is_some());
+}
+
+#[test]
+fn blood_carries_the_body_dna() {
+    let mut world = world_with(PROTOTYPES);
+    let entity = body(&mut world, "DnaBody");
+    let dna = crate::forensics::dna(&world, entity).unwrap();
+    let expected = [ReagentData::Dna { dna }];
+    assert_eq!(blood_of(&world, entity).contents[0].0.data, expected);
+    assert_eq!(
+        blood(&world, entity).blood_reference_solution.contents[0]
+            .0
+            .data,
+        expected
+    );
+    assert_eq!(entity_blood_data(&mut world, entity), expected);
 }
 
 #[test]

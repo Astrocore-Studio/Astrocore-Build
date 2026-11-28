@@ -11,7 +11,7 @@
 //!
 //! Как в SS14: вкусы реагентов добавляются к вкусам блюда навсегда; `TryNewMaximum` задаёт
 //! наименьшее; `forceFeedDelay` не используется — кормить другого так же быстро. Нет пока: сытости и жажды (они в 7.11), закрытых ёмкостей (`Openable`),
-//! неснимаемых предметов (`Unremoveable`), складных и опускаемых масок, следов ДНК, луж.
+//! неснимаемых предметов (`Unremoveable`), складных и опускаемых масок, луж.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -1124,6 +1124,8 @@ fn on_edible_ingested(world: &mut World, food: Entity, event: &mut Ingested) {
         }
     }
     if !is_empty(world, food) {
+        // ДНК едока остаётся на еде, не смывается.
+        crate::forensics::transfer_dna(world, food, target, false);
         event.repeat = !event.force_fed;
         return;
     }

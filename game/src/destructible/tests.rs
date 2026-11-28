@@ -77,6 +77,28 @@ const PROTOTYPES: &str = r#"
       behaviors:
       - !type:SpillBehavior
         solution: food
+- type: entity
+  id: TestWindow
+  components:
+  - type: Damageable
+  - type: Injurable
+  - type: Destructible
+    thresholds:
+    - trigger: !type:DamageTrigger
+        damage: 10
+      behaviors:
+      - !type:SpawnEntitiesBehavior
+        spawn:
+          Shard:
+            min: 3
+            max: 3
+        transferForensics: true
+      - !type:DoActsBehavior
+        acts: [ "Destruction" ]
+- type: entity
+  id: Shard
+  components:
+  - type: Item
 "#;
 
 fn blunt(amount: f32) -> DamageSpecifier {
@@ -173,4 +195,25 @@ fn equal_triggers_merge_and_sort_by_damage() {
         }
     );
     assert_eq!(list[1].behaviors.len(), 2);
+}
+
+#[test]
+fn shards_take_the_dna_of_what_broke() {
+    let mut world = world_with(PROTOTYPES);
+    let grid = station(&mut world);
+    let window = spawn_at(&mut world, "TestWindow", grid, 3, 3);
+    let mut traces = crate::forensics::Forensics::default();
+    traces.dnas.insert("ACGT".into());
+    traces.fingerprints.insert("AB".into());
+    world.entity_mut(window).insert(traces);
+    world.change_damage(window, &blunt(20.0), false, false, None);
+    world.run_tick();
+    let shards: Vec<crate::forensics::Forensics> = world
+        .query::<(&MetaData, &crate::forensics::Forensics)>()
+        .iter(&world)
+        .filter(|(m, _)| m.prototype.as_deref() == Some("Shard"))
+        .map(|(_, f)| f.clone())
+        .collect();
+    assert_eq!(shards.len(), 3);
+    assert!(shards.iter().all(|f| f.dnas.contains("ACGT")));
 }

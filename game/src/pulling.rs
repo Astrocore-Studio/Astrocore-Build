@@ -284,6 +284,7 @@ impl PullingWorldExt for World {
         if attempt.cancelled {
             return false;
         }
+        crate::interaction::contact(self, pulled, puller);
         let net = self
             .get::<NetEntity>(pulled)
             .map_or(pulled.to_bits(), |n| u64::from(n.0));

@@ -56,7 +56,7 @@ fn trigger_port() -> String {
 }
 
 /// Время из данных (`TimeSpan`): секунды числом или `чч:мм:сс`.
-fn seconds<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<f64, D::Error> {
+pub(crate) fn seconds<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<f64, D::Error> {
     let text = String::deserialize(deserializer)?;
     crate::alert_level::parse_time_span(&text)
         .map(|d| d.as_secs_f64())
