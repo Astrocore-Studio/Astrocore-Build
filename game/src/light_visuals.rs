@@ -174,11 +174,11 @@ pub(crate) fn install_generator(world: &mut World) {
 pub const POWER_STATE_LIGHTS: &str = "enum.PowerStateDeviceVisualLayers.Lights";
 
 fn update_power_state(world: &mut World, entity: Entity) {
-    let Some(component) = world.get::<crate::guns::PowerState>(entity).cloned() else {
+    let Some(component) = world.get::<crate::emitter::PowerState>(entity).cloned() else {
         return;
     };
     let state =
-        text(world, entity, crate::guns::POWER_STATE_VISUALS).unwrap_or_else(|| "Off".into());
+        text(world, entity, crate::emitter::POWER_STATE_VISUALS).unwrap_or_else(|| "Off".into());
     let Some(mut sprite) = world.get::<Sprite>(entity).cloned() else {
         return;
     };
@@ -208,7 +208,7 @@ fn update_power_state(world: &mut World, entity: Entity) {
 }
 
 pub(crate) fn install_power_state(world: &mut World) {
-    world.subscribe::<crate::guns::PowerState, AppearanceChange>(|world, entity, _| {
+    world.subscribe::<crate::emitter::PowerState, AppearanceChange>(|world, entity, _| {
         update_power_state(world, entity)
     });
 }

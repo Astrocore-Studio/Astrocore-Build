@@ -766,6 +766,13 @@ fn receive(world: &mut World, event: &mut NetEvent<LightAttack>) {
     world.attempt_light_attack(user, weapon, target, MapCoordinates { map, position, z });
 }
 
+/// Оружие стреляет левой кнопкой (`GunComponent.UseKey`).
+fn gun_uses_key(world: &World, weapon: Entity) -> bool {
+    world
+        .get::<crate::guns::Gun>(weapon)
+        .is_some_and(|g| g.use_key)
+}
+
 pub(crate) fn install(world: &mut World, side: crate::Side) {
     world.register_data_component::<CombatMode>();
     world.register_data_component::<MeleeWeapon>();
@@ -788,6 +795,10 @@ pub(crate) fn install(world: &mut World, side: crate::Side) {
             let Some(weapon) = world.melee_weapon_of(player) else {
                 return false;
             };
+            // Оружие стреляет этой кнопкой — не бьёт.
+            if gun_uses_key(world, weapon) {
+                return false;
+            }
             let (Some(at), Some(net)) = (args.coordinates, world.get::<NetEntity>(weapon).copied())
             else {
                 return false;
@@ -815,6 +826,10 @@ pub(crate) fn install(world: &mut World, side: crate::Side) {
             let Some(weapon) = world.melee_weapon_of(player) else {
                 return false;
             };
+            // У огнестрела удар правой кнопкой — только с `AltFireMelee` (его пока нет).
+            if gun_uses_key(world, weapon) {
+                return false;
+            }
             let (Some(at), Some(net)) = (args.coordinates, world.get::<NetEntity>(weapon).copied())
             else {
                 return false;

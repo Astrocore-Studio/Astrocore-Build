@@ -60,6 +60,7 @@ pub mod doors;
 pub mod drag_drop;
 pub mod electrocution;
 pub mod emergency_shuttle;
+pub mod emitter;
 pub mod entity_effects;
 pub mod entity_storage;
 pub mod examine;
@@ -77,6 +78,7 @@ pub mod gas_tank;
 pub mod ghost;
 pub mod ghost_roles;
 pub mod gravity;
+pub mod gun_ammo;
 pub mod guns;
 pub mod hands;
 pub mod healing;
@@ -217,6 +219,8 @@ pub mod fire_visuals;
 pub mod gas_overlay_visuals;
 #[cfg(feature = "client")]
 pub mod ghost_ui;
+#[cfg(feature = "client")]
+pub mod guns_view;
 #[cfg(feature = "client")]
 pub mod hands_hud;
 #[cfg(feature = "client")]

@@ -246,6 +246,10 @@ SS14). Оттуда переносятся устройство движка, с
 | Заикание и акценты речи от статус-эффектов (`StutteringAccent`, `RelayAccentSystem`), действия эмоций (`EmoteActionEvent`), фразы от боли (`BeforeForceSayEvent`), анимация усталости и вспышка цвета при уроне выносливости (`ColorFlashEffect`) | 7.11 (речь и эмоции), 7.9 (анимации и вспышки) |
 | Трение от статус-эффектов и у лежащего (`FrictionStatusEffect`, `RefreshFrictionModifiers`), вставание при потере гравитации по событию (`WeightlessnessChanged`), пристёгивание лежащего (`BuckleAttempt`), сон (`SleepStateChanged`) | 7.4 (трение — вместе с подскальзыванием), 7.11 (гравитация, пристёгивание, сон) |
 | Урон выносливости при застревании снаряда (`StaminaDamageOnEmbed`), требования заряда и включения у оружия (`StaminaDamageOnHitRequiresCharge`, `…RequiresToggle`); толчок (`DisarmedEvent`) и осмотр брони (`ArmorExamineEvent`) — сделано в 7.3 | 7.3в (с огнестрелом и энергооружием) |
+| Огнестрел: магазины и патронник (`MagazineAmmoProvider`, `ChamberMagazineAmmoProvider`), револьверы, счётчик патронов и вид магазина на клиенте (`AmmoCounter`, `MagazineVisuals`, `SpentAmmoVisuals`) | 7.3в |
+| Энергооружие и хитскан: батареи (`BatteryAmmoProvider`, режимы `BatteryWeaponFireModes`), лучи (`Hitscan*`), самозарядка обойм (`BallisticAmmoSelfRefiller`), подзарядка запаса (`RechargeBasicEntityAmmo`) | 7.3в |
+| Огнестрел: бонусы двуручного хвата (`GunWieldBonus`), модули (`GunUpgrade`), самонаводящиеся снаряды (`TargetedProjectile`), цель под курсором (`GetBestTarget`), удар правой кнопкой у огнестрела (`AltFireMelee`), неуклюжие (`ClumsyProof`), осмотр урона патрона, звуки попадания по урону (`RangedDamageSound`) | 7.3в |
+| Отдача камеры (`CameraRecoil`), свет вспышки у ствола, оверлей разброса (`GunSpreadOverlay`) | 7.9 (вместе с эффектами) |
 | Картинка пациента в окне медсканера (вид сущности в окне, `SpriteView`) | 7.9 (вместе с камерами наблюдения, где вид сущности в окне тоже нужен) |
 
 ## Фаза 0. Порядок в репозиториях (≈1–2 недели)

@@ -92,7 +92,7 @@ pub fn popup_lifetime(message: &str) -> f32 {
 }
 
 /// Сессии, в зону видимости которых попадает точка (`AddPlayersByPvs`).
-fn sessions_seeing(world: &mut World, at: MapCoordinates) -> Vec<Entity> {
+pub(crate) fn sessions_seeing(world: &mut World, at: MapCoordinates) -> Vec<Entity> {
     let range = world.cvar(&PVS_RANGE);
     let sessions: Vec<(Entity, Entity)> = world
         .query::<(Entity, &Session)>()

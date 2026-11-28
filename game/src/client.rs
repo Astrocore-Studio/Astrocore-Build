@@ -51,6 +51,7 @@ pub fn start(name: &str) -> Result<(World, Resources), String> {
     crate::cryo_pod_ui::install(&mut world);
     crate::stun_visuals::install(&mut world);
     crate::melee_view::install(&mut world);
+    crate::guns_view::install(&mut world);
     crate::body_visuals::install(&mut world);
     crate::cable_visuals::install(&mut world);
     crate::door_visuals::install(&mut world);
