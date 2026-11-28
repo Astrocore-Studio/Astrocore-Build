@@ -91,6 +91,29 @@ pub fn popup_lifetime(message: &str) -> f32 {
         .clamp(MINIMUM_POPUP_LIFETIME, MAXIMUM_POPUP_LIFETIME)
 }
 
+/// Над сущностью — одной сессии.
+pub(crate) fn popup_entity_to_session(
+    world: &mut World,
+    message: &str,
+    entity: Entity,
+    session: Entity,
+    kind: PopupType,
+) {
+    if message.trim().is_empty() {
+        return;
+    }
+    let Some(net) = world.get::<NetEntity>(entity).copied() else {
+        return;
+    };
+    send(
+        world,
+        NetTarget::Session(session),
+        message,
+        kind,
+        WirePlace::Entity(net),
+    );
+}
+
 /// Сессии, в зону видимости которых попадает точка (`AddPlayersByPvs`).
 pub(crate) fn sessions_seeing(world: &mut World, at: MapCoordinates) -> Vec<Entity> {
     let range = world.cvar(&PVS_RANGE);

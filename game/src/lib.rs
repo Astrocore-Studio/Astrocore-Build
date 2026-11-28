@@ -45,6 +45,7 @@ pub mod content;
 pub mod content_eye;
 pub mod crit_actions;
 pub mod cryo_pod;
+pub mod cuffs;
 pub mod damage;
 pub mod damage_other_on_hit;
 pub mod damage_overlay;
@@ -207,6 +208,8 @@ pub mod construction_ui;
 pub mod content_eye_view;
 #[cfg(feature = "client")]
 pub mod cryo_pod_ui;
+#[cfg(feature = "client")]
+pub mod cuffs_view;
 #[cfg(feature = "client")]
 pub mod damage_overlay_view;
 #[cfg(feature = "client")]
@@ -375,6 +378,7 @@ pub fn install_content(world: &mut World, side: Side) {
     guns::install(world, side);
     trigger::install(world, side);
     flash::install(world, side);
+    cuffs::install(world, side);
     containment::install(world, side);
     gas_tank::install(world, side);
     radiation::install(world, side);
