@@ -8,7 +8,9 @@
 //! отклоняет (в SS14 клиент сверяется с предсказанным `NextFire`). Удержание стреляет и в
 //! одиночном режиме, если включено `control.hold_to_attack_ranged`. Цель под курсором не
 //! выбирается (`GetBestTarget`), подсветки света вспышки нет. Вид магазина на спрайте оружия
-//! и стреляных гильз — `GunSystem.MagazineVisuals`, `GunSystem.SpentAmmo`.
+//! и стреляных гильз — `GunSystem.MagazineVisuals`, `GunSystem.SpentAmmo`. След луча — сущности
+//! `HitscanEffect` (`OnHitscan`): кусок виден, пока идёт анимация (0.48 с), потом скрыт до
+//! исчезновения сущности.
 
 use astrocore_client::{Cursor, Game, Sprite};
 use astrocore_console::{CVarDef, CVarFlags, ConfigWorldExt};
@@ -28,6 +30,7 @@ use crate::combat::CombatWorldExt;
 use crate::gun_ammo::{AMMO_COUNT, AMMO_MAX, AMMO_SPENT, MagazineVisuals, SpentAmmoVisuals};
 use crate::gun_magazine::AMMO_MAG_LOADED;
 use crate::guns::{Gun, MuzzleFlash, RequestShoot, RequestStopShoot, try_get_gun};
+use crate::hitscan::HitscanEffect;
 use crate::projectiles::TimedDespawn;
 
 /// Удержание кнопки стреляет и одиночным (`ControlHoldToAttackRanged`).
@@ -156,6 +159,47 @@ fn on_muzzle_flash(world: &mut GameWorld, event: &mut NetEvent<MuzzleFlash>) {
     ));
 }
 
+/// Прототип следа луча (`GunSystem.HitscanProto`).
+const HITSCAN_PROTO: &str = "HitscanEffect";
+/// Длина анимации следа, с (`hitscan-effect`).
+const HITSCAN_FLICK: f32 = 0.48;
+const EFFECT_LAYER: &str = "enum.EffectLayers.Unshaded";
+
+/// След луча виден до конца анимации. Компонент мира клиента.
+#[derive(bevy_ecs::component::Component, Debug, Clone, Copy)]
+struct Flick {
+    left: f32,
+}
+
+/// След луча (`OnHitscan`): по сущности на кусок, растянутой на длину.
+fn on_hitscan(world: &mut GameWorld, event: &mut NetEvent<HitscanEffect>) {
+    for piece in event.event.sprites.clone() {
+        let Some(parent) = world
+            .get_resource::<NetEntities>()
+            .and_then(|all| all.entity(piece.parent))
+        else {
+            continue;
+        };
+        let coordinates = astrocore_map::EntityCoordinates::new(parent, piece.position);
+        let Ok(effect) = world.spawn_attached(HITSCAN_PROTO, coordinates) else {
+            continue;
+        };
+        let _ = world.set_local_rotation(effect, piece.angle);
+        if let Some(mut sprite) = world.get_mut::<Sprite>(effect)
+            && let Some(index) = sprite.layer_index(EFFECT_LAYER)
+        {
+            let layer = &mut sprite.layers[index];
+            layer.sprite = Some(piece.sprite.sprite.clone());
+            layer.state = Some(piece.sprite.state.clone());
+            layer.scale = Vec2::new(piece.distance, 1.0);
+            layer.visible = true;
+        }
+        world.entity_mut(effect).insert(Flick {
+            left: HITSCAN_FLICK,
+        });
+    }
+}
+
 /// Эффекты идут за оружием, гаснут и исчезают (`UpdateEffects`, `TimedDespawn`).
 fn update_effects(time: Res<Time>, mut game: ResMut<Game>) {
     let world = &mut game.0;
@@ -190,6 +234,24 @@ fn update_effects(time: Res<Time>, mut game: ResMut<Game>) {
         world.entity_mut(effect).insert(fade);
         if let Some(mut sprite) = world.get_mut::<Sprite>(effect) {
             sprite.color.a = (1.0 - fade.elapsed / fade.lifetime.max(f32::EPSILON)).max(0.0);
+        }
+    }
+    let flicks: Vec<(GameEntity, Flick)> = world
+        .query::<(GameEntity, &Flick)>()
+        .iter(world)
+        .map(|(e, f)| (e, *f))
+        .collect();
+    for (effect, mut flick) in flicks {
+        flick.left -= dt;
+        if flick.left > 0.0 {
+            world.entity_mut(effect).insert(flick);
+            continue;
+        }
+        world.entity_mut(effect).remove::<Flick>();
+        if let Some(mut sprite) = world.get_mut::<Sprite>(effect)
+            && let Some(index) = sprite.layer_index(EFFECT_LAYER)
+        {
+            sprite.layers[index].visible = false;
         }
     }
     // Время жизни — только у своих сущностей: сетевые удаляет сервер.
@@ -341,6 +403,7 @@ pub(crate) fn install(world: &mut GameWorld) {
         false
     });
     world.subscribe_net_event::<MuzzleFlash>(on_muzzle_flash);
+    world.subscribe_net_event::<HitscanEffect>(on_hitscan);
     world.subscribe::<MagazineVisuals, ComponentInit>(|world, entity, _| {
         update_magazine(world, entity, true);
     });

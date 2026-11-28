@@ -1205,6 +1205,8 @@ pub fn install(world: &mut World, side: Side) {
     world.register_net_event::<RequestStopShoot>();
     crate::gun_ammo::install(world, side);
     crate::gun_magazine::install(world, side);
+    crate::gun_battery::install(world, side);
+    crate::hitscan::install(world, side);
     crate::emitter::install(world, side);
     world.subscribe::<Gun, Examined>(on_examine);
     if !side.is_server() {

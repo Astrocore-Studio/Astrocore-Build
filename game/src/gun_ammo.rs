@@ -231,6 +231,9 @@ pub fn ensure_shootable(world: &mut World, uid: Entity) -> Shootable {
     if world.get::<CartridgeAmmo>(uid).is_some() {
         return Shootable::Cartridge;
     }
+    if world.get::<crate::hitscan::HitscanAmmo>(uid).is_some() {
+        return Shootable::Hitscan;
+    }
     if world.get::<Ammo>(uid).is_none() {
         world.entity_mut(uid).insert(Ammo::default());
     }
@@ -354,6 +357,7 @@ fn on_basic_take_ammo(world: &mut World, uid: Entity, event: &mut TakeAmmo) {
             event.ammo.push((Some(ammo), shootable));
         }
     }
+    crate::gun_battery::reset_recharge(world, uid);
     update_basic_appearance(world, uid);
 }
 
