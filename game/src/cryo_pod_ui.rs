@@ -191,7 +191,8 @@ fn checklist_item(
     okay: bool,
 ) {
     let line = row(commands, parent);
-    colored(commands, line, style, "⋄", DIM);
+    // Ромба `⋄` из SS14 в шрифте нет — точка.
+    colored(commands, line, style, "·", DIM);
     let text = loc(world, key, &[]);
     if okay {
         colored(commands, line, style, &text, DIM);
