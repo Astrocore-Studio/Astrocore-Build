@@ -134,6 +134,7 @@ pub mod rate_limit;
 pub mod reactions;
 pub mod reactive;
 pub mod reagent_dispenser;
+pub mod reflect;
 pub mod respawn;
 pub mod respiration;
 pub mod return_to_body;

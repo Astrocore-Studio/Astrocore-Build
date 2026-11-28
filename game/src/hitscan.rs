@@ -4,9 +4,8 @@
 //! `HitscanBasicEffectsSystem`, `HitscanStunSystem`, `HitscanIgniteSystem`, `HitscanEvents`,
 //! компоненты `Hitscan*` SS14 @ 2f4a2aad. След рисует клиент (`guns_view.rs`, ADR-0020).
 //!
-//! Нет пока: отражения лучей (`HitscanReflect` читается, отражать нечем — нет
-//! `ReflectSystem`), целей, в которые попадают только прицельно
-//! (`RequireProjectileTarget`), красной вспышки попадания.
+//! Отражение — `HitscanReflectSystem` (сам отражатель — `reflect.rs`). Нет пока красной
+//! вспышки попадания.
 
 use astrocore_audio::{AudioWorldExt, SoundSpecifier};
 use astrocore_ecs::{EventWorldExt, LifecycleWorldExt, RegistryWorldExt};
@@ -116,19 +115,19 @@ pub struct HitscanIgnite {
     pub fire_stacks: f32,
 }
 
-fn energy() -> String {
-    "Energy".into()
+fn energy() -> crate::reflect::ReflectType {
+    crate::reflect::ReflectType::ENERGY
 }
 fn three() -> u32 {
     3
 }
 
-/// Отражение луча (`HitscanReflectComponent`). Пока только данные.
+/// Луч отражается (`HitscanReflectComponent`).
 #[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HitscanReflect {
     #[serde(default = "energy")]
-    pub reflective_type: String,
+    pub reflective_type: crate::reflect::ReflectType,
     #[serde(default = "three")]
     pub max_reflections: u32,
     #[serde(default)]
@@ -208,9 +207,20 @@ fn on_hitscan_fired(world: &mut World, hitscan: Entity, event: &mut HitscanTrace
         mask: component.collision_mask,
     };
     let hits = world.intersect_ray(ray, &|e| e == shooter, false);
-    // Из контейнера — первое на пути; иначе тоже первое: прицельных целей пока нет.
-    let _in_container = world.is_in_container_or_nested(shooter);
-    let result = hits.first().cloned();
+    // Из контейнера — первое на пути; иначе первое пущенное в цель или не требующее
+    // прицела (лежачих луч пролетает).
+    let result = if world.is_in_container_or_nested(shooter) {
+        hits.first().cloned()
+    } else {
+        hits.iter()
+            .find(|hit| {
+                Some(hit.entity) == event.target
+                    || !world
+                        .get::<crate::projectiles::RequireProjectileTarget>(hit.entity)
+                        .is_some_and(|r| r.active)
+            })
+            .cloned()
+    };
     let distance = result
         .as_ref()
         .map_or(component.max_distance, |h| h.distance);
@@ -402,6 +412,47 @@ pub fn play_impact_sound(
     }
 }
 
+/// Отразиться от цели (`HitscanReflectSystem.OnHitscanHit`): новый луч от неё.
+fn on_reflect_attempt(world: &mut World, hitscan: Entity, event: &mut AttemptHitscanRaycastFired) {
+    let Some(reflect) = world.get::<HitscanReflect>(hitscan).cloned() else {
+        return;
+    };
+    let data = event.data;
+    let Some(hit) = data.hit_entity else {
+        return;
+    };
+    if reflect.reflective_type.0 == 0 || reflect.current_reflections >= reflect.max_reflections {
+        return;
+    }
+    let Some(direction) = crate::reflect::hitscan_reflect_attempt(
+        world,
+        hit,
+        data.shooter.unwrap_or(data.gun),
+        data.gun,
+        reflect.reflective_type,
+        data.shot_direction,
+    ) else {
+        return;
+    };
+    if let Some(mut reflect) = world.get_mut::<HitscanReflect>(hitscan) {
+        reflect.current_reflections += 1;
+    }
+    event.cancelled = true;
+    let Some(from) = world.coordinates(hit) else {
+        return;
+    };
+    world.raise(
+        hitscan,
+        &mut HitscanTrace {
+            from,
+            shot_direction: direction,
+            gun: data.gun,
+            shooter: Some(hit),
+            target: None,
+        },
+    );
+}
+
 pub fn install(world: &mut World, side: Side) {
     world.register_data_component::<HitscanAmmo>();
     world.register_data_component::<HitscanBasicRaycast>();
@@ -416,6 +467,7 @@ pub fn install(world: &mut World, side: Side) {
         return;
     }
     world.subscribe::<HitscanBasicRaycast, HitscanTrace>(on_hitscan_fired);
+    world.subscribe::<HitscanReflect, AttemptHitscanRaycastFired>(on_reflect_attempt);
     world.subscribe::<HitscanBasicDamage, HitscanRaycastFired>(on_basic_damage);
     world.subscribe::<HitscanBasicEffects, HitscanDamageDealt>(on_damage_dealt);
     world.subscribe::<HitscanStaminaDamage, HitscanRaycastFired>(|world, hitscan, event| {

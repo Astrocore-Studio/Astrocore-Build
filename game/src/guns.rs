@@ -10,9 +10,8 @@
 //! Цель выстрела клиент присылает точкой карты; сервер хранит её относительно стрелка, как
 //! в SS14. Предсказания нет: звук и вспышку получают все, кто рядом, включая стрелка.
 //! Время следующего выстрела (`next_fire`) хранится данными (в SS14 — со сдвигом от
-//! текущего времени). Нет пока: хитскана (событие `HitscanTrace` поднимается, лучей нет),
-//! самонаводящихся снарядов (`TargetedProjectile`), неуклюжих (`ClumsyProof`), стрельбы
-//! с отдачей камеры.
+//! текущего времени). Лучи — `hitscan.rs`. Нет пока: неуклюжих (`ClumsyProof`), отдачи
+//! камеры.
 
 use astrocore_audio::{AudioWorldExt, SoundSpecifier};
 use astrocore_ecs::{EventWorldExt, GameTime, LifecycleWorldExt, MapInit, RegistryWorldExt};
@@ -862,6 +861,14 @@ fn shoot_or_throw(
     gun: Entity,
     user: Option<Entity>,
 ) {
+    // Снаряд пущен в цель под курсором (`TargetedProjectile`).
+    if let Some(target) = world.get::<Gun>(gun).and_then(|g| g.target)
+        && world.is_alive(target)
+    {
+        world
+            .entity_mut(uid)
+            .insert(crate::projectiles::TargetedProjectile { target });
+    }
     let speed = world
         .get::<Gun>(gun)
         .map_or(PROJECTILE_SPEED, |g| g.projectile_speed_modified);
@@ -1207,6 +1214,7 @@ pub fn install(world: &mut World, side: Side) {
     crate::gun_magazine::install(world, side);
     crate::gun_battery::install(world, side);
     crate::hitscan::install(world, side);
+    crate::reflect::install(world, side);
     crate::emitter::install(world, side);
     world.subscribe::<Gun, Examined>(on_examine);
     if !side.is_server() {

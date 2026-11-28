@@ -31,7 +31,7 @@ use crate::gun_ammo::{AMMO_COUNT, AMMO_MAX, AMMO_SPENT, MagazineVisuals, SpentAm
 use crate::gun_magazine::AMMO_MAG_LOADED;
 use crate::guns::{Gun, MuzzleFlash, RequestShoot, RequestStopShoot, try_get_gun};
 use crate::hitscan::HitscanEffect;
-use crate::projectiles::TimedDespawn;
+use crate::projectiles::{ImpactEffect, TimedDespawn};
 
 /// Удержание кнопки стреляет и одиночным (`ControlHoldToAttackRanged`).
 pub const HOLD_TO_ATTACK_RANGED: CVarDef<bool> = CVarDef::new(
@@ -198,6 +198,18 @@ fn on_hitscan(world: &mut GameWorld, event: &mut NetEvent<HitscanEffect>) {
             left: HITSCAN_FLICK,
         });
     }
+}
+
+/// Эффект попадания снаряда (`ImpactEffectEvent`).
+fn on_impact(world: &mut GameWorld, event: &mut NetEvent<ImpactEffect>) {
+    let Some(parent) = world
+        .get_resource::<NetEntities>()
+        .and_then(|all| all.entity(event.event.parent))
+    else {
+        return;
+    };
+    let coordinates = astrocore_map::EntityCoordinates::new(parent, event.event.position);
+    let _ = world.spawn_attached(&event.event.prototype, coordinates);
 }
 
 /// Эффекты идут за оружием, гаснут и исчезают (`UpdateEffects`, `TimedDespawn`).
@@ -404,6 +416,7 @@ pub(crate) fn install(world: &mut GameWorld) {
     });
     world.subscribe_net_event::<MuzzleFlash>(on_muzzle_flash);
     world.subscribe_net_event::<HitscanEffect>(on_hitscan);
+    world.subscribe_net_event::<ImpactEffect>(on_impact);
     world.subscribe::<MagazineVisuals, ComponentInit>(|world, entity, _| {
         update_magazine(world, entity, true);
     });
