@@ -3,14 +3,15 @@
 //! Образец — `Content.Shared/Botany`, `Content.Server/Botany` SS14 @ 2f4a2aad; подробности —
 //! в подмодулях.
 //!
-//! Нет пока: анализатора растений и окна лотка (`PlantAnalyzer`,
-//! `PlantTrayBoundUserInterface`), масштаба плода по силе на клиенте (`PotencyVisuals`).
 
 use astrocore_ecs::RegistryWorldExt;
+use bevy_ecs::component::Component;
 use bevy_ecs::world::World;
+use serde::{Deserialize, Serialize};
 
 use crate::Side;
 
+pub mod analyzer;
 pub mod effects;
 pub mod items;
 pub mod mutations;
@@ -18,6 +19,25 @@ pub mod plant;
 pub mod pollination;
 pub mod traits;
 pub mod tray;
+
+fn one() -> f32 {
+    1.0
+}
+
+fn two() -> f32 {
+    2.0
+}
+
+/// Масштаб плода по силе (`PotencyVisualsComponent`): от наименьшего при силе 0 до
+/// наибольшего при 100.
+#[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PotencyVisuals {
+    #[serde(default = "one")]
+    pub minimum_scale: f32,
+    #[serde(default = "two")]
+    pub maximum_scale: f32,
+}
 
 pub fn install(world: &mut World, side: Side) {
     world.register_data_component::<plant::Plant>();
@@ -34,6 +54,8 @@ pub fn install(world: &mut World, side: Side) {
     traits::register(world);
     items::register(world);
     pollination::register(world);
+    analyzer::register(world);
+    world.register_data_component::<PotencyVisuals>();
     effects::install(world);
     if !side.is_server() {
         return;
@@ -44,6 +66,7 @@ pub fn install(world: &mut World, side: Side) {
     tray::install(world);
     items::install(world);
     pollination::install(world);
+    analyzer::install(world);
 }
 
 #[cfg(test)]

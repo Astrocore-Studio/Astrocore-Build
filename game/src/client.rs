@@ -68,6 +68,7 @@ pub fn start(name: &str) -> Result<(World, Resources), String> {
     crate::drunk_view::install(&mut world);
     crate::microwave_view::install(&mut world);
     crate::plant_view::install(&mut world);
+    crate::botany_ui::install(&mut world);
     crate::light_visuals::install_generator(&mut world);
     crate::light_visuals::install_power_state(&mut world);
     crate::gas_overlay_visuals::install(&mut world);

@@ -227,6 +227,8 @@ pub mod alerts_ui;
 #[cfg(feature = "client")]
 pub mod body_visuals;
 #[cfg(feature = "client")]
+pub mod botany_ui;
+#[cfg(feature = "client")]
 pub mod cable_visuals;
 #[cfg(feature = "client")]
 pub mod character_ui;

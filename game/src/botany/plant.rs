@@ -614,6 +614,7 @@ pub fn update_visuals(world: &mut World, plant: Entity) {
     if let Some(tray) = get_tray(world, plant) {
         tray::update_visuals(world, tray);
     }
+    super::analyzer::update_plant_ui(world, plant);
 }
 
 fn on_plant_grow(world: &mut World, plant: Entity, _: &mut PlantGrow) {

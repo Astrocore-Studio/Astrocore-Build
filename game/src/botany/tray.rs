@@ -287,6 +287,7 @@ fn update(world: &mut World) {
 
 /// Лампочки лотка (`PlantTrayVisualizerSystem.UpdateTrayWarnings`).
 pub fn update_visuals(world: &mut World, tray: Entity) {
+    super::analyzer::update_tray_ui(world, tray);
     let Some(component) = world.get::<PlantTray>(tray).cloned() else {
         return;
     };

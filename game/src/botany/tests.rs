@@ -447,3 +447,66 @@ fn sample_taker_cuts_a_seed_packet_and_marks_the_plant() {
     after_interact(&mut world, user, clippers, plant_entity);
     assert_eq!(of_prototype(&mut world, "WheatSeeds").len(), 1);
 }
+
+const ANALYZER: &str = r#"
+- type: entity
+  id: Analyzer
+  components:
+  - type: Item
+  - type: ItemToggle
+  - type: PlantAnalyzer
+"#;
+
+#[test]
+fn analyzer_reads_the_plant_through_its_tray_and_seeds_by_genes() {
+    let mut world = world_with(&format!("{PROTOTYPES}{ANALYZER}"));
+    let grid = station(&mut world);
+    let user = spawn_at(&mut world, "Human", grid, 2, 2);
+    let tray_entity = spawn_at(&mut world, "Tray", grid, 3, 2);
+    let plant_entity = plant_seed(&mut world, grid, user, tray_entity);
+    world.get_mut::<Plant>(plant_entity).unwrap().potency = 25.0;
+    let analyzer = spawn_at(&mut world, "Analyzer", grid, 2, 2);
+    assert!(world.try_pickup_any_hand(user, analyzer, false));
+    // Щелчок по лотку изучает растение в нём.
+    assert!(after_interact(&mut world, user, analyzer, tray_entity));
+    run(&mut world, 0.6);
+    let component = world
+        .get::<super::analyzer::PlantAnalyzer>(analyzer)
+        .unwrap()
+        .clone();
+    assert_eq!(component.target, Some(plant_entity));
+    assert_eq!(component.plant_proto_id.as_deref(), Some("WheatPlants"));
+    let state = super::analyzer::analyzer_state(
+        &world,
+        plant_entity,
+        component.plant,
+        component.plant_proto_id.as_deref(),
+    )
+    .unwrap();
+    assert_eq!(state.potency, 25.0);
+    assert_eq!(state.deltas.unwrap()[5], 20.0, "сила выше вида на 20");
+    assert_eq!(state.water, Some(1.0), "0,5 × множитель лотка 2");
+    assert_eq!(state.chemicals.len(), 1);
+    assert!((state.chemicals[0].1 - 2.25).abs() < 1e-5);
+    // Выпустил из рук — анализ кончился.
+    world.raise(analyzer, &mut crate::hands::Dropped { user });
+    assert!(
+        world
+            .get::<super::analyzer::PlantAnalyzer>(analyzer)
+            .unwrap()
+            .target
+            .is_none()
+    );
+    // Пакет семян без снимка — свойства вида.
+    let seed = spawn_at(&mut world, "WheatSeeds", grid, 2, 2);
+    let state = super::analyzer::analyzer_state(&world, seed, None, Some("WheatPlants")).unwrap();
+    assert_eq!(state.potency, 5.0);
+    assert_eq!(state.growth_stage, 0);
+    assert!(state.warnings.is_empty());
+    // Окно лотка.
+    let tray_state = super::analyzer::tray_state(&mut world, tray_entity).unwrap();
+    // Растение уже раз попило (первый шаг сразу после посадки).
+    assert_eq!(tray_state.water.1, 100.0);
+    assert!(tray_state.water.0 >= 99.0);
+    assert_eq!(tray_state.status, "botany-ui-tray-plant");
+}
