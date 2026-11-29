@@ -157,6 +157,7 @@ pub mod singularity;
 pub mod slippery;
 pub mod solution;
 pub mod solution_container;
+pub mod solution_regeneration;
 pub mod solution_transfer;
 pub mod speed_modifier_contacts;
 pub mod spillable;
@@ -491,6 +492,7 @@ pub fn install_content(world: &mut World, side: Side) {
     // После закрытых ёмкостей: закрытым не брызгают.
     spillable::install(world, side);
     absorbent::install(world, side);
+    solution_regeneration::install(world, side);
     tile_reaction_kinds::install(world, side);
     stamina::install(world, side);
     electrocution::install(world, side);
