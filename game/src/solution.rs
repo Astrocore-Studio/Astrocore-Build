@@ -616,6 +616,11 @@ pub struct ReagentInfo {
     pub friction: f32,
     /// Реакции на тайле (`TileReactions`): узлы данных с тегом вида.
     pub tile_reactions: Vec<astrocore_data::DataNode>,
+    /// Вид стакана с этим напитком (`MetamorphicSprite`): набор RSI и состояние.
+    pub metamorphic_sprite: Option<(String, String)>,
+    pub metamorphic_max_fill_levels: i32,
+    pub metamorphic_fill_base_name: Option<String>,
+    pub metamorphic_change_color: bool,
 }
 
 impl ReagentInfo {
@@ -641,6 +646,10 @@ impl ReagentInfo {
             viscosity: 0.0,
             friction: 1.0,
             tile_reactions: Vec::new(),
+            metamorphic_sprite: None,
+            metamorphic_max_fill_levels: 0,
+            metamorphic_fill_base_name: None,
+            metamorphic_change_color: true,
         }
     }
 }
@@ -705,6 +714,16 @@ impl ReagentCatalog {
                             .and_then(astrocore_data::DataNode::as_seq)
                             .map(<[astrocore_data::DataNode]>::to_vec)
                             .unwrap_or_default(),
+                        metamorphic_sprite: node
+                            .get("metamorphicSprite")
+                            .and_then(|n| Some((text(n, "sprite")?, text(n, "state")?))),
+                        metamorphic_max_fill_levels: number(node, "metamorphicMaxFillLevels")
+                            .map_or(0, |v| v as i32),
+                        metamorphic_fill_base_name: text(node, "metamorphicFillBaseName"),
+                        metamorphic_change_color: node
+                            .get("metamorphicChangeColor")
+                            .and_then(|n| astrocore_data::from_node::<bool>(n).ok())
+                            .unwrap_or(true),
                     },
                 ))
             })
