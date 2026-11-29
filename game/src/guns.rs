@@ -10,8 +10,8 @@
 //! Цель выстрела клиент присылает точкой карты; сервер хранит её относительно стрелка, как
 //! в SS14. Предсказания нет: звук и вспышку получают все, кто рядом, включая стрелка.
 //! Время следующего выстрела (`next_fire`) хранится данными (в SS14 — со сдвигом от
-//! текущего времени). Лучи — `hitscan.rs`. Нет пока: неуклюжих (`ClumsyProof`), отдачи
-//! камеры.
+//! текущего времени). Лучи — `hitscan.rs`. Неуклюжие (`ClumsyProof`) — `clumsy.rs`. Нет пока:
+//! отдачи камеры.
 
 use astrocore_audio::{AudioWorldExt, SoundSpecifier};
 use astrocore_ecs::{EventWorldExt, GameTime, LifecycleWorldExt, MapInit, RegistryWorldExt};

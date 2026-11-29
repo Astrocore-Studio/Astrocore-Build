@@ -39,6 +39,7 @@ pub mod chat;
 pub mod chem_machines;
 pub mod chem_master;
 pub mod cloning_settings;
+pub mod clumsy;
 pub mod color_naming;
 pub mod combat;
 pub mod communications;
@@ -573,6 +574,7 @@ pub fn install_content(world: &mut World, side: Side) {
     vocalization::install(world, side);
     emit_sound::install(world, side);
     job_specials::install(world);
+    clumsy::install(world, side);
     tile_reaction_kinds::install(world, side);
     stamina::install(world, side);
     electrocution::install(world, side);
