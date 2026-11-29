@@ -110,6 +110,7 @@ pub mod item;
 pub mod item_slots;
 pub mod item_toggle;
 pub mod jittering;
+pub mod kitchen_spike;
 pub mod labels;
 pub mod lights;
 pub mod lock;
@@ -534,6 +535,7 @@ pub fn install_content(world: &mut World, side: Side) {
     microwave::install(world, side);
     reagent_grinder::install(world, side);
     tool_refinable::install(world, side);
+    kitchen_spike::install(world, side);
     tile_reaction_kinds::install(world, side);
     stamina::install(world, side);
     electrocution::install(world, side);
