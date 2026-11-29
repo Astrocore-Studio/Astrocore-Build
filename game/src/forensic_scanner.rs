@@ -7,8 +7,7 @@
 //! `ForensicScannerComponent`, `ForensicPadComponent`, `ForensicScannerMenu`,
 //! `ForensicScannerBoundUserInterface` SS14 @ 2f4a2aad.
 //!
-//! Нет пока: текста отчёта на распечатке — лист печатается с именем, текст ляжет вместе с
-//! бумагой (`PaperSystem`). Имена — имена сущностей (`Identity` нет).
+//! Имена — имена сущностей (`Identity` нет).
 
 use astrocore_audio::{AudioWorldExt, SoundSpecifier};
 use astrocore_ecs::{EventWorldExt, GameTime, RegistryWorldExt};
@@ -271,6 +270,16 @@ fn print(world: &mut World, scanner: Entity, user: Entity) {
     if let Some(mut meta) = world.get_mut::<astrocore_ecs::MetaData>(printed) {
         meta.name = Some(title);
     }
+    let state = ForensicScannerState {
+        fingerprints: component.fingerprints.clone(),
+        fibers: component.fibers.clone(),
+        dnas: component.dnas.clone(),
+        residues: component.residues.clone(),
+        last_scanned_name: component.last_scanned_name.clone(),
+        print_ready_at: component.print_ready_at,
+    };
+    let report = report_text(world, &state);
+    crate::paper::set_content(world, printed, &report);
     // Разброс 0,25, громче на 3, быстрое затухание, не дальше 4,5.
     let mut params = component.sound_print.params();
     params.variation = Some(0.25);

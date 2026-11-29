@@ -59,6 +59,13 @@ pub struct ActivatableUiOpenAttempt {
     pub cancelled: bool,
 }
 
+/// Окно сейчас откроется (`BeforeActivatableUIOpenEvent`): системы обновляют его состояние.
+/// На сущности окна.
+#[derive(Debug, Clone, Copy)]
+pub struct BeforeActivatableUiOpen {
+    pub user: Entity,
+}
+
 /// Закрыть окно у всех (`ActivatableUISystem.CloseAll`).
 pub fn close_all(world: &mut World, target: Entity) {
     if let Some(key) = world.get::<ActivatableUi>(target).map(|a| a.key.clone()) {
@@ -93,7 +100,11 @@ pub fn toggle_ui(world: &mut World, user: Entity, target: Entity) -> bool {
         && world
             .get::<UserInterface>(target)
             .is_some_and(|ui| !ui.actors(&activatable.key).is_empty());
-    !busy && world.open_ui(target, &activatable.key, user)
+    if busy {
+        return false;
+    }
+    world.raise(target, &mut BeforeActivatableUiOpen { user });
+    world.open_ui(target, &activatable.key, user)
 }
 
 pub(crate) fn install(world: &mut World, side: crate::Side) {

@@ -133,6 +133,7 @@ pub mod network_configurator;
 pub mod node_container;
 pub mod openable;
 pub mod ordered;
+pub mod paper;
 pub mod particle_accelerator;
 pub mod pipes;
 pub mod placeable;
@@ -306,6 +307,8 @@ pub mod mouse_rotator_view;
 pub mod network_configurator_ui;
 #[cfg(feature = "client")]
 pub mod overlays;
+#[cfg(feature = "client")]
+pub mod paper_ui;
 #[cfg(feature = "client")]
 pub mod plant_view;
 #[cfg(feature = "client")]
@@ -543,6 +546,7 @@ pub fn install_content(world: &mut World, side: Side) {
     tool_refinable::install(world, side);
     kitchen_spike::install(world, side);
     botany::install(world, side);
+    paper::install(world, side);
     tile_reaction_kinds::install(world, side);
     stamina::install(world, side);
     electrocution::install(world, side);

@@ -33,6 +33,7 @@ const PROTOTYPES: &str = r#"
   id: ForensicReportPaper
   components:
   - type: Item
+  - type: Paper
 - type: entity
   id: InsulatedGloves
   components:
@@ -92,6 +93,13 @@ fn printing_waits_for_the_cooldown() {
     assert_eq!(
         astrocore_loc::EntityNameWorldExt::entity_name(&world, held),
         "forensic-scanner-report-title"
+    );
+    // Текст отчёта — на листе.
+    let paper = world.get::<crate::paper::Paper>(held).unwrap();
+    assert!(
+        paper
+            .content
+            .contains("forensic-scanner-interface-fingerprints")
     );
     let ready = scanner_of(&world, scanner).print_ready_at;
     assert!(ready >= 5.0);
