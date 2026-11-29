@@ -472,7 +472,7 @@ fn on_tool_after_interact(world: &mut World, tool: Entity, event: &mut AfterInte
 }
 
 /// Клетку закрывает твёрдая сущность или существо (`IsTileBlocked` с `MobMask`).
-fn blocked_by_mobs(world: &World, grid: Entity, cell: TileCoord) -> bool {
+pub(crate) fn blocked_by_mobs(world: &World, grid: Entity, cell: TileCoord) -> bool {
     if blocked_by_wall(world, grid, cell) {
         return true;
     }

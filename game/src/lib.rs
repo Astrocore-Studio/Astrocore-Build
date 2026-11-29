@@ -129,6 +129,7 @@ pub mod markings;
 pub mod melee;
 pub mod metabolism;
 pub mod microwave;
+pub mod mime;
 pub mod mind;
 pub mod mobs;
 pub mod mouse_rotator;
@@ -575,6 +576,7 @@ pub fn install_content(world: &mut World, side: Side) {
     emit_sound::install(world, side);
     job_specials::install(world);
     clumsy::install(world, side);
+    mime::install(world, side);
     tile_reaction_kinds::install(world, side);
     stamina::install(world, side);
     electrocution::install(world, side);
