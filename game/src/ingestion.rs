@@ -10,7 +10,8 @@
 //! `FlavorProfileSystem`, `FlavorProfileComponent`, `FlavorPrototype` SS14 @ 2f4a2aad.
 //!
 //! Как в SS14: вкусы реагентов добавляются к вкусам блюда навсегда; `TryNewMaximum` задаёт
-//! наименьшее; `forceFeedDelay` не используется — кормить другого так же быстро. Нет пока: сытости и жажды (они в 7.11), закрытых ёмкостей (`Openable`),
+//! наименьшее; `forceFeedDelay` не используется — кормить другого так же быстро. Закрытое
+//! (`Openable`) не едят. Нет пока: сытости и жажды (они в 7.11),
 //! неснимаемых предметов (`Unremoveable`), складных и опускаемых масок, луж.
 
 use std::collections::HashMap;
@@ -1462,6 +1463,14 @@ pub fn install(world: &mut World, side: Side) {
             .any(|slot| crate::item_slots::slot_item(world, entity, slot).is_some())
         {
             used_storage(world, entity, query);
+        }
+    });
+    world.subscribe::<crate::openable::Openable, EdibleQuery>(|world, entity, query| {
+        if query.cancelled {
+            return;
+        }
+        if crate::openable::is_closed(world, entity, Some(query.user)) {
+            query.cancelled = true;
         }
     });
     world.subscribe::<containers::DrainableSolution, IsDigestible>(|_, _, event| {

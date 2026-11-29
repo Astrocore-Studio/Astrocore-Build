@@ -10,8 +10,9 @@
 //!
 //! Как в SS14: при заборе с белым списком реагентов из тела или при неудаче временно
 //! отделённые реагенты пропадают; сообщение «нельзя набрать» при полном шприце в момент
-//! забора показывается ключом без перевода. Нет пока: закрытых ёмкостей (`Openable`, считаются
-//! открытыми), состояния в строке предмета на клиенте.
+//! забора показывается ключом без перевода. Закрытые ёмкости (`Openable`) не колются и не
+//! набираются, если шприц не умеет иначе (`ignoreClosed`). Нет пока: состояния в строке
+//! предмета на клиенте.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -465,8 +466,10 @@ fn try_use_injector(world: &mut World, injector: Entity, user: Entity, target: E
     let Some(active) = active_mode(world, injector) else {
         return false;
     };
-    // Закрытых ёмкостей пока нет (`Openable`).
-    let open = true;
+    let ignore_closed = world
+        .get::<Injector>(injector)
+        .is_some_and(|i| i.ignore_closed);
+    let open = ignore_closed || !crate::openable::is_closed(world, target, None);
     let mut message = if target == user {
         "injector-component-cannot-transfer-message-self"
     } else {

@@ -4,9 +4,8 @@
 //! имя), состав ёмкости, очистить и
 //! вынуть ёмкость. Налив — обычное переливание из банки в ёмкость. Образец —
 //! `ReagentDispenserSystem`, `ReagentDispenserComponent`, `SharedReagentDispenser`,
-//! `ReagentDispenserBoundUserInterfaceState`, `ContainerInfo` SS14 @ 2f4a2aad.
-//!
-//! Нет пока: открытия закрытой банки при наливе (`Openable`).
+//! `ReagentDispenserBoundUserInterfaceState`, `ContainerInfo` SS14 @ 2f4a2aad. Закрытая банка
+//! при наливе открывается.
 
 use astrocore_audio::{AudioWorldExt, SoundSpecifier};
 use astrocore_ecs::{ComponentStartup, EventWorldExt, MapInit, RegistryWorldExt};
@@ -207,6 +206,8 @@ pub fn dispense(world: &mut World, dispenser: Entity, location: ItemStorageLocat
         containers::drainable_solution(world, stored),
         containers::refillable_solution(world, output),
     ) {
+        // Закрытая банка открывается, чтобы налив не путал.
+        crate::openable::set_open(world, stored, true, None);
         transfer(
             world,
             SolutionTransferData {

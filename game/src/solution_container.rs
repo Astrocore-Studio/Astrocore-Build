@@ -10,7 +10,7 @@
 //! `ContainedSolutionComponent`, `*SolutionComponent` возможностей,
 //! `ExaminableSolutionComponent`, `SolutionScannerSystem` SS14 @ 2f4a2aad.
 //!
-//! Нет пока: закрытых ёмкостей (`Openable`), реакций (7.2б).
+//! Закрытую ёмкость (`Openable`) не видно насквозь, если не задано иначе.
 
 use astrocore_ecs::{ComponentInit, EventWorldExt, LifecycleWorldExt, MapInit, RegistryWorldExt};
 use astrocore_loc::{EntityNameWorldExt, LocArg};
@@ -758,7 +758,10 @@ fn can_see(
     examinable: &ExaminableSolution,
     examiner: Entity,
 ) -> bool {
-    !examinable.held_only || world.held_items(examiner).contains(&entity)
+    if examinable.held_only && !world.held_items(examiner).contains(&entity) {
+        return false;
+    }
+    examinable.examinable_while_closed || !crate::openable::closed(world, entity)
 }
 
 /// Осмотр раствора (`OnExamineSolution`).

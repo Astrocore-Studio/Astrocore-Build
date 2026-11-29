@@ -67,7 +67,8 @@ pub struct Lock {
     pub lock_time: f64,
     #[serde(default)]
     pub unlock_time: f64,
-    #[serde(default)]
+    /// Можно ли запереть снова после отпирания.
+    #[serde(default = "yes")]
     pub allow_repeated_locking: bool,
 }
 
@@ -75,6 +76,14 @@ pub struct Lock {
 #[derive(Debug, Clone, Copy)]
 pub struct LockToggled {
     pub locked: bool,
+}
+
+/// Попытка переключить замок (`LockToggleAttemptEvent`). На сущности.
+#[derive(Debug, Clone, Copy)]
+pub struct LockToggleAttempt {
+    pub user: Entity,
+    pub silent: bool,
+    pub cancelled: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -88,11 +97,23 @@ pub fn is_locked(world: &World, entity: Entity) -> bool {
 }
 
 /// Может ли действующий переключать замок (`CanToggleLock`).
-fn can_toggle(world: &mut World, entity: Entity, user: Entity) -> bool {
-    if world.get::<Lock>(entity).is_none() {
+fn can_toggle(world: &mut World, entity: Entity, user: Entity, quiet: bool) -> bool {
+    let Some(lock) = world.get::<Lock>(entity).cloned() else {
+        return false;
+    };
+    if !world.can_complex_interact(user) {
         return false;
     }
-    world.can_complex_interact(user)
+    if !lock.locked && !lock.allow_repeated_locking {
+        return false;
+    }
+    let mut attempt = LockToggleAttempt {
+        user,
+        silent: quiet,
+        cancelled: false,
+    };
+    world.raise_and_broadcast(entity, &mut attempt);
+    !attempt.cancelled
 }
 
 /// Есть ли доступ (`HasUserAccess`): с сообщением об отказе.
@@ -153,7 +174,7 @@ fn try_toggle(world: &mut World, entity: Entity, user: Entity, locking: bool) ->
     let Some(component) = world.get::<Lock>(entity).cloned() else {
         return false;
     };
-    if !can_toggle(world, entity, user) {
+    if !can_toggle(world, entity, user, false) {
         return false;
     }
     if component.use_access && !has_access(world, entity, user, false) {

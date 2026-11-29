@@ -121,6 +121,7 @@ pub mod movement_speed;
 pub mod multipart;
 pub mod network_configurator;
 pub mod node_container;
+pub mod openable;
 pub mod ordered;
 pub mod particle_accelerator;
 pub mod pipes;
@@ -363,6 +364,8 @@ pub fn install_content(world: &mut World, side: Side) {
     power_cell::install(world, side);
     solution_container::install(world, side);
     solution_transfer::install(world, side);
+    // До еды: использование в руке сначала открывает.
+    openable::install(world, side);
     reactions::install(world, side);
     reactive::install(world, side);
     injector::install(world, side);
