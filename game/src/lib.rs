@@ -11,6 +11,7 @@ pub mod action_blocker;
 pub mod actions;
 pub mod activatable_ui;
 pub mod admin_commands;
+pub mod admin_fax;
 pub mod admin_logs;
 pub mod admin_logs_eui;
 pub mod admin_manager;
@@ -218,6 +219,8 @@ pub(crate) mod testing;
 
 #[cfg(feature = "client")]
 pub mod action_bar;
+#[cfg(feature = "client")]
+pub mod admin_fax_ui;
 #[cfg(feature = "client")]
 pub mod admin_ui;
 #[cfg(feature = "client")]
@@ -559,6 +562,7 @@ pub fn install_content(world: &mut World, side: Side) {
     envelope::install(world, side);
     library::install(world, side);
     fax::install(world, side);
+    admin_fax::install(world, side);
     tile_reaction_kinds::install(world, side);
     stamina::install(world, side);
     electrocution::install(world, side);

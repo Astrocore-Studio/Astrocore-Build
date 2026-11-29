@@ -346,6 +346,14 @@ fn draw_menu(commands: &mut Commands, style: &UiStyle, world: &GameWorld, menu: 
                 "adminlogs",
                 "admin-player-actions-window-admin-logs",
             );
+            command_button(
+                commands,
+                style,
+                world,
+                grid,
+                "faxui",
+                "admin-player-actions-window-admin-fax",
+            );
         }
         AdminMenuTab::Round => {
             let grid = row(commands, root);

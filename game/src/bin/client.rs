@@ -943,6 +943,7 @@ fn run() -> Result<(), String> {
     .add_plugins(astrocore_game::paper_ui::PaperUiPlugin)
     .add_plugins(astrocore_game::hand_labeler_ui::HandLabelerUiPlugin)
     .add_plugins(astrocore_game::fax_ui::FaxUiPlugin)
+    .add_plugins(astrocore_game::admin_fax_ui::AdminFaxUiPlugin)
     .add_plugins(astrocore_game::health_analyzer_ui::HealthAnalyzerUiPlugin)
     .add_plugins(astrocore_game::return_to_body_ui::ReturnToBodyUiPlugin)
     .add_plugins(astrocore_game::solution_transfer_ui::SolutionTransferUiPlugin)
