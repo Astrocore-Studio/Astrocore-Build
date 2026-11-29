@@ -86,6 +86,7 @@ pub mod flammable;
 pub mod flash;
 pub mod flatpack;
 pub mod floor_tile;
+pub mod footsteps;
 pub mod forensic_scanner;
 pub mod forensics;
 pub mod friction;
@@ -577,6 +578,7 @@ pub fn install_content(world: &mut World, side: Side) {
     job_specials::install(world);
     clumsy::install(world, side);
     mime::install(world, side);
+    footsteps::install(world, side);
     tile_reaction_kinds::install(world, side);
     stamina::install(world, side);
     electrocution::install(world, side);

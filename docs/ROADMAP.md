@@ -276,6 +276,7 @@ SS14). Оттуда переносятся устройство движка, с
 | Повторяющийся звук от подачи сетевой батареи (`SpamEmitSoundRequirePower` с `PowerNetBatterySupplyEvent`) | 7.11 (вместе с сетевыми батареями) |
 | Особенности должностей: импланты (`AddImplantSpecial`: щит разума, грустный тромбон), подарки по праздникам (`GiveItemOnHolidaySpecial`); компоненты, которые они выдают: храп клоуна (`SleepEmitSound`), лечение Библией (`BibleUser`), французский акцент мима (`FrenchAccent`) | 7.7 (импланты), 7.11 (праздники, сон, Библия, акценты) |
 | Неуклюжесть: промах при ловле брошенного (`CatchAttemptEvent`), удар головой о стол (`SelfBeforeClimbEvent`, `game.table_bonk`) | 7.11 (вместе с ловлей и залезанием) |
+| Предсказание своих шагов на клиенте (`PlayPredicted` в `HandleMobMovement`), шаги существа-«носителя» (`relaySource`) | 7.9 (вместе со звуком и эффектами) |
 | Трение тайла у ходячих (`ContentTileDefinition.MobFriction`, `.MobAcceleration`, `Friction` под ногами): мувер берёт только базовое трение и множители | 7.11 |
 | Предел замедления от касания (`GetSpeedModifierContactCapEvent`), толчок поскользнувшегося при броске и выстреле (`ThrowerImpulseEvent`, `ShooterImpulseEvent`), коньки (`Skates`), трение от касания (`FrictionContacts`) | 7.11 |
 | Цвет и принудительное включение аварийного света по уровню тревоги (`EmergencyLightColor`, `ForceEnableEmergencyLights`): аварийных ламп ещё нет | 7.11 (вместе с аварийным светом) |
