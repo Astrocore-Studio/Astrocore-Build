@@ -231,7 +231,7 @@ pub fn generate_station_name(random: &mut GameRandom, setup: &StationNameSetup) 
         .replace("{1}", &format!("{code}-{number:03}"))
 }
 
-fn set_name(world: &mut World, entity: Entity, name: &str) {
+pub fn set_name(world: &mut World, entity: Entity, name: &str) {
     if let Some(mut meta) = world.get_mut::<MetaData>(entity) {
         meta.name = Some(name.to_owned());
     }

@@ -99,6 +99,7 @@ pub mod ghost;
 pub mod ghost_roles;
 pub mod gibbing;
 pub mod gravity;
+pub mod grid_spawn;
 pub mod gun_ammo;
 pub mod gun_battery;
 pub mod gun_magazine;
@@ -583,6 +584,7 @@ pub fn install_content(world: &mut World, side: Side) {
     footsteps::install(world, side);
     pricing::install(world, side);
     cargo::install(world, side);
+    grid_spawn::install(world, side);
     tile_reaction_kinds::install(world, side);
     stamina::install(world, side);
     electrocution::install(world, side);
