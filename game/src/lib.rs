@@ -209,6 +209,7 @@ pub mod vapor;
 pub mod vending;
 pub mod verbs;
 pub mod virtual_item;
+pub mod vocalization;
 pub mod voting;
 pub mod weldable;
 pub mod welder;
@@ -567,6 +568,7 @@ pub fn install_content(world: &mut World, side: Side) {
     fax::install(world, side);
     admin_fax::install(world, side);
     vending::install(world, side);
+    vocalization::install(world, side);
     tile_reaction_kinds::install(world, side);
     stamina::install(world, side);
     electrocution::install(world, side);

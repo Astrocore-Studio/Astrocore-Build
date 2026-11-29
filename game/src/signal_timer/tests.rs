@@ -220,3 +220,14 @@ fn label_and_delay_need_access_and_are_limited() {
         Some(AppearanceValue::Int(3_599_000))
     );
 }
+
+#[test]
+fn time_spans_with_units_are_read_like_robust() {
+    use std::time::Duration;
+    let parse = crate::alert_level::parse_time_span;
+    assert_eq!(parse("8m"), Some(Duration::from_secs(480)));
+    assert_eq!(parse("1.5h"), Some(Duration::from_secs(5400)));
+    assert_eq!(parse("30s"), Some(Duration::from_secs(30)));
+    assert_eq!(parse("2"), Some(Duration::from_secs(2)));
+    assert_eq!(parse("1h30m"), None);
+}

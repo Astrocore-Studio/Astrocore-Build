@@ -15,8 +15,9 @@
 //! Вид (`VendingMachineVisualState`) в SS14 считает клиент по сетевым полям; здесь — сервер,
 //! значением внешнего вида; запас для окна тоже приходит состоянием окна.
 //!
-//! Нет пока: взлома электромагнитом (взломанный запас) — вместе с электромагнитом; рекламы и
-//! прощаний (`DatasetVocalizer`, `SpeakOnUIClosed`) — следующим шагом; цены для карго
+//! Реклама и прощания — `vocalization.rs`.
+//!
+//! Нет пока: взлома электромагнитом (взломанный запас) — вместе с электромагнитом; цены для карго
 //! (`PriceCalculationEvent`) — вместе с карго; действия «выдать себе» для автомата-призрака
 //! (`VendingMachineSelfDispenseEvent`, `OpenVendingUIActionEvent`) — вместе с ролями призраков.
 
@@ -581,6 +582,8 @@ pub fn try_eject_vendor_item(
         stored.next_item_to_eject = Some(id.to_owned());
         stored.throw_next_item = throw_item;
     }
+    // Повод попрощаться, когда окно закроют.
+    crate::vocalization::set_flag(world, entity, true);
     take_one(world, entity, id, kind);
     update_ui(world, entity);
     update_visuals(world, entity);
@@ -988,6 +991,12 @@ pub fn install(world: &mut World, side: Side) {
     });
     world.subscribe::<VendingMachine, DamageChanged>(on_damage_changed);
     world.subscribe::<VendingMachine, EmpPulse>(on_emp_pulse);
+    // Сломанный молчит (`OnTryVocalize`).
+    world.subscribe::<VendingMachine, crate::vocalization::TryVocalize>(|world, entity, event| {
+        event.cancelled |= world
+            .get::<VendingMachine>(entity)
+            .is_some_and(|v| v.broken);
+    });
     world.subscribe::<VendingMachineRestock, AfterInteract>(on_restock_interact);
     world.subscribe::<VendingMachine, DoAfterDone<RestockDoAfter>>(on_restock_done);
     world.add_game_systems(Update, update);

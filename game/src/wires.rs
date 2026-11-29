@@ -5,7 +5,7 @@
 //! `LogWireAction` и провода шлюзов (`DoorBoltWireAction`, `DoorBoltLightWireAction`,
 //! `DoorTimingWireAction`, `DoorSafetyWireAction`), провода автоматов
 //! (`VendingMachineContrabandWireAction` на `BaseToggleWireAction`,
-//! `VendingMachineEjectItemWireAction`) SS14 @ 2f4a2aad.
+//! `VendingMachineEjectItemWireAction`), провод речи (`SpeechWireAction`) SS14 @ 2f4a2aad.
 //!
 //! Раскладка (цвет и буква каждого провода) одна на весь раунд для каждого вида раскладки:
 //! узнав провода одного шлюза, инженер знает провода всех. Провода остальных видов
@@ -215,6 +215,8 @@ pub enum WireAction {
     VendingContraband,
     /// Выдача автомата (`VendingMachineEjectItemWireAction`).
     VendingEject,
+    /// Речь (`SpeechWireAction`).
+    Speech,
     /// Действие, которого ещё нет: режется без последствий.
     Other(String),
 }
@@ -251,6 +253,7 @@ impl WireAction {
             "CryoPodEjectLockWireAction" => Self::CryoPodEjectLock,
             "VendingMachineContrabandWireAction" => Self::VendingContraband,
             "VendingMachineEjectItemWireAction" => Self::VendingEject,
+            "SpeechWireAction" => Self::Speech,
             other => Self::Other(other.to_owned()),
         })
     }
@@ -268,6 +271,7 @@ impl WireAction {
             Self::CryoPodEjectLock => "CryoPodEjectLock",
             Self::VendingContraband => "VendingContraband",
             Self::VendingEject => "VendingEject",
+            Self::Speech => "Speech",
             Self::Other(name) => name,
         }
     }
@@ -317,6 +321,11 @@ impl WireAction {
                 "wire-name-vending-eject",
                 [255, 0, 0],
                 "EjectWireKey.StatusKey",
+            ),
+            Self::Speech => (
+                "wire-name-speech",
+                [0, 128, 0],
+                "SpeechWireActionKey.StatusKey",
             ),
             Self::Other(_) => return None,
         })
@@ -598,6 +607,15 @@ const TOGGLE_DELAY: f64 = 30.0;
 
 /// Переключить контрабанду (`VendingMachineContrabandWireAction.ToggleValue`): как в SS14,
 /// значение всегда меняется на обратное, каким бы ни было `setting`.
+/// Включить или выключить речь (`SpeechSystem.SetSpeech`).
+fn set_speech(world: &mut World, entity: Entity, enabled: bool) {
+    if let Some(mut speech) = world.get_mut::<crate::chat::Speech>(entity)
+        && speech.enabled != enabled
+    {
+        speech.enabled = enabled;
+    }
+}
+
 fn toggle_contraband(world: &mut World, entity: Entity) {
     let Some(contraband) = world
         .get::<crate::vending::VendingMachine>(entity)
@@ -744,6 +762,10 @@ fn light_state(world: &World, entity: Entity, wire: &Wire) -> Option<StatusLight
                 None => Some(Off),
             }
         }
+        WireAction::Speech => match world.get::<crate::chat::Speech>(entity) {
+            Some(speech) => on_off(speech.enabled),
+            None => Some(Off),
+        },
         WireAction::VendingEject => {
             if world
                 .get::<crate::vending::VendingMachineEject>(entity)
@@ -1079,6 +1101,10 @@ fn cut_action(world: &mut World, entity: Entity, user: Entity, wire: &Wire) -> b
             }
             true
         }
+        Some(WireAction::Speech) => {
+            set_speech(world, entity, false);
+            true
+        }
         Some(WireAction::Other(_)) | None => true,
     }
 }
@@ -1135,6 +1161,10 @@ fn mend_action(world: &mut World, entity: Entity, user: Entity, wire: &Wire) -> 
             {
                 crate::vending::set_shooting(world, entity, false);
             }
+            true
+        }
+        Some(WireAction::Speech) => {
+            set_speech(world, entity, true);
             true
         }
         Some(WireAction::Other(_)) | None => true,
@@ -1206,6 +1236,15 @@ fn pulse_action(world: &mut World, entity: Entity, user: Entity, wire: &Wire) {
                 .is_some()
             {
                 crate::vending::eject_random(world, entity, true, false);
+            }
+        }
+        Some(WireAction::Speech) => {
+            if world.get::<crate::chat::Speech>(entity).is_some() {
+                let name = astrocore_loc::LocArg::from(
+                    astrocore_loc::EntityNameWorldExt::entity_arg(&*world, entity),
+                );
+                let text = loc(world, "wire-speech-pulse", &[("name", name)]);
+                world.popup_entity(&text, entity, PopupType::Small);
             }
         }
         Some(WireAction::CryoPodEjectLock | WireAction::Other(_)) | None => {}

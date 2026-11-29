@@ -94,8 +94,23 @@ pub fn alert_level_prototype(world: &World, id: &str) -> Option<AlertLevelProtot
     })
 }
 
-/// Время из данных: `HH:MM:SS`, `MM:SS` или секунды числом (`TimeSpan`).
+/// Время из данных: `HH:MM:SS`, `MM:SS`, секунды числом или число с единицей `s`, `m`, `h`
+/// (`TimeSpan`, `TimeSpanExt.TryTimeSpan` Robust: `1.5h`, `8m`).
 pub(crate) fn parse_time_span(text: &str) -> Option<Duration> {
+    let trimmed = text.trim();
+    if let Some(last) = trimmed.chars().last()
+        && !trimmed.contains([',', ' ', ':'])
+        && trimmed.parse::<f64>().is_err()
+    {
+        let number: f64 = trimmed[..trimmed.len() - last.len_utf8()].parse().ok()?;
+        let seconds = match last {
+            's' | 'S' => number,
+            'm' | 'M' => number * 60.0,
+            'h' | 'H' => number * 3600.0,
+            _ => return None,
+        };
+        return (seconds >= 0.0).then(|| Duration::from_secs_f64(seconds));
+    }
     let parts: Vec<f64> = text
         .split(':')
         .map(|p| p.trim().parse::<f64>())
