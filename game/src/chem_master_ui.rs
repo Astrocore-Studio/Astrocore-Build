@@ -179,7 +179,7 @@ fn dim(commands: &mut Commands, parent: Entity, style: &UiStyle, text: &str) {
         .insert(TextColor(DIM));
 }
 
-fn reagent_name(world: &GameWorld, id: &ReagentId) -> String {
+pub(crate) fn reagent_name(world: &GameWorld, id: &ReagentId) -> String {
     match reagents_of(world).get(&id.prototype) {
         Some(info) => loc(world, &info.name, &[]),
         None => loc(world, "chem-master-window-unknown-reagent-text", &[]),

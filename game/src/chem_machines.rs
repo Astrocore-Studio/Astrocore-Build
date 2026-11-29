@@ -6,13 +6,13 @@
 //! серверный), `SolutionContainerMixerComponent`, `SolutionHeaterSystem`,
 //! `SolutionHeaterComponent`, `ActiveSolutionHeaterComponent` SS14 @ 2f4a2aad.
 //!
-//! Звук перемешивания играет один раз: зацикленных звуков с остановкой у нас пока нет.
-//! Нет пока: смены нагрузки машины во время работы (`PowerStateSystem.SetWorkingState`),
-//! встряхивания (`Shake`).
+//! Звук перемешивания останавливается с концом перемешивания, у мешалки — зациклен.
+//! Встряхнутая палочка перемешивает свой раствор. Нет пока: смены нагрузки машины во время
+//! работы (`PowerStateSystem.SetWorkingState`).
 
 use std::time::Duration;
 
-use astrocore_audio::{AudioWorldExt, SoundSpecifier};
+use astrocore_audio::{AudioParams, AudioWorldExt, SoundSpecifier, SoundStream};
 use astrocore_ecs::{EventWorldExt, GameTime, GameWorldExt, RegistryWorldExt, Update};
 use astrocore_loc::EntityNameWorldExt;
 use astrocore_map::{ContainerIsRemovingAttempt, ContainerWorldExt};
@@ -132,13 +132,23 @@ fn start_mix_do_after(
     }
     let started = world.try_start_do_after(args, ReactionMixDoAfter)
         != crate::do_after::DoAfterStart::Refused;
-    if started && let Some(sound) = &component.mixing_sound {
-        world.play_entity(sound, mixer, None);
+    if started
+        && let Some(sound) = &component.mixing_sound
+        && let Some(stream) = world.play_entity_stream(sound, mixer, None)
+        && let Some(mut mixer) = world.get_mut::<ReactionMixer>(mixer)
+    {
+        mixer.audio_stream = Some(stream);
     }
     started
 }
 
 fn on_mix_done(world: &mut World, mixer: Entity, event: &mut DoAfterDone<ReactionMixDoAfter>) {
+    if let Some(stream) = world
+        .get_mut::<ReactionMixer>(mixer)
+        .and_then(|mut m| m.audio_stream.take())
+    {
+        world.stop_net_stream(stream);
+    }
     if event.cancelled {
         return;
     }
@@ -188,6 +198,9 @@ pub struct SolutionContainerMixer {
     pub mix_time_end: Duration,
     #[serde(default)]
     pub mixing_sound: Option<SoundSpecifier>,
+    /// Играющий зацикленный звук (`MixingSoundEntity`).
+    #[serde(skip)]
+    pub mixing_sound_entity: Option<SoundStream>,
 }
 
 fn now(world: &World) -> Duration {
@@ -225,20 +238,33 @@ pub fn try_start_mix(world: &mut World, mixer: Entity, user: Option<Entity>) {
         component.mix_time_end = end;
     }
     if let Some(sound) = &component.mixing_sound {
-        world.play_entity(sound, mixer, None);
+        let looped = sound.clone().with_params(AudioParams {
+            looped: true,
+            ..sound.params()
+        });
+        let stream = world.play_entity_stream(&looped, mixer, None);
+        if let Some(mut component) = world.get_mut::<SolutionContainerMixer>(mixer) {
+            component.mixing_sound_entity = stream;
+        }
     }
     world.set_appearance(mixer, MIXER_VISUAL, true);
 }
 
 /// Выключить (`StopMix`).
 pub fn stop_mix(world: &mut World, mixer: Entity) {
-    let Some(mut component) = world.get_mut::<SolutionContainerMixer>(mixer) else {
-        return;
+    let stream = {
+        let Some(mut component) = world.get_mut::<SolutionContainerMixer>(mixer) else {
+            return;
+        };
+        if !component.mixing {
+            return;
+        }
+        component.mixing = false;
+        component.mixing_sound_entity.take()
     };
-    if !component.mixing {
-        return;
+    if let Some(stream) = stream {
+        world.stop_net_stream(stream);
     }
-    component.mixing = false;
     world.set_appearance(mixer, MIXER_VISUAL, false);
 }
 
@@ -371,6 +397,9 @@ pub fn install(world: &mut World, side: Side) {
         event.handled = true;
     });
     world.subscribe::<ReactionMixer, DoAfterDone<ReactionMixDoAfter>>(on_mix_done);
+    world.subscribe::<ReactionMixer, crate::shakeable::ShakeEvent>(|world, mixer, _| {
+        try_mix(world, mixer, mixer);
+    });
     world.subscribe::<SolutionContainerMixer, ActivateInWorld>(|world, mixer, event| {
         if event.handled || !event.complex {
             return;

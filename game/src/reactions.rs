@@ -233,6 +233,9 @@ pub struct ReactionMixer {
     /// С.
     #[serde(default)]
     pub time_to_mix: f32,
+    /// Играющий звук перемешивания (`AudioStream`).
+    #[serde(skip)]
+    pub audio_stream: Option<astrocore_audio::SoundStream>,
 }
 
 /// Провести изменение раствора с реакциями особого смешивания (`UpdateChemicals` с

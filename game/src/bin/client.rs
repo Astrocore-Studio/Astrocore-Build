@@ -938,6 +938,7 @@ fn run() -> Result<(), String> {
     .add_plugins(astrocore_game::damage_overlay_view::DamageOverlayViewPlugin)
     .add_plugins(astrocore_game::drunk_view::DrunkViewPlugin)
     .add_plugins(astrocore_game::microwave_ui::MicrowaveUiPlugin)
+    .add_plugins(astrocore_game::reagent_grinder_ui::ReagentGrinderUiPlugin)
     .add_plugins(astrocore_game::health_analyzer_ui::HealthAnalyzerUiPlugin)
     .add_plugins(astrocore_game::return_to_body_ui::ReturnToBodyUiPlugin)
     .add_plugins(astrocore_game::solution_transfer_ui::SolutionTransferUiPlugin)

@@ -150,6 +150,7 @@ pub mod rate_limit;
 pub mod reactions;
 pub mod reactive;
 pub mod reagent_dispenser;
+pub mod reagent_grinder;
 pub mod reflect;
 pub mod respawn;
 pub mod respiration;
@@ -306,6 +307,8 @@ pub mod puddle_view;
 pub mod quick_dialog_ui;
 #[cfg(feature = "client")]
 pub mod reagent_dispenser_ui;
+#[cfg(feature = "client")]
+pub mod reagent_grinder_ui;
 #[cfg(feature = "client")]
 pub mod records_ui;
 #[cfg(feature = "client")]
@@ -527,6 +530,7 @@ pub fn install_content(world: &mut World, side: Side) {
     pressurized_solution::install(world, side);
     drink_extras::install(world, side);
     microwave::install(world, side);
+    reagent_grinder::install(world, side);
     tile_reaction_kinds::install(world, side);
     stamina::install(world, side);
     electrocution::install(world, side);
