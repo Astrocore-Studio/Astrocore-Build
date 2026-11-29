@@ -115,6 +115,7 @@ pub mod item_toggle;
 pub mod jittering;
 pub mod kitchen_spike;
 pub mod labels;
+pub mod library;
 pub mod lights;
 pub mod lock;
 pub mod map_commands;
@@ -290,6 +291,8 @@ pub mod inhands;
 pub mod inventory_hud;
 #[cfg(feature = "client")]
 pub mod jitter_view;
+#[cfg(feature = "client")]
+pub mod library_view;
 #[cfg(feature = "client")]
 pub mod light_visuals;
 #[cfg(feature = "client")]
@@ -551,6 +554,7 @@ pub fn install_content(world: &mut World, side: Side) {
     botany::install(world, side);
     paper::install(world, side);
     envelope::install(world, side);
+    library::install(world, side);
     tile_reaction_kinds::install(world, side);
     stamina::install(world, side);
     electrocution::install(world, side);

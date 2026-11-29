@@ -270,6 +270,7 @@ SS14). Оттуда переносятся устройство движка, с
 | Криминалистика: касание предметов в руках при смене перчаток (`TriggerHandContactInteraction`), ДНК на частях тела при разрыве (`GibbedBeforeDeletionEvent`), перенос следов при размачивании (`GotRehydratedEvent`) | 7.11 |
 | ~~Сканер криминалиста, тампон для проб (`ForensicScanner`, `ForensicPad`)~~ — сделано в 7.3; ~~текст отчёта на распечатке~~ — сделано в 7.4 | — |
 | Бумага: оформление листа по прототипу (`PaperVisualsComponent`: фон, поля, цвет шрифта), разметка в тексте листа, курсор внутри набираемого текста | 7.9 (вместе с разметкой и оформлением окон) |
+| Случайный вид надетой одежды по выбранному (`RandomSpriteSystem.UpdateClothingComponentAppearance`) | 7.4е (вместе с костюмами и видом одежды на теле) |
 | Трение тайла у ходячих (`ContentTileDefinition.MobFriction`, `.MobAcceleration`, `Friction` под ногами): мувер берёт только базовое трение и множители | 7.11 |
 | Предел замедления от касания (`GetSpeedModifierContactCapEvent`), толчок поскользнувшегося при броске и выстреле (`ThrowerImpulseEvent`, `ShooterImpulseEvent`), коньки (`Skates`), трение от касания (`FrictionContacts`) | 7.11 |
 | Цвет и принудительное включение аварийного света по уровню тревоги (`EmergencyLightColor`, `ForceEnableEmergencyLights`): аварийных ламп ещё нет | 7.11 (вместе с аварийным светом) |
