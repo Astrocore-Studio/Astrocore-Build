@@ -117,6 +117,7 @@ pub mod mapping_autosave;
 pub mod markings;
 pub mod melee;
 pub mod metabolism;
+pub mod microwave;
 pub mod mind;
 pub mod mobs;
 pub mod mouse_rotator;
@@ -285,6 +286,10 @@ pub mod lobby_ui;
 pub mod mapping_ui;
 #[cfg(feature = "client")]
 pub mod melee_view;
+#[cfg(feature = "client")]
+pub mod microwave_ui;
+#[cfg(feature = "client")]
+pub mod microwave_view;
 #[cfg(feature = "client")]
 pub mod mob_visuals;
 #[cfg(feature = "client")]
@@ -521,6 +526,7 @@ pub fn install_content(world: &mut World, side: Side) {
     shakeable::install(world, side);
     pressurized_solution::install(world, side);
     drink_extras::install(world, side);
+    microwave::install(world, side);
     tile_reaction_kinds::install(world, side);
     stamina::install(world, side);
     electrocution::install(world, side);

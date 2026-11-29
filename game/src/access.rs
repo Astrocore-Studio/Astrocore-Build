@@ -61,7 +61,7 @@ pub struct AccessReader {
 }
 
 /// ID-карта (`IdCardComponent`).
-#[derive(Component, Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct IdCard {
     pub full_name: Option<String>,
@@ -70,6 +70,22 @@ pub struct IdCard {
     pub job_prototype: Option<String>,
     pub job_departments: Vec<String>,
     pub bypass_logging: bool,
+    /// Меняется ли в микроволновке (`CanMicrowave`).
+    pub can_microwave: bool,
+}
+
+impl Default for IdCard {
+    fn default() -> Self {
+        Self {
+            full_name: None,
+            job_title: None,
+            job_icon: None,
+            job_prototype: None,
+            job_departments: Vec::new(),
+            bypass_logging: false,
+            can_microwave: true,
+        }
+    }
 }
 
 /// Слот карты в КПК (`PdaComponent.PdaIdSlotId`).
