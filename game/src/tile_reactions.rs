@@ -1,8 +1,9 @@
 //! Реакции реагентов на тайле: при разливе каждый реагент раствора (с конца) отдаёт своим
 //! реакциям (`tileReactions` прототипа, вид — по тегу `!type:`) свой объём, израсходованное
 //! убирается из раствора. Реестр видов — как у эффектов (ADR-0018): неизвестные виды
-//! считаются для проверки контента. Образец — `ReagentPrototype.ReactionTile`, `ITileReaction`,
-//! `SharedPuddleSystem.DoTileReactions` SS14 @ 2f4a2aad.
+//! считаются для проверки контента; сами виды — в `tile_reaction_kinds`. Образец —
+//! `ReagentPrototype.ReactionTile`, `ITileReaction`, `SharedPuddleSystem.DoTileReactions`
+//! SS14 @ 2f4a2aad.
 
 use std::collections::BTreeMap;
 use std::fmt;

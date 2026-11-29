@@ -87,6 +87,15 @@ impl GridDecals {
         key
     }
 
+    /// Удаляет одну декаль (`RemoveDecal`).
+    pub fn remove(&mut self, key: DecalKey) -> Option<Decal> {
+        let removed = self.decals.remove(&key);
+        if removed.is_some() {
+            self.revision += 1;
+        }
+        removed
+    }
+
     /// Удаляет декали, чей угол лежит в прямоугольнике грида; возвращает, сколько удалено.
     pub fn remove_in(&mut self, min: Vec2, max: Vec2) -> usize {
         let before = self.decals.len();

@@ -76,6 +76,12 @@ impl FixedPoint2 {
         Self(self.0.abs())
     }
 
+    /// Деление на дробное (`operator /(FixedPoint2, float)`); деление на ноль насыщается, как
+    /// приведение бесконечности к целому в .NET.
+    pub fn div_f32(self, divisor: f32) -> Self {
+        Self(with_epsilon(f64::from(self.0) / f64::from(divisor)) as i32)
+    }
+
     /// Умножение на дробное (`operator *(FixedPoint2, float)`).
     pub fn scale(self, factor: f32) -> Self {
         Self(with_epsilon(f64::from(self.0) * f64::from(factor)) as i32)

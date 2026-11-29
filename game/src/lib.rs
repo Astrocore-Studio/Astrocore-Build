@@ -174,6 +174,7 @@ pub mod stun;
 pub mod tag;
 pub mod temperature;
 pub mod throwing;
+pub mod tile_reaction_kinds;
 pub mod tile_reactions;
 pub mod tools;
 pub mod trigger;
@@ -482,6 +483,7 @@ pub fn install_content(world: &mut World, side: Side) {
     speed_modifier_contacts::install(world, side);
     spreader::install(world, side);
     puddle::install(world, side);
+    tile_reaction_kinds::install(world, side);
     stamina::install(world, side);
     electrocution::install(world, side);
     doors::install(world, side);

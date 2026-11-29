@@ -223,7 +223,7 @@ SS14). Оттуда переносятся устройство движка, с
 | ДНК тела в данных крови (`DnaComponent`, `GenerateDnaEvent`) | 7.6 (вместе с клонированием) |
 | ~~Множитель обмена веществ от статус-эффектов (`RushedMetabolism`, `ApplyMetabolicMultiplierEvent`)~~ — сделано в 7.3 | — |
 | ~~Лужи крови при кровотечении~~ — сделано в 7.4; разлив всей крови при разрыве тела — вместе с разрывом | 7.4 |
-| Виды реакций на тайле (`SpillTileReaction`, `CleanTileReaction`, `FlammableTileReaction`, `ExtinguishTileReaction`, `CreateEntityTileReaction`, `CleanDecalsReaction`, `PryTileReaction`), вспышка цвета лужи при разливе | 7.4 (следующие шаги) |
+| ~~Виды реакций на тайле (`SpillTileReaction`, `CleanTileReaction`, `FlammableTileReaction`, `ExtinguishTileReaction`, `CreateEntityTileReaction`, `CleanDecalsReaction`, `PryTileReaction`)~~ — сделано в 7.4; вспышка цвета лужи при разливе | 7.4 (следующие шаги) |
 | Следы ног по лужам (`FootstepSystem`, `PuddleFootPrints`), растекание через стыковочные шлюзы | 7.11 (следы), 7.8 (растекание, вместе со стыковкой) |
 | Головокружение от потери крови: эффект `StatusEffectBloodloss` ставится и снимается (сделано в 7.3); его проявления — пьяное размытие (`DrunkStatusEffect`) и заикание (`StutteringAccent`) | 7.4 (опьянение — вместе с баром), 7.11 (заикание — вместе с акцентами речи) |
 | Зарядники батарей (`Charger`), вид заряда (`BatteryVisuals`); удар ЭМИ по батареям — сделано в 7.3 | 7.11 |

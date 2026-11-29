@@ -1415,6 +1415,17 @@ pub fn hotspot_expose_at(
     }
 }
 
+/// Реакции воздуха клетки сейчас (`ReactTile`).
+pub fn react_tile_at(world: &mut World, grid: Entity, coord: TileCoord) {
+    let gas = gas_data(world);
+    let reactions = gas_reactions(world);
+    if let Some(mut atmos) = world.get_mut::<GridAtmosphere>(grid)
+        && let Some(index) = atmos.tile_index(coord)
+    {
+        fire::react_tile(&mut atmos, &gas, &reactions, index);
+    }
+}
+
 /// Горит ли клетка (`IsHotspotActive`).
 pub fn is_hotspot_active(world: &World, grid: Entity, coord: TileCoord) -> bool {
     world
