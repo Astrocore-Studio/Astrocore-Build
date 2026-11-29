@@ -163,6 +163,7 @@ pub mod solution_regeneration;
 pub mod solution_transfer;
 pub mod speed_modifier_contacts;
 pub mod spillable;
+pub mod spray;
 pub mod spreader;
 pub mod stack;
 pub mod stamina;
@@ -185,6 +186,7 @@ pub mod tile_reactions;
 pub mod tools;
 pub mod trigger;
 pub mod use_delay;
+pub mod vapor;
 pub mod verbs;
 pub mod virtual_item;
 pub mod voting;
@@ -312,6 +314,8 @@ pub mod storage_visuals;
 pub mod stun_visuals;
 #[cfg(feature = "client")]
 pub mod text_screen_view;
+#[cfg(feature = "client")]
+pub mod vapor_view;
 #[cfg(feature = "client")]
 pub mod vote_ui;
 #[cfg(feature = "client")]
@@ -497,6 +501,8 @@ pub fn install_content(world: &mut World, side: Side) {
     solution_regeneration::install(world, side);
     solution_dumping::install(world, side);
     drain::install(world, side);
+    vapor::install(world, side);
+    spray::install(world, side);
     tile_reaction_kinds::install(world, side);
     stamina::install(world, side);
     electrocution::install(world, side);

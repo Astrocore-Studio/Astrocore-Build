@@ -226,6 +226,7 @@ SS14). Оттуда переносятся устройство движка, с
 | ~~Виды реакций на тайле (`SpillTileReaction`, `CleanTileReaction`, `FlammableTileReaction`, `ExtinguishTileReaction`, `CreateEntityTileReaction`, `CleanDecalsReaction`, `PryTileReaction`)~~ — сделано в 7.4; вспышка цвета лужи при разливе | 7.4 (следующие шаги) |
 | Запрет пацифистам бросать открытые ёмкости с жидкостью (`AttemptPacifiedThrowEvent` у `Spillable`) | 7.11 (вместе с пацифизмом) |
 | Полоса состава швабры в строке предмета на клиенте (`AbsorbentComponent.Progress`, `AbsorbentItemStatus`) | 7.9 (вместе со строкой предмета) |
+| Отдача распылителя гриду, на котором стоят (`ApplyLinearImpulse` гриду), действие «брызнуть» у надетого распылителя (`SprayLiquidEvent`) | 7.8 (отдача, вместе с полётом гридов), 7.11 (действие) |
 | Следы ног по лужам (`FootstepSystem`, `PuddleFootPrints`), растекание через стыковочные шлюзы | 7.11 (следы), 7.8 (растекание, вместе со стыковкой) |
 | Головокружение от потери крови: эффект `StatusEffectBloodloss` ставится и снимается (сделано в 7.3); его проявления — пьяное размытие (`DrunkStatusEffect`) и заикание (`StutteringAccent`) | 7.4 (опьянение — вместе с баром), 7.11 (заикание — вместе с акцентами речи) |
 | Зарядники батарей (`Charger`), вид заряда (`BatteryVisuals`); удар ЭМИ по батареям — сделано в 7.3 | 7.11 |
