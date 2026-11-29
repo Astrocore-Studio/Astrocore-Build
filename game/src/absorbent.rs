@@ -46,6 +46,11 @@ fn pickup_sound() -> SoundSpecifier {
     })
 }
 
+/// Звук переливания по умолчанию (`AbsorbentComponent.DefaultTransferSound`).
+pub fn default_transfer_sound() -> SoundSpecifier {
+    transfer_sound()
+}
+
 fn transfer_sound() -> SoundSpecifier {
     SoundSpecifier::path("/Audio/Effects/Fluids/slosh.ogg").with_params(AudioParams {
         variation: Some(0.05),
