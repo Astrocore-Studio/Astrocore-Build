@@ -652,10 +652,10 @@ impl MarkingProto {
 
 /// Метка по прототипу `marking`.
 pub fn marking_proto(prototypes: &Prototypes, id: &str) -> Option<MarkingProto> {
-    let node = prototypes.resolved_node("marking", id)?;
-    if flag(node, "abstract") {
+    if prototypes.is_abstract("marking", id) {
         return None;
     }
+    let node = prototypes.resolved_node("marking", id)?;
     let coloring = node.get("coloring");
     let sprites = node
         .get("sprites")?

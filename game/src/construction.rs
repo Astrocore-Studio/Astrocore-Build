@@ -980,11 +980,7 @@ pub fn recipes(world: &World) -> Vec<Recipe> {
     let mut ids: Vec<String> = prototypes.ids("construction").map(str::to_owned).collect();
     ids.sort();
     ids.into_iter()
-        .filter(|id| {
-            !prototypes
-                .resolved_node("construction", id)
-                .is_some_and(|n| flag(n, "abstract", false))
-        })
+        .filter(|id| !prototypes.is_abstract("construction", id))
         .filter_map(|id| recipe(world, &id))
         .filter(|r| !r.hide)
         .collect()

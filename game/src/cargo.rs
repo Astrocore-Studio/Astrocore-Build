@@ -223,7 +223,7 @@ pub fn update_bank_account(
             return;
         };
         for (account, percent) in distribution {
-            let added = (percent * f64::from(balance_added)).round() as i32;
+            let added = (percent * f64::from(balance_added)).round_ties_even() as i32;
             *bank.accounts.entry(account.clone()).or_insert(0) += added;
         }
     }
@@ -254,7 +254,8 @@ fn update(world: &mut World) {
         if let Some(mut stored) = world.get_mut::<StationBankAccount>(station) {
             stored.next_income_time += stored.income_delay;
         }
-        let added = (f64::from(bank.increase_per_second) * bank.income_delay).round() as i32;
+        let added =
+            (f64::from(bank.increase_per_second) * bank.income_delay).round_ties_even() as i32;
         update_bank_account(world, station, added, &bank.revenue_distribution);
     }
 }

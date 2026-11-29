@@ -35,6 +35,7 @@ pub mod botany;
 pub mod bwoink;
 pub mod cables;
 pub mod cargo;
+pub mod cargo_orders;
 pub mod character_editor;
 pub mod chat;
 pub mod chem_machines;
@@ -585,6 +586,7 @@ pub fn install_content(world: &mut World, side: Side) {
     pricing::install(world, side);
     cargo::install(world, side);
     grid_spawn::install(world, side);
+    cargo_orders::install(world, side);
     tile_reaction_kinds::install(world, side);
     stamina::install(world, side);
     electrocution::install(world, side);
