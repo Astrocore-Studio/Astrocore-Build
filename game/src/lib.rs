@@ -62,6 +62,7 @@ pub mod do_after;
 pub mod docking;
 pub mod doors;
 pub mod drag_drop;
+pub mod drain;
 pub mod electrocution;
 pub mod emergency_shuttle;
 pub mod emitter;
@@ -495,6 +496,7 @@ pub fn install_content(world: &mut World, side: Side) {
     absorbent::install(world, side);
     solution_regeneration::install(world, side);
     solution_dumping::install(world, side);
+    drain::install(world, side);
     tile_reaction_kinds::install(world, side);
     stamina::install(world, side);
     electrocution::install(world, side);
