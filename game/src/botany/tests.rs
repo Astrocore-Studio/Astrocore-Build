@@ -49,6 +49,7 @@ const PROTOTYPES: &str = r#"
   id: Human
   components:
   - type: ComplexInteraction
+  - type: DoAfter
   - type: Hands
     startingHands:
       hand_right:
@@ -339,7 +340,9 @@ down: !type:PlantAdjustWaterConsumption
   amount: -0.1
 "#,
     );
-    let growth = world.get::<super::plant::PlantGrowth>(plant_entity).unwrap();
+    let growth = world
+        .get::<super::plant::PlantGrowth>(plant_entity)
+        .unwrap();
     assert!((growth.water_consumption - 0.6).abs() < 1e-5);
     // Совсем молодое растение криоксадон возвращает в пакет семян.
     world.get_mut::<PlantHolder>(plant_entity).unwrap().age = 0;
@@ -351,4 +354,96 @@ down: !type:PlantAdjustWaterConsumption
     let seed = world.get::<Seed>(seeds[0]).unwrap().clone();
     let genes = super::items::plant_component::<Plant>(&world, seed.plant_data, None).unwrap();
     assert_eq!(genes.potency, 32.0);
+}
+
+const SWAB: &str = r#"
+- type: entity
+  id: Swab
+  components:
+  - type: Item
+  - type: BotanySwab
+    swabDelay: 0.5
+- type: entity
+  id: Clippers
+  components:
+  - type: Item
+  - type: BotanySampleTaker
+    sampleProbability: 1
+- type: entity
+  parent: WheatPlants
+  id: OatPlants
+  components:
+  - type: Plant
+    lifespan: 25
+    maturation: 6
+    production: 3
+    yield: 9
+    potency: 5
+"#;
+
+fn run(world: &mut World, seconds: f32) {
+    let rate = f32::from(world.resource::<astrocore_ecs::GameTime>().tick_rate);
+    for _ in 0..(seconds * rate).ceil() as u32 {
+        astrocore_ecs::GameWorldExt::run_tick(world);
+    }
+}
+
+#[test]
+fn swab_carries_pollen_and_cross_pollinates_the_next_plant() {
+    let mut world = world_with(&format!("{PROTOTYPES}{SWAB}"));
+    let grid = station(&mut world);
+    let user = spawn_at(&mut world, "Human", grid, 2, 2);
+    let oats = spawn_at(&mut world, "OatPlants", grid, 3, 2);
+    let wheat = spawn_at(&mut world, "WheatPlants", grid, 2, 3);
+    let swab = spawn_at(&mut world, "Swab", grid, 2, 2);
+    assert!(world.try_pickup_any_hand(user, swab, false));
+    after_interact(&mut world, user, swab, oats);
+    run(&mut world, 0.6);
+    let first = world
+        .get::<super::pollination::BotanySwab>(swab)
+        .unwrap()
+        .clone();
+    assert_eq!(first.plant_proto_id.as_deref(), Some("OatPlants"));
+    let pollen = first.plant_data.expect("пыльца");
+    after_interact(&mut world, user, swab, wheat);
+    run(&mut world, 0.6);
+    let second = world
+        .get::<super::pollination::BotanySwab>(swab)
+        .unwrap()
+        .clone();
+    assert_eq!(second.plant_proto_id.as_deref(), Some("WheatPlants"));
+    assert!(world.get_entity(pollen).is_err(), "старая пыльца удалена");
+    // Урожайность — своя (3) или пыльцы (9).
+    let yield_ = world.get::<Plant>(wheat).unwrap().yield_;
+    assert!(yield_ == 3 || yield_ == 9, "{yield_}");
+}
+
+#[test]
+fn sample_taker_cuts_a_seed_packet_and_marks_the_plant() {
+    let mut world = world_with(&format!("{PROTOTYPES}{SWAB}"));
+    let grid = station(&mut world);
+    let user = spawn_at(&mut world, "Human", grid, 2, 2);
+    let tray_entity = spawn_at(&mut world, "Tray", grid, 3, 2);
+    let plant_entity = plant_seed(&mut world, grid, user, tray_entity);
+    let clippers = spawn_at(&mut world, "Clippers", grid, 2, 2);
+    // Рано.
+    after_interact(&mut world, user, clippers, plant_entity);
+    assert!(of_prototype(&mut world, "WheatSeeds").is_empty());
+    world.get_mut::<PlantHolder>(plant_entity).unwrap().age = 6;
+    world.get_mut::<Plant>(plant_entity).unwrap().potency = 33.0;
+    after_interact(&mut world, user, clippers, plant_entity);
+    let seeds = of_prototype(&mut world, "WheatSeeds");
+    assert_eq!(seeds.len(), 1);
+    let seed = world.get::<Seed>(seeds[0]).unwrap().clone();
+    let genes = super::items::plant_component::<Plant>(&world, seed.plant_data, None).unwrap();
+    assert_eq!(genes.potency, 33.0);
+    assert!(seed.health_override.is_some_and(|h| h <= 70.0));
+    assert!(
+        world
+            .get::<super::traits::PlantTraitSampled>(plant_entity)
+            .is_some()
+    );
+    // Второй раз не даётся.
+    after_interact(&mut world, user, clippers, plant_entity);
+    assert_eq!(of_prototype(&mut world, "WheatSeeds").len(), 1);
 }

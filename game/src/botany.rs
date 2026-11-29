@@ -3,9 +3,8 @@
 //! Образец — `Content.Shared/Botany`, `Content.Server/Botany` SS14 @ 2f4a2aad; подробности —
 //! в подмодулях.
 //!
-//! Нет пока: опыления тампоном и взятия образцов (`BotanySwab`, `BotanySampleTaker`),
-//! анализатора растений и окна лотка (`PlantAnalyzer`, `PlantTrayBoundUserInterface`),
-//! масштаба плода по силе на клиенте (`PotencyVisuals`).
+//! Нет пока: анализатора растений и окна лотка (`PlantAnalyzer`,
+//! `PlantTrayBoundUserInterface`), масштаба плода по силе на клиенте (`PotencyVisuals`).
 
 use astrocore_ecs::RegistryWorldExt;
 use bevy_ecs::world::World;
@@ -16,6 +15,7 @@ pub mod effects;
 pub mod items;
 pub mod mutations;
 pub mod plant;
+pub mod pollination;
 pub mod traits;
 pub mod tray;
 
@@ -33,6 +33,7 @@ pub fn install(world: &mut World, side: Side) {
     world.register_data_component::<tray::PlantTray>();
     traits::register(world);
     items::register(world);
+    pollination::register(world);
     effects::install(world);
     if !side.is_server() {
         return;
@@ -42,6 +43,7 @@ pub fn install(world: &mut World, side: Side) {
     plant::install(world);
     tray::install(world);
     items::install(world);
+    pollination::install(world);
 }
 
 #[cfg(test)]
