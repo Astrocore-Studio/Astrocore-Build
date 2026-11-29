@@ -174,6 +174,13 @@ fn copy_and_print_file_queue_on_the_same_fax() {
     run(&mut world, 5.0);
     let copies = papers_with(&mut world, "orders");
     assert_eq!(copies.len(), 2);
+    // Копия — тем же прототипом, что и оригинал.
+    for copy in copies {
+        let prototype = world
+            .get::<MetaData>(copy)
+            .and_then(|m| m.prototype.as_deref().map(str::to_owned));
+        assert_eq!(prototype.as_deref(), Some("Letter"));
+    }
     assert_eq!(papers_with(&mut world, "file").len(), 1);
 }
 

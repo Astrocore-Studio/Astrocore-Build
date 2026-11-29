@@ -600,7 +600,7 @@ fn spawn_paper_from_queue(world: &mut World, entity: Entity) {
     };
     let known = world
         .get_resource::<Prototypes>()
-        .is_some_and(|p| p.resolved_node("entity", &printout.prototype_id).is_some());
+        .is_some_and(|p| p.entity(&printout.prototype_id).is_some());
     let prototype = if known {
         printout.prototype_id.clone()
     } else {

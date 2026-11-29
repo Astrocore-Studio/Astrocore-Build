@@ -3,7 +3,9 @@
 //! `WiresPanelSecurityComponent`, `ActivatableUIRequiresPanelComponent`, `WireLayoutPrototype`,
 //! `WiresSystem`, `SharedWiresSystem`, `BaseWireAction`, `PowerWireAction`, `AccessWireAction`,
 //! `LogWireAction` и провода шлюзов (`DoorBoltWireAction`, `DoorBoltLightWireAction`,
-//! `DoorTimingWireAction`, `DoorSafetyWireAction`) SS14 @ 2f4a2aad.
+//! `DoorTimingWireAction`, `DoorSafetyWireAction`), провода автоматов
+//! (`VendingMachineContrabandWireAction` на `BaseToggleWireAction`,
+//! `VendingMachineEjectItemWireAction`) SS14 @ 2f4a2aad.
 //!
 //! Раскладка (цвет и буква каждого провода) одна на весь раунд для каждого вида раскладки:
 //! узнав провода одного шлюза, инженер знает провода всех. Провода остальных видов
@@ -209,6 +211,10 @@ pub enum WireAction {
     Log { pulse_timeout: f64 },
     /// Замок криокапсулы (`CryoPodEjectLockWireAction`).
     CryoPodEjectLock,
+    /// Контрабанда автомата (`VendingMachineContrabandWireAction`).
+    VendingContraband,
+    /// Выдача автомата (`VendingMachineEjectItemWireAction`).
+    VendingEject,
     /// Действие, которого ещё нет: режется без последствий.
     Other(String),
 }
@@ -243,6 +249,8 @@ impl WireAction {
                 pulse_timeout: seconds_field(node, "pulseTimeout", 30.0),
             },
             "CryoPodEjectLockWireAction" => Self::CryoPodEjectLock,
+            "VendingMachineContrabandWireAction" => Self::VendingContraband,
+            "VendingMachineEjectItemWireAction" => Self::VendingEject,
             other => Self::Other(other.to_owned()),
         })
     }
@@ -258,6 +266,8 @@ impl WireAction {
             Self::Access { .. } => "Access",
             Self::Log { .. } => "Log",
             Self::CryoPodEjectLock => "CryoPodEjectLock",
+            Self::VendingContraband => "VendingContraband",
+            Self::VendingEject => "VendingEject",
             Self::Other(name) => name,
         }
     }
@@ -298,6 +308,16 @@ impl WireAction {
             ),
             Self::Log { .. } => ("wire-name-log", [0, 0, 255], "LogWireActionKey.Status"),
             Self::CryoPodEjectLock => ("wire-name-lock", [255, 0, 0], "CryoPodWireActionKey.Key"),
+            Self::VendingContraband => (
+                "wire-name-vending-contraband",
+                [0, 128, 0],
+                "ContrabandWireKey.StatusKey",
+            ),
+            Self::VendingEject => (
+                "wire-name-vending-eject",
+                [255, 0, 0],
+                "EjectWireKey.StatusKey",
+            ),
             Self::Other(_) => return None,
         })
     }
@@ -572,6 +592,21 @@ const SAFETY_TIMEOUT: &str = "DoorSafetyWireAction.PulseTimeoutKey";
 const TIMING_TIMEOUT: &str = "DoorTimingWireAction.PulseTimeoutKey";
 const ACCESS_TIMEOUT: &str = "AccessWireAction.PulseTimeoutKey";
 const LOG_TIMEOUT: &str = "LogWireAction.PulseTimeoutKey";
+const CONTRABAND_TIMEOUT: &str = "ContrabandWireKey.TimeoutKey";
+/// Таймер провода-переключателя (`BaseToggleWireAction.Delay`).
+const TOGGLE_DELAY: f64 = 30.0;
+
+/// Переключить контрабанду (`VendingMachineContrabandWireAction.ToggleValue`): как в SS14,
+/// значение всегда меняется на обратное, каким бы ни было `setting`.
+fn toggle_contraband(world: &mut World, entity: Entity) {
+    let Some(contraband) = world
+        .get::<crate::vending::VendingMachine>(entity)
+        .map(|v| v.contraband)
+    else {
+        return;
+    };
+    crate::vending::set_contraband(world, entity, !contraband);
+}
 
 fn power(world: &World, entity: Entity) -> PowerWireData {
     world
@@ -702,6 +737,28 @@ fn light_state(world: &World, entity: Entity, wire: &Wire) -> Option<StatusLight
             Some(pod) => on_off(pod.locked),
             None => Some(Off),
         },
+        WireAction::VendingContraband => {
+            match world.get::<crate::vending::VendingMachine>(entity) {
+                Some(vending) if vending.contraband => Some(BlinkingSlow),
+                Some(_) => Some(On),
+                None => Some(Off),
+            }
+        }
+        WireAction::VendingEject => {
+            if world
+                .get::<crate::vending::VendingMachineEject>(entity)
+                .is_none()
+            {
+                Some(Off)
+            } else if world
+                .get::<crate::vending::VendingMachineShoot>(entity)
+                .is_some()
+            {
+                Some(BlinkingFast)
+            } else {
+                Some(On)
+            }
+        }
         WireAction::Other(_) => None,
     }
 }
@@ -1008,6 +1065,20 @@ fn cut_action(world: &mut World, entity: Entity, user: Entity, wire: &Wire) -> b
             crate::cryo_pod::set_wire_lock(world, entity, true);
             true
         }
+        Some(WireAction::VendingContraband) => {
+            toggle_contraband(world, entity);
+            cancel_wire_action(world, entity, CONTRABAND_TIMEOUT);
+            true
+        }
+        Some(WireAction::VendingEject) => {
+            if world
+                .get::<crate::vending::VendingMachine>(entity)
+                .is_some()
+            {
+                crate::vending::set_shooting(world, entity, true);
+            }
+            true
+        }
         Some(WireAction::Other(_)) | None => true,
     }
 }
@@ -1051,6 +1122,19 @@ fn mend_action(world: &mut World, entity: Entity, user: Entity, wire: &Wire) -> 
         }
         Some(WireAction::CryoPodEjectLock) => {
             crate::cryo_pod::set_wire_lock(world, entity, false);
+            true
+        }
+        Some(WireAction::VendingContraband) => {
+            toggle_contraband(world, entity);
+            true
+        }
+        Some(WireAction::VendingEject) => {
+            if world
+                .get::<crate::vending::VendingMachine>(entity)
+                .is_some()
+            {
+                crate::vending::set_shooting(world, entity, false);
+            }
             true
         }
         Some(WireAction::Other(_)) | None => true,
@@ -1112,6 +1196,18 @@ fn pulse_action(world: &mut World, entity: Entity, user: Entity, wire: &Wire) {
                 start_wire_action(world, entity, pulse_timeout, LOG_TIMEOUT, wire.id);
             }
         }
+        Some(WireAction::VendingContraband) => {
+            toggle_contraband(world, entity);
+            start_wire_action(world, entity, TOGGLE_DELAY, CONTRABAND_TIMEOUT, wire.id);
+        }
+        Some(WireAction::VendingEject) => {
+            if world
+                .get::<crate::vending::VendingMachine>(entity)
+                .is_some()
+            {
+                crate::vending::eject_random(world, entity, true, false);
+            }
+        }
         Some(WireAction::CryoPodEjectLock | WireAction::Other(_)) | None => {}
     }
 }
@@ -1139,6 +1235,9 @@ fn update_action(world: &mut World, entity: Entity, wire: &Wire) {
         Some(WireAction::Log { .. }) if !powered => {
             cancel_wire_action(world, entity, LOG_TIMEOUT);
         }
+        Some(WireAction::VendingContraband) if !powered => {
+            cancel_wire_action(world, entity, CONTRABAND_TIMEOUT);
+        }
         _ => {}
     }
 }
@@ -1162,6 +1261,7 @@ fn finish_timer(world: &mut World, entity: Entity, timer: &WireTimer) {
         SAFETY_TIMEOUT if !wire.is_cut => set_safety(world, entity, true),
         ACCESS_TIMEOUT if !wire.is_cut => set_reader_enabled(world, entity, true),
         LOG_TIMEOUT if !wire.is_cut => set_logging(world, entity, true),
+        CONTRABAND_TIMEOUT if !wire.is_cut => toggle_contraband(world, entity),
         _ => {}
     }
 }
