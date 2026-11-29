@@ -116,6 +116,7 @@ pub mod item;
 pub mod item_slots;
 pub mod item_toggle;
 pub mod jittering;
+pub mod job_specials;
 pub mod kitchen_spike;
 pub mod labels;
 pub mod library;
@@ -571,6 +572,7 @@ pub fn install_content(world: &mut World, side: Side) {
     vending::install(world, side);
     vocalization::install(world, side);
     emit_sound::install(world, side);
+    job_specials::install(world);
     tile_reaction_kinds::install(world, side);
     stamina::install(world, side);
     electrocution::install(world, side);

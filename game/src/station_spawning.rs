@@ -8,7 +8,9 @@
 //! (`TryChangeFullName`, `TryChangeJobTitle`, `UpdateEntityName`) и
 //! `SharedAccessSystem.SetAccessToJob` SS14 @ 2f4a2aad.
 //!
-//! Нет пока: особенностей должностей (`special`: импланты, компоненты), значков должностей
+//! Особенности должностей — `job_specials.rs`.
+//!
+//! Нет пока: значков должностей
 //! на карте, очков снаряжения, требований снаряжения по наигранному времени (времени игры
 //! ещё нет — такие снаряжения доступны, как в SS14 без счётчика), описания внешности.
 
@@ -565,6 +567,9 @@ pub fn spawn_player_mob(
         if let (Some(loadout), Some(role)) = (&loadout, &role) {
             equip_role_name(world, entity, loadout, role);
         }
+        if let Some(job) = job {
+            crate::job_specials::do_job_specials(world, job, entity);
+        }
         return Some(entity);
     }
 
@@ -598,6 +603,7 @@ pub fn spawn_player_mob(
             .and_then(|m| m.name.clone())
             .unwrap_or_default();
         set_id_card_data(world, entity, &name, job, station);
+        crate::job_specials::do_job_specials(world, job, entity);
     }
     Some(entity)
 }
