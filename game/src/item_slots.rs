@@ -145,16 +145,65 @@ fn whitelist_allows(world: &World, slot: &ItemSlot, item: Entity) -> bool {
             .is_none_or(|b| !b.is_valid(world, item))
 }
 
-/// Можно ли вставить (`CanInsert`): слот не заперт, предмет подходит, место есть или его
-/// можно поменять.
-pub fn can_insert(world: &World, owner: Entity, id: &str, item: Entity, swap: bool) -> bool {
+/// Можно ли вставить (`ItemSlotInsertAttemptEvent`). На хозяине слота и на предмете.
+#[derive(Debug, Clone)]
+pub struct ItemSlotInsertAttempt {
+    pub slot_entity: Entity,
+    pub item: Entity,
+    pub user: Option<Entity>,
+    pub slot_id: String,
+    pub cancelled: bool,
+}
+
+/// Можно ли вынуть (`ItemSlotEjectAttemptEvent`). На хозяине слота и на предмете.
+#[derive(Debug, Clone)]
+pub struct ItemSlotEjectAttempt {
+    pub slot_entity: Entity,
+    pub item: Entity,
+    pub user: Option<Entity>,
+    pub slot_id: String,
+    pub cancelled: bool,
+}
+
+/// Можно ли вставить (`CanInsert`): слот не заперт, предмет подходит, никто не против, место
+/// есть или его можно поменять.
+pub fn can_insert(
+    world: &mut World,
+    owner: Entity,
+    id: &str,
+    item: Entity,
+    swap: bool,
+    user: Option<Entity>,
+) -> bool {
     let Some(slot) = slot(world, owner, id) else {
         return false;
     };
-    if slot.locked || item == owner || !whitelist_allows(world, &slot, item) {
+    if item == owner || !whitelist_allows(world, &slot, item) || slot.locked {
+        return false;
+    }
+    let mut attempt = ItemSlotInsertAttempt {
+        slot_entity: owner,
+        item,
+        user,
+        slot_id: id.to_owned(),
+        cancelled: false,
+    };
+    world.raise(owner, &mut attempt);
+    world.raise(item, &mut attempt);
+    if attempt.cancelled {
         return false;
     }
     slot_item(world, owner, id).is_none() || swap
+}
+
+/// Убрать слот (`RemoveItemSlot`): предмет выпадает.
+pub fn remove_item_slot(world: &mut World, owner: Entity, id: &str) {
+    if let Some(item) = slot_item(world, owner, id) {
+        let _ = world.remove_from_container(item, None);
+    }
+    if let Some(mut slots) = world.get_mut::<ItemSlots>(owner) {
+        slots.slots.remove(id);
+    }
 }
 
 /// Вставляет предмет (`Insert`): без проверок.
@@ -173,10 +222,24 @@ pub fn insert(world: &mut World, owner: Entity, id: &str, item: Entity) -> bool 
     true
 }
 
-/// Можно ли вынуть (`CanEject`).
-pub fn can_eject(world: &World, owner: Entity, id: &str) -> bool {
-    slot(world, owner, id).is_some_and(|s| !s.locked && !s.disable_eject)
-        && slot_item(world, owner, id).is_some()
+/// Можно ли вынуть (`CanEject`): слот не заперт, есть что вынуть, никто не против.
+pub fn can_eject(world: &mut World, owner: Entity, id: &str, user: Option<Entity>) -> bool {
+    if !slot(world, owner, id).is_some_and(|s| !s.locked && !s.disable_eject) {
+        return false;
+    }
+    let Some(item) = slot_item(world, owner, id) else {
+        return false;
+    };
+    let mut attempt = ItemSlotEjectAttempt {
+        slot_entity: owner,
+        item,
+        user,
+        slot_id: id.to_owned(),
+        cancelled: false,
+    };
+    world.raise(owner, &mut attempt);
+    world.raise(item, &mut attempt);
+    !attempt.cancelled
 }
 
 /// Вынимает предмет в руки действующего или рядом (`TryEjectToHands`).
@@ -186,7 +249,7 @@ pub fn try_eject_to_hands(
     id: &str,
     user: Option<Entity>,
 ) -> bool {
-    if !can_eject(world, owner, id) {
+    if !can_eject(world, owner, id, user) {
         return false;
     }
     let Some(item) = slot_item(world, owner, id) else {
@@ -207,7 +270,7 @@ pub fn try_insert_from_hand(world: &mut World, owner: Entity, id: &str, user: En
     let Some(held) = world.active_item(user) else {
         return false;
     };
-    if !can_insert(world, owner, id, held, false) {
+    if !can_insert(world, owner, id, held, false, Some(user)) {
         return false;
     }
     let Some(hand) = world.hand_holding(user, held) else {
@@ -233,7 +296,7 @@ fn on_interact_using(world: &mut World, owner: Entity, event: &mut InteractUsing
         if !slot.insert_on_interact {
             continue;
         }
-        if can_insert(world, owner, id, event.used, slot.swap) {
+        if can_insert(world, owner, id, event.used, slot.swap, Some(event.user)) {
             fitting.push((id.clone(), slot.clone()));
         } else {
             let allowed = whitelist_allows(world, slot, event.used);
@@ -281,12 +344,17 @@ fn on_interact_using(world: &mut World, owner: Entity, event: &mut InteractUsing
     }
 }
 
-fn first_with(world: &World, owner: Entity, test: impl Fn(&ItemSlot) -> bool) -> Option<String> {
-    let slots = world.get::<ItemSlots>(owner)?;
+fn first_with(
+    world: &mut World,
+    owner: Entity,
+    user: Option<Entity>,
+    test: impl Fn(&ItemSlot) -> bool,
+) -> Option<String> {
+    let slots = world.get::<ItemSlots>(owner)?.clone();
     slots
         .slots
         .iter()
-        .find(|(id, slot)| test(slot) && can_eject(world, owner, id))
+        .find(|(id, slot)| test(slot) && can_eject(world, owner, id, user))
         .map(|(id, _)| id.clone())
 }
 
@@ -309,7 +377,7 @@ fn on_verbs(world: &mut World, owner: Entity, event: &mut GetVerbs) {
     match event.kind {
         VerbKind::Alternative => {
             for (id, slot) in &slots.slots {
-                if slot.eject_on_interact || !can_eject(world, owner, id) {
+                if slot.eject_on_interact || !can_eject(world, owner, id, Some(user)) {
                     continue;
                 }
                 let label = slot_label(world, owner, id, slot);
@@ -331,7 +399,7 @@ fn on_verbs(world: &mut World, owner: Entity, event: &mut GetVerbs) {
                 return;
             };
             for (id, slot) in &slots.slots {
-                if !can_insert(world, owner, id, using, false) {
+                if !can_insert(world, owner, id, using, false, Some(user)) {
                     continue;
                 }
                 let text = slot
@@ -436,7 +504,7 @@ pub fn install(world: &mut World, side: Side) {
         if event.handled {
             return;
         }
-        if let Some(id) = first_with(world, owner, |s| s.eject_on_interact) {
+        if let Some(id) = first_with(world, owner, Some(event.user), |s| s.eject_on_interact) {
             event.handled = try_eject_to_hands(world, owner, &id, Some(event.user));
         }
     });
@@ -444,7 +512,7 @@ pub fn install(world: &mut World, side: Side) {
         if event.handled {
             return;
         }
-        if let Some(id) = first_with(world, owner, |s| s.eject_on_use) {
+        if let Some(id) = first_with(world, owner, Some(event.user), |s| s.eject_on_use) {
             event.handled = try_eject_to_hands(world, owner, &id, Some(event.user));
         }
     });

@@ -73,6 +73,7 @@ pub mod emitter;
 pub mod emp;
 pub mod entity_effects;
 pub mod entity_storage;
+pub mod envelope;
 pub mod examine;
 pub mod explosion;
 pub mod firelock;
@@ -277,6 +278,8 @@ pub mod gas_overlay_visuals;
 pub mod ghost_ui;
 #[cfg(feature = "client")]
 pub mod guns_view;
+#[cfg(feature = "client")]
+pub mod hand_labeler_ui;
 #[cfg(feature = "client")]
 pub mod hands_hud;
 #[cfg(feature = "client")]
@@ -547,6 +550,7 @@ pub fn install_content(world: &mut World, side: Side) {
     kitchen_spike::install(world, side);
     botany::install(world, side);
     paper::install(world, side);
+    envelope::install(world, side);
     tile_reaction_kinds::install(world, side);
     stamina::install(world, side);
     electrocution::install(world, side);

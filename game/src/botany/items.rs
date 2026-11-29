@@ -6,8 +6,6 @@
 //! `BotanyProduceSystem`, `BotanyHoeSystem`, `BotanyShovelSystem`, `SeedExtractorSystem`,
 //! `SeedComponent`, `ProduceComponent`, `BotanyHoeComponent`, `ShovelComponent`,
 //! `SeedExtractorComponent` SS14 @ 2f4a2aad.
-//!
-//! Нет пока: снятия бумажной этикетки с посаженного пакета (вместе с этикетками на бумаге).
 
 use astrocore_ecs::{
     ComponentShutdown, EventWorldExt, LifecycleWorldExt, MetaData, RegistryWorldExt, component_name,
@@ -436,6 +434,15 @@ fn on_planting(world: &mut World, tray_entity: Entity, event: &mut PlantingSeedA
         &[("seedName", name.into()), ("seedNoun", noun.into())],
     );
     world.popup_cursor(&text, user, PopupType::Small);
+    // Бумажная этикетка пакета — в руку.
+    if world.get::<crate::labels::PaperLabel>(event.seed).is_some() {
+        crate::item_slots::try_eject_to_hands(
+            world,
+            event.seed,
+            crate::labels::PAPER_LABEL_SLOT,
+            Some(user),
+        );
+    }
     tray::planting_plant_in_tray(world, tray_entity, plant_entity, seed.health_override);
     world.queue_delete(event.seed);
     if let Some(impact) = data.plant_log_impact {
