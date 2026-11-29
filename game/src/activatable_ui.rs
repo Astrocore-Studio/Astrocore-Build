@@ -59,6 +59,12 @@ pub struct ActivatableUiOpenAttempt {
     pub cancelled: bool,
 }
 
+/// Окно открылось (`AfterActivatableUIOpenEvent`). На сущности окна.
+#[derive(Debug, Clone, Copy)]
+pub struct AfterActivatableUiOpen {
+    pub user: Entity,
+}
+
 /// Окно сейчас откроется (`BeforeActivatableUIOpenEvent`): системы обновляют его состояние.
 /// На сущности окна.
 #[derive(Debug, Clone, Copy)]
@@ -104,7 +110,11 @@ pub fn toggle_ui(world: &mut World, user: Entity, target: Entity) -> bool {
         return false;
     }
     world.raise(target, &mut BeforeActivatableUiOpen { user });
-    world.open_ui(target, &activatable.key, user)
+    let opened = world.open_ui(target, &activatable.key, user);
+    if opened {
+        world.raise(target, &mut AfterActivatableUiOpen { user });
+    }
+    opened
 }
 
 pub(crate) fn install(world: &mut World, side: crate::Side) {

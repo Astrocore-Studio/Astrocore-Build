@@ -70,6 +70,7 @@ pub mod drink_extras;
 pub mod drunk;
 pub mod electrocution;
 pub mod emergency_shuttle;
+pub mod emit_sound;
 pub mod emitter;
 pub mod emp;
 pub mod entity_effects;
@@ -569,6 +570,7 @@ pub fn install_content(world: &mut World, side: Side) {
     admin_fax::install(world, side);
     vending::install(world, side);
     vocalization::install(world, side);
+    emit_sound::install(world, side);
     tile_reaction_kinds::install(world, side);
     stamina::install(world, side);
     electrocution::install(world, side);
