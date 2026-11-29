@@ -1,7 +1,8 @@
 //! Вид на клиенте: слои со случайным видом получают выбранные сервером состояние и цвет
 //! (`RandomSprite`), слой заполнения хранилища — состояние `база-уровень`
-//! (`StorageFillVisualizer`). Образец — клиентские `RandomSpriteSystem`
-//! (`UpdateSpriteComponentAppearance`) и `StorageFillVisualizerSystem` SS14 @ 2f4a2aad.
+//! (`StorageFillVisualizer`); у одежды выбранный вид ложится и на слои на носящем.
+//! Образец — клиентские `RandomSpriteSystem` (`UpdateSpriteComponentAppearance`,
+//! `UpdateClothingComponentAppearance`) и `StorageFillVisualizerSystem` SS14 @ 2f4a2aad.
 
 use astrocore_client::{Game, Sprite};
 use astrocore_ecs::EventWorldExt;
@@ -10,6 +11,9 @@ use bevy::prelude::*;
 use bevy_ecs::entity::Entity as GameEntity;
 use bevy_ecs::world::World as GameWorld;
 
+use astrocore_map::ContainerWorldExt;
+
+use crate::inventory::Clothing;
 use crate::library::{FILL_LEVEL, RandomSprite, StorageFillVisualizer};
 
 /// Слой заполнения (`StorageFillLayers.Fill`).
@@ -35,6 +39,7 @@ fn update_random_sprites(mut game: ResMut<Game>) {
         .map(|(e, r)| (e, r.clone()))
         .collect();
     for (entity, random) in changed {
+        apply_random_clothing(world, entity, &random);
         let Some(sprite) = world.get::<Sprite>(entity).cloned() else {
             continue;
         };
@@ -45,6 +50,48 @@ fn update_random_sprites(mut game: ResMut<Game>) {
         {
             *current = updated;
         }
+    }
+}
+
+/// Выбранный вид на слои одежды во всех слотах (`UpdateClothingComponentAppearance`):
+/// слой с ключом получает цвет и состояние.
+pub fn apply_clothing_layers(clothing: &mut Clothing, random: &RandomSprite) -> bool {
+    let mut changed = false;
+    for layers in clothing.clothing_visuals.values_mut() {
+        for (key, (state, color)) in &random.selected {
+            for layer in layers.iter_mut() {
+                if !layer.map.as_ref().is_some_and(|keys| keys.contains(key)) {
+                    continue;
+                }
+                if layer.color != *color || layer.state.as_deref() != Some(state.as_str()) {
+                    layer.color = *color;
+                    layer.state = Some(state.clone());
+                    changed = true;
+                }
+            }
+        }
+    }
+    changed
+}
+
+fn apply_random_clothing(world: &mut GameWorld, item: GameEntity, random: &RandomSprite) {
+    let changed = match world.get_mut::<Clothing>(item) {
+        Some(mut clothing) => {
+            let mut copy = clothing.clone();
+            let changed = apply_clothing_layers(&mut copy, random);
+            if changed {
+                *clothing = copy;
+            }
+            changed
+        }
+        None => false,
+    };
+    // Надетое — перерисовать носящего.
+    if changed
+        && let Some(wearer) = world.containing_container(item).map(|c| c.owner)
+        && let Some(mut inventory) = world.get_mut::<crate::inventory::Inventory>(wearer)
+    {
+        inventory.set_changed();
     }
 }
 
@@ -92,6 +139,31 @@ mod tests {
     use astrocore_client::SpriteLayer;
 
     use super::*;
+
+    #[test]
+    fn selected_layers_recolor_worn_clothing() {
+        let mut clothing = Clothing::default();
+        clothing.clothing_visuals.insert(
+            "jumpsuit".into(),
+            vec![crate::item::ItemLayer {
+                state: Some("equipped-INNERCLOTHING".into()),
+                map: Some(vec!["enum.ToggleVisuals.Layer".into()]),
+                ..Default::default()
+            }],
+        );
+        let mut random = RandomSprite::default();
+        let blue = astrocore_math::Color::from_hex("#0000FF");
+        random.selected.insert(
+            "enum.ToggleVisuals.Layer".into(),
+            ("equipped-INNERCLOTHING-blue".into(), blue),
+        );
+        assert!(apply_clothing_layers(&mut clothing, &random));
+        let layer = &clothing.clothing_visuals["jumpsuit"][0];
+        assert_eq!(layer.state.as_deref(), Some("equipped-INNERCLOTHING-blue"));
+        assert_eq!(layer.color, blue);
+        // Повторно — без изменений.
+        assert!(!apply_clothing_layers(&mut clothing, &random));
+    }
 
     #[test]
     fn selected_layers_and_fill_level_reach_the_sprite() {

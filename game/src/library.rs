@@ -4,9 +4,6 @@
 //! `RandomMetadataComponent`, `RandomSpriteSystem` (сервера), `RandomSpriteComponent`,
 //! `StorageFillVisualizerComponent`, `SharedStorageSystem.UpdateAppearance` (уровень
 //! заполнения) SS14 @ 2f4a2aad.
-//!
-//! Нет пока: смены вида надетой одежды по выбранному (`UpdateClothingComponentAppearance`) —
-//! вместе с видом одежды на теле.
 
 use std::collections::BTreeMap;
 
