@@ -252,7 +252,7 @@ pub fn command_flags(command: &str) -> Option<&'static [u32]> {
         | "delayroundend"
         | "setalertlevel"
         | "faxui" => &[FUN],
-        "addgas" | "echo" => &[DEBUG],
+        "addgas" | "echo" | "appraisegrid" => &[DEBUG],
         "ban" | "pardon" | "banlist" => &[BAN],
         "adminlogs" => &[LOGS],
         "spawn" => &[SPAWN],

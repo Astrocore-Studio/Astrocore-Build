@@ -6,7 +6,7 @@
 //! `BatterySelfRechargerComponent`, `ExaminableBatteryComponent`, `ChargeEvents` SS14 @
 //! 2f4a2aad.
 //!
-//! Нет пока: удара ЭМИ (`EmpPulseEvent`), цены по заряду, вида заряда (`BatteryVisuals`).
+//! Нет пока: удара ЭМИ (`EmpPulseEvent`), вида заряда (`BatteryVisuals`).
 
 use std::time::Duration;
 

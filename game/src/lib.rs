@@ -152,6 +152,7 @@ pub mod power;
 pub mod power_cell;
 pub mod preferences;
 pub mod pressurized_solution;
+pub mod pricing;
 pub mod profiles;
 pub mod projectiles;
 pub mod puddle;
@@ -579,6 +580,7 @@ pub fn install_content(world: &mut World, side: Side) {
     clumsy::install(world, side);
     mime::install(world, side);
     footsteps::install(world, side);
+    pricing::install(world, side);
     tile_reaction_kinds::install(world, side);
     stamina::install(world, side);
     electrocution::install(world, side);
