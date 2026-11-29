@@ -621,6 +621,8 @@ pub struct ReagentInfo {
     pub metamorphic_max_fill_levels: i32,
     pub metamorphic_fill_base_name: Option<String>,
     pub metamorphic_change_color: bool,
+    /// Шипучесть (`Fizziness`).
+    pub fizziness: f32,
 }
 
 impl ReagentInfo {
@@ -650,6 +652,7 @@ impl ReagentInfo {
             metamorphic_max_fill_levels: 0,
             metamorphic_fill_base_name: None,
             metamorphic_change_color: true,
+            fizziness: 0.0,
         }
     }
 }
@@ -724,6 +727,7 @@ impl ReagentCatalog {
                             .get("metamorphicChangeColor")
                             .and_then(|n| astrocore_data::from_node::<bool>(n).ok())
                             .unwrap_or(true),
+                        fizziness: number(node, "fizziness").unwrap_or(0.0),
                     },
                 ))
             })

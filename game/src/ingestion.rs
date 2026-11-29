@@ -1465,6 +1465,12 @@ pub fn install(world: &mut World, side: Side) {
             used_storage(world, entity, query);
         }
     });
+    // Пустое не встряхнуть (`OnAttemptShake`).
+    world.subscribe::<Edible, crate::shakeable::AttemptShake>(|world, food, event| {
+        if is_empty(world, food) {
+            event.cancelled = true;
+        }
+    });
     world.subscribe::<crate::openable::Openable, EdibleQuery>(|world, entity, query| {
         if query.cancelled {
             return;

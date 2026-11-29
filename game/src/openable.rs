@@ -2,9 +2,7 @@
 //! щелчком, если так задано), закрыть, если закрывается; закрытое не переливается, не
 //! разливается, им не бьют с брызгами и его не едят; открытое не запереть. Образец —
 //! `OpenableComponent`, `OpenableSystem` SS14 @ 2f4a2aad.
-//!
-//! Нет пока: встряхивания и газировки (`AttemptShakeEvent`, `AttemptAddFizzinessEvent`) —
-//! вместе с баром.
+//! Открытое не встряхнуть и не сделать шипучее.
 
 use astrocore_audio::{AudioWorldExt, SoundSpecifier};
 use astrocore_ecs::{ComponentInit, EventWorldExt, RegistryWorldExt};
@@ -293,6 +291,18 @@ pub fn install(world: &mut World, side: Side) {
             &[("owner", LocArg::from(owner))],
         ));
     });
+    world.subscribe::<Openable, crate::shakeable::AttemptShake>(|world, entity, event| {
+        if opened(world, entity) {
+            event.cancelled = true;
+        }
+    });
+    world.subscribe::<Openable, crate::pressurized_solution::AttemptAddFizziness>(
+        |world, entity, event| {
+            if opened(world, entity) {
+                event.cancelled = true;
+            }
+        },
+    );
     world.subscribe::<Openable, LockToggleAttempt>(|world, entity, event| {
         if opened(world, entity) {
             event.cancelled = true;
