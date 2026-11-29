@@ -23,6 +23,7 @@ use astrocore_map::{
     EntRemovedFromContainer, EntityCoordinates, SpawnWorldExt,
 };
 use astrocore_math::Vec2;
+use astrocore_net::NetRegistryWorldExt;
 use astrocore_prototypes::Prototypes;
 use bevy_ecs::component::Component;
 use bevy_ecs::entity::Entity;
@@ -36,6 +37,32 @@ use crate::whitelist::{EntityWhitelist, check_both};
 
 /// Контейнер эффектов на цели (`StatusEffectContainerComponent.ContainerId`).
 pub const CONTAINER_ID: &str = "status-effects";
+
+/// Время эффекта для клиента (сетевые поля `StatusEffectComponent`, ADR-0021): секунды
+/// времени сервера. Сетевой компонент на сущности эффекта.
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatusEffectTimes {
+    pub start_effect_time: f64,
+    pub end_effect_time: Option<f64>,
+}
+
+/// Переписать время эффектов в сетевой компонент, где оно поменялось.
+fn sync_times(world: &mut World) {
+    let changed: Vec<(Entity, StatusEffectTimes)> = world
+        .query::<(Entity, &StatusEffect, Option<&StatusEffectTimes>)>()
+        .iter(world)
+        .filter_map(|(e, status, times)| {
+            let wanted = StatusEffectTimes {
+                start_effect_time: status.start_effect_time.as_secs_f64(),
+                end_effect_time: status.end_effect_time.map(|t| t.as_secs_f64()),
+            };
+            (times != Some(&wanted)).then_some((e, wanted))
+        })
+        .collect();
+    for (entity, times) in changed {
+        world.entity_mut(entity).insert(times);
+    }
+}
 
 /// Статус-эффект (`StatusEffectComponent`). Время — от начала игры.
 #[derive(Component, Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -624,6 +651,7 @@ pub fn install(world: &mut World, side: Side) {
     world.register_data_component::<StatusEffectAlert>();
     world.register_data_component::<PermanentStatusEffects>();
     world.register_data_component::<ExaminableStatusEffect>();
+    world.register_net_serde::<StatusEffectTimes>();
     if !side.is_server() {
         return;
     }
@@ -719,7 +747,7 @@ pub fn install(world: &mut World, side: Side) {
             event.args.push_markup(text, 0);
         },
     );
-    world.add_game_systems(Update, update);
+    world.add_game_systems(Update, (update, sync_times));
 }
 
 #[cfg(test)]

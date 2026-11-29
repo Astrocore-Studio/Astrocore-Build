@@ -63,6 +63,7 @@ pub mod docking;
 pub mod doors;
 pub mod drag_drop;
 pub mod drain;
+pub mod drunk;
 pub mod electrocution;
 pub mod emergency_shuttle;
 pub mod emitter;
@@ -245,6 +246,8 @@ pub mod dev_console;
 pub mod door_visuals;
 #[cfg(feature = "client")]
 pub mod drag_drop_view;
+#[cfg(feature = "client")]
+pub mod drunk_view;
 #[cfg(feature = "client")]
 pub mod explosion_visuals;
 #[cfg(feature = "client")]
@@ -507,6 +510,7 @@ pub fn install_content(world: &mut World, side: Side) {
     vapor::install(world, side);
     spray::install(world, side);
     smoke::install(world, side);
+    drunk::install(world, side);
     tile_reaction_kinds::install(world, side);
     stamina::install(world, side);
     electrocution::install(world, side);
