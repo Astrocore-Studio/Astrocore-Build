@@ -56,6 +56,14 @@ impl GameRandom {
         (i64::from(min) + (self.next_u64() % span) as i64) as i32
     }
 
+    /// Перемешать список (`Shuffle`, Фишер — Йейтс).
+    pub fn shuffle<T>(&mut self, list: &mut [T]) {
+        for i in (1..list.len()).rev() {
+            let j = (self.next_u64() % (i as u64 + 1)) as usize;
+            list.swap(i, j);
+        }
+    }
+
     /// Выпало ли событие с вероятностью `chance` (`Prob`).
     pub fn prob(&mut self, chance: f32) -> bool {
         self.next_f32() < chance
@@ -93,6 +101,11 @@ impl Default for GameRandom {
 }
 
 /// Генератор мира; создаётся при первом обращении.
+/// Перемешать список генератором мира.
+pub fn shuffle<T>(world: &mut World, list: &mut [T]) {
+    random(world).shuffle(list);
+}
+
 pub fn random(world: &mut World) -> bevy_ecs::world::Mut<'_, GameRandom> {
     world.get_resource_or_insert_with(GameRandom::default)
 }

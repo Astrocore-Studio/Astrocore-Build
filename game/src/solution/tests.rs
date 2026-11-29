@@ -133,18 +133,8 @@ fn mixing_temperatures_keeps_heat() {
         catalog.reagents.insert(
             id.into(),
             ReagentInfo {
-                id: id.into(),
-                name: String::new(),
-                group: String::new(),
-                desc: String::new(),
-                physical_desc: String::new(),
-                color: Color::WHITE,
                 specific_heat: heat,
-                boiling_point: None,
-                melting_point: None,
-                recognizable: false,
-                metabolism_rate: None,
-                price_per_unit: 0.0,
+                ..ReagentInfo::plain(id)
             },
         );
     }

@@ -12,8 +12,8 @@
 //! Как в SS14, восстановление крови меняет раствор без проведения изменений (без событий
 //! и реакций). Пока крови мало, на теле статус-эффект головокружения
 //! (`StatusEffectBloodloss`); его проявления (размытие, заикание) — с опьянением и речью.
-//! ДНК крови — ДНК тела (`forensics.rs`), без неё — «неизвестная». Луж пока нет: вытекшая
-//! кровь сверх порога лужи пропадает.
+//! ДНК крови — ДНК тела (`forensics.rs`), без неё — «неизвестная». Вытекшая кровь сверх порога
+//! лужи разливается под телом. Нет пока разлива всей крови при разрыве тела (разрыва нет).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -314,7 +314,7 @@ pub fn regulate_blood_level(world: &mut World, entity: Entity, amount: FixedPoin
 }
 
 /// Выпустить кровь (`TryBleedOut`): часть раствора крови по составу уходит в вытекшую;
-/// больше порога лужи — разлив (луж пока нет: пропадает).
+/// больше порога лужи — лужей под телом, без звука.
 pub fn bleed_out(world: &mut World, entity: Entity, amount: FixedPoint2) -> bool {
     let Some(bloodstream) = world.get::<Bloodstream>(entity).cloned() else {
         return false;
@@ -331,13 +331,17 @@ pub fn bleed_out(world: &mut World, entity: Entity, amount: FixedPoint2) -> bool
         return true;
     };
     let catalog = crate::solution::reagents(world);
+    let mut spill = None;
     if let Some(mut component) = world.get_mut::<SolutionComponent>(temporary) {
         let solution = &mut component.solution;
         solution.add_solution(&leaked, &catalog);
         if solution.volume > bloodstream.bleed_puddle_threshold {
-            // Лужи — с жидкостями (фаза 7.4).
+            spill = Some(solution.clone());
             solution.remove_all();
         }
+    }
+    if let Some(spill) = spill {
+        crate::puddle::try_spill_at_entity(world, entity, &spill, false);
     }
     containers::update_chemicals(world, temporary, true);
     true

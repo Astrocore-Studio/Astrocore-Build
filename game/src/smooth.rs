@@ -494,6 +494,29 @@ fn queue_around(world: &mut World, entity: Entity, grid: Entity, tile: TileCoord
     }
 }
 
+/// Включить или выключить сглаживание (`SetEnabled`); с `update_sprite` — пересчитать себя и
+/// соседей.
+pub fn set_enabled(world: &mut World, entity: Entity, enabled: bool, update_sprite: bool) {
+    let Some(mut smooth) = world.get_mut::<IconSmooth>(entity) else {
+        return;
+    };
+    if smooth.enabled == enabled {
+        return;
+    }
+    smooth.enabled = enabled;
+    if !update_sprite {
+        return;
+    }
+    let place = world.get::<Transform>(entity).and_then(|t| {
+        let grid = t.grid()?;
+        Some((grid, TileCoord::containing(t.local_position(), t.level())))
+    });
+    match place {
+        Some((grid, tile)) => queue_around(world, entity, grid, tile),
+        None => world.resource_mut::<SmoothQueue>().push(entity),
+    }
+}
+
 fn process_queue(world: &mut World) {
     loop {
         let entities = {

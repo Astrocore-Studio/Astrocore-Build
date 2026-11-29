@@ -134,6 +134,23 @@ fn main() -> Result<(), String> {
         println!("  нет: {name}: {count}");
     }
 
+    // Реакции реагентов на тайле: каких видов ещё нет.
+    for id in &reagent_ids {
+        astrocore_game::tile_reactions::reactions_of(&mut world, id);
+    }
+    let mut tile_kinds: Vec<(String, usize)> = world
+        .get_resource::<astrocore_game::tile_reactions::TileReactionRegistry>()
+        .map(|r| r.unknown.iter().map(|(n, c)| (n.clone(), *c)).collect())
+        .unwrap_or_default();
+    tile_kinds.sort_by_key(|e| std::cmp::Reverse(e.1));
+    println!(
+        "Неперенесённых видов реакций на тайле: {}",
+        tile_kinds.len()
+    );
+    for (name, count) in &tile_kinds {
+        println!("  нет: {name}: {count}");
+    }
+
     let audit = astrocore_game::construction::audit(&mut world);
     println!(
         "Строительство: графов {}, рецептов {}, без пути {}",

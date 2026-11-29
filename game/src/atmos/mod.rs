@@ -86,6 +86,11 @@ pub fn gas_data(world: &mut World) -> GasData {
     data
 }
 
+/// Космос ли тайл (`TurfSystem.IsSpace`: `isSpace` прототипа тайла).
+pub fn is_space_tile(world: &mut World, type_id: u16) -> bool {
+    tile_def(world, type_id).map_atmosphere
+}
+
 fn tile_def(world: &mut World, type_id: u16) -> TileAtmosDef {
     if let Some(def) = world
         .get_resource::<TileAtmosDefs>()

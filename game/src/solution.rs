@@ -602,6 +602,47 @@ pub struct ReagentInfo {
     pub recognizable: bool,
     pub metabolism_rate: Option<FixedPoint2>,
     pub price_per_unit: f32,
+    /// Выделяется цветом в луже (`Standsout`).
+    pub standsout: bool,
+    /// Скользкость в луже (`SlipData`).
+    pub slip_data: Option<crate::slippery::SlipperyEffectEntry>,
+    /// Скорость испарения в луже (`EvaporationSpeed`).
+    pub evaporation_speed: FixedPoint2,
+    /// Впитывается шваброй (`Absorbent`).
+    pub absorbent: bool,
+    /// Вязкость: замедление в луже (`Viscosity`).
+    pub viscosity: f32,
+    /// Множитель трения в луже (`Friction`).
+    pub friction: f32,
+    /// Реакции на тайле (`TileReactions`): узлы данных с тегом вида.
+    pub tile_reactions: Vec<astrocore_data::DataNode>,
+}
+
+impl ReagentInfo {
+    /// Реагент без особых свойств.
+    pub fn plain(id: &str) -> Self {
+        Self {
+            id: id.to_owned(),
+            name: String::new(),
+            group: String::new(),
+            desc: String::new(),
+            physical_desc: String::new(),
+            color: Color::WHITE,
+            specific_heat: 1.0,
+            boiling_point: None,
+            melting_point: None,
+            recognizable: false,
+            metabolism_rate: None,
+            price_per_unit: 0.0,
+            standsout: false,
+            slip_data: None,
+            evaporation_speed: FixedPoint2::ZERO,
+            absorbent: false,
+            viscosity: 0.0,
+            friction: 1.0,
+            tile_reactions: Vec::new(),
+        }
+    }
 }
 
 /// Реагенты из прототипов. Ресурс `World`.
@@ -619,6 +660,11 @@ impl ReagentCatalog {
         let number = |node: &astrocore_data::DataNode, key: &str| -> Option<f32> {
             node.get(key)
                 .and_then(|n| astrocore_data::from_node::<f32>(n).ok())
+        };
+        let flag = |node: &astrocore_data::DataNode, key: &str| -> bool {
+            node.get(key)
+                .and_then(|n| astrocore_data::from_node::<bool>(n).ok())
+                .unwrap_or(false)
         };
         let reagents = prototypes
             .ids("reagent")
@@ -645,6 +691,20 @@ impl ReagentCatalog {
                             .unwrap_or(false),
                         metabolism_rate: None,
                         price_per_unit: number(node, "pricePerUnit").unwrap_or(0.0),
+                        standsout: flag(node, "standsout"),
+                        slip_data: node
+                            .get("slipData")
+                            .and_then(|n| astrocore_data::from_node(n).ok()),
+                        evaporation_speed: number(node, "evaporationSpeed")
+                            .map_or(FixedPoint2::ZERO, FixedPoint2::from_f32),
+                        absorbent: flag(node, "absorbent"),
+                        viscosity: number(node, "viscosity").unwrap_or(0.0),
+                        friction: number(node, "friction").unwrap_or(1.0),
+                        tile_reactions: node
+                            .get("tileReactions")
+                            .and_then(astrocore_data::DataNode::as_seq)
+                            .map(<[astrocore_data::DataNode]>::to_vec)
+                            .unwrap_or_default(),
                     },
                 ))
             })

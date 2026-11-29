@@ -132,6 +132,7 @@ pub mod power_cell;
 pub mod preferences;
 pub mod profiles;
 pub mod projectiles;
+pub mod puddle;
 pub mod pulling;
 pub mod quick_dialog;
 pub mod radiation;
@@ -156,6 +157,7 @@ pub mod solution;
 pub mod solution_container;
 pub mod solution_transfer;
 pub mod speed_modifier_contacts;
+pub mod spreader;
 pub mod stack;
 pub mod stamina;
 pub mod standing;
@@ -172,6 +174,7 @@ pub mod stun;
 pub mod tag;
 pub mod temperature;
 pub mod throwing;
+pub mod tile_reactions;
 pub mod tools;
 pub mod trigger;
 pub mod use_delay;
@@ -274,6 +277,8 @@ pub mod network_configurator_ui;
 pub mod overlays;
 #[cfg(feature = "client")]
 pub mod power_ui;
+#[cfg(feature = "client")]
+pub mod puddle_view;
 #[cfg(feature = "client")]
 pub mod quick_dialog_ui;
 #[cfg(feature = "client")]
@@ -475,6 +480,8 @@ pub fn install_content(world: &mut World, side: Side) {
     step_trigger::install(world, side);
     slippery::install(world, side);
     speed_modifier_contacts::install(world, side);
+    spreader::install(world, side);
+    puddle::install(world, side);
     stamina::install(world, side);
     electrocution::install(world, side);
     doors::install(world, side);
