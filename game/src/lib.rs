@@ -63,6 +63,7 @@ pub mod docking;
 pub mod doors;
 pub mod drag_drop;
 pub mod drain;
+pub mod drink_extras;
 pub mod drunk;
 pub mod electrocution;
 pub mod emergency_shuttle;
@@ -519,6 +520,7 @@ pub fn install_content(world: &mut World, side: Side) {
     transformable_container::install(world, side);
     shakeable::install(world, side);
     pressurized_solution::install(world, side);
+    drink_extras::install(world, side);
     tile_reaction_kinds::install(world, side);
     stamina::install(world, side);
     electrocution::install(world, side);
