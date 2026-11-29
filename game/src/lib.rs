@@ -30,12 +30,14 @@ pub mod barotrauma;
 pub mod battery;
 pub mod bloodstream;
 pub mod body;
+pub mod botany;
 pub mod bwoink;
 pub mod cables;
 pub mod character_editor;
 pub mod chat;
 pub mod chem_machines;
 pub mod chem_master;
+pub mod cloning_settings;
 pub mod color_naming;
 pub mod combat;
 pub mod communications;
@@ -303,6 +305,8 @@ pub mod network_configurator_ui;
 #[cfg(feature = "client")]
 pub mod overlays;
 #[cfg(feature = "client")]
+pub mod plant_view;
+#[cfg(feature = "client")]
 pub mod power_ui;
 #[cfg(feature = "client")]
 pub mod puddle_view;
@@ -536,6 +540,7 @@ pub fn install_content(world: &mut World, side: Side) {
     reagent_grinder::install(world, side);
     tool_refinable::install(world, side);
     kitchen_spike::install(world, side);
+    botany::install(world, side);
     tile_reaction_kinds::install(world, side);
     stamina::install(world, side);
     electrocution::install(world, side);

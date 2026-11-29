@@ -1,0 +1,48 @@
+//! Ботаника: лотки и грядки, растения как сущности со свойствами-компонентами, рост и урожай,
+//! семена и плоды с генами растения, мутации, эффекты реагентов на растения, инструменты.
+//! Образец — `Content.Shared/Botany`, `Content.Server/Botany` SS14 @ 2f4a2aad; подробности —
+//! в подмодулях.
+//!
+//! Нет пока: опыления тампоном и взятия образцов (`BotanySwab`, `BotanySampleTaker`),
+//! анализатора растений и окна лотка (`PlantAnalyzer`, `PlantTrayBoundUserInterface`),
+//! масштаба плода по силе на клиенте (`PotencyVisuals`).
+
+use astrocore_ecs::RegistryWorldExt;
+use bevy_ecs::world::World;
+
+use crate::Side;
+
+pub mod effects;
+pub mod items;
+pub mod mutations;
+pub mod plant;
+pub mod traits;
+pub mod tray;
+
+pub fn install(world: &mut World, side: Side) {
+    world.register_data_component::<plant::Plant>();
+    world.register_data_component::<plant::PlantData>();
+    world.register_data_component::<plant::PlantHolder>();
+    world.register_data_component::<plant::PlantGrowth>();
+    world.register_data_component::<plant::PlantToxins>();
+    world.register_data_component::<plant::PlantWeedPest>();
+    world.register_data_component::<plant::PlantChemicals>();
+    world.register_data_component::<plant::PlantAtmospheric>();
+    world.register_data_component::<plant::PlantConsumeExudeGas>();
+    world.register_data_component::<plant::PlantHarvest>();
+    world.register_data_component::<tray::PlantTray>();
+    traits::register(world);
+    items::register(world);
+    effects::install(world);
+    if !side.is_server() {
+        return;
+    }
+    // Признаки — раньше растения: древесное перехватывает клик пилой до передачи лотку.
+    traits::install(world);
+    plant::install(world);
+    tray::install(world);
+    items::install(world);
+}
+
+#[cfg(test)]
+mod tests;

@@ -165,6 +165,8 @@ pub struct ReagentStage {
 pub struct ReagentMetabolisms {
     pub stages: HashMap<String, Arc<ReagentStage>>,
     pub works_on_the_dead: bool,
+    /// Эффекты на растения и лотки (`PlantMetabolisms`).
+    pub plant: Vec<crate::entity_effects::EntityEffect>,
 }
 
 /// Метаболизм реагентов, разобранный при первом обращении. Ресурс `World`.
@@ -202,6 +204,7 @@ pub fn reagent_metabolisms(world: &mut World, reagent: &str) -> Arc<ReagentMetab
     if let Some(node) = node {
         parsed.works_on_the_dead =
             crate::entity_effects::flag(&node, "worksOnTheDead").unwrap_or(false);
+        parsed.plant = parse_effects(world, node.get("plantMetabolism"));
         if let Some(map) = node.get("metabolisms").and_then(DataNode::as_map) {
             for (stage, data) in map.iter() {
                 let stage_data = parse_stage(world, data);
