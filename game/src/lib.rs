@@ -158,6 +158,7 @@ pub mod solution;
 pub mod solution_container;
 pub mod solution_transfer;
 pub mod speed_modifier_contacts;
+pub mod spillable;
 pub mod spreader;
 pub mod stack;
 pub mod stamina;
@@ -486,6 +487,8 @@ pub fn install_content(world: &mut World, side: Side) {
     speed_modifier_contacts::install(world, side);
     spreader::install(world, side);
     puddle::install(world, side);
+    // После закрытых ёмкостей: закрытым не брызгают.
+    spillable::install(world, side);
     tile_reaction_kinds::install(world, side);
     stamina::install(world, side);
     electrocution::install(world, side);

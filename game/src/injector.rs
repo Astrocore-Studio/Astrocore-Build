@@ -171,7 +171,7 @@ pub fn mode(world: &mut World, id: &str) -> Option<Arc<InjectorMode>> {
     parsed
 }
 
-fn active_mode(world: &mut World, injector: Entity) -> Option<Arc<InjectorMode>> {
+pub fn active_mode(world: &mut World, injector: Entity) -> Option<Arc<InjectorMode>> {
     let id = world
         .get::<Injector>(injector)?
         .active_mode_proto_id
