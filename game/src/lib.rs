@@ -156,6 +156,7 @@ pub mod signal_devices;
 pub mod signal_timer;
 pub mod singularity;
 pub mod slippery;
+pub mod smoke;
 pub mod solution;
 pub mod solution_container;
 pub mod solution_dumping;
@@ -298,6 +299,8 @@ pub mod records_ui;
 pub mod return_to_body_ui;
 #[cfg(feature = "client")]
 pub mod signal_timer_ui;
+#[cfg(feature = "client")]
+pub mod smoke_view;
 #[cfg(feature = "client")]
 pub mod smooth;
 #[cfg(feature = "client")]
@@ -503,6 +506,7 @@ pub fn install_content(world: &mut World, side: Side) {
     drain::install(world, side);
     vapor::install(world, side);
     spray::install(world, side);
+    smoke::install(world, side);
     tile_reaction_kinds::install(world, side);
     stamina::install(world, side);
     electrocution::install(world, side);
