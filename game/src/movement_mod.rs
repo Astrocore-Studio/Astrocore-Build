@@ -3,8 +3,8 @@
 //! реагенты ставят свои эффекты-сущности. Образец — `MovementModStatusSystem`,
 //! `MovementModStatusEffectComponent` SS14 @ 2f4a2aad.
 //!
-//! Нет пока эффекта трения (`FrictionStatusEffect`): множители трения движения — вместе с
-//! подскальзыванием (7.4).
+//! Эффект трения (`FrictionStatusEffect`, `StatusEffectFriction`): на время — множители трения
+//! и разгона (подскальзывание).
 
 use std::time::Duration;
 
@@ -27,6 +27,63 @@ pub const REAGENT_SPEED: &str = "ReagentSpeedStatusEffect";
 pub const VOMITING_SLOWDOWN: &str = "VomitingSlowdownStatusEffect";
 pub const TASER_SLOWDOWN: &str = "TaserSlowdownStatusEffect";
 pub const FLASH_SLOWDOWN: &str = "FlashSlowdownStatusEffect";
+/// Эффект трения (`StatusEffectFriction`).
+pub const STATUS_EFFECT_FRICTION: &str = "StatusEffectFriction";
+
+fn one() -> f32 {
+    1.0
+}
+
+/// Множители трения и разгона эффекта (`FrictionStatusEffectComponent`).
+#[derive(Component, Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FrictionStatusEffect {
+    #[serde(default = "one")]
+    pub friction_modifier: f32,
+    #[serde(default = "one")]
+    pub acceleration_modifier: f32,
+}
+
+/// Задать множители эффекта трения и пересчитать (`TrySetFrictionStatus`).
+fn try_set_friction_status(
+    world: &mut World,
+    status: Entity,
+    friction: f32,
+    acceleration: f32,
+    entity: Entity,
+) -> bool {
+    let Some(mut component) = world.get_mut::<FrictionStatusEffect>(status) else {
+        return false;
+    };
+    component.friction_modifier = friction;
+    component.acceleration_modifier = acceleration;
+    crate::movement_speed::refresh_friction_modifiers(world, entity);
+    true
+}
+
+/// Добавить время эффекта трения (`TryAddFrictionModDuration`).
+pub fn try_add_friction_mod_duration(
+    world: &mut World,
+    uid: Entity,
+    duration: Duration,
+    friction: f32,
+    acceleration: f32,
+) -> bool {
+    try_add_status_effect_duration(world, uid, STATUS_EFFECT_FRICTION, duration, None)
+        .is_some_and(|status| try_set_friction_status(world, status, friction, acceleration, uid))
+}
+
+/// Продлить эффект трения (`TryUpdateFrictionModDuration`).
+pub fn try_update_friction_mod_duration(
+    world: &mut World,
+    uid: Entity,
+    duration: Duration,
+    friction: f32,
+    acceleration: f32,
+) -> bool {
+    try_update_status_effect_duration(world, uid, STATUS_EFFECT_FRICTION, Some(duration), None)
+        .is_some_and(|status| try_set_friction_status(world, status, friction, acceleration, uid))
+}
 
 fn half() -> f32 {
     0.5
@@ -171,10 +228,38 @@ pub fn install(world: &mut World, side: Side) {
         }))
     });
     world.register_data_component::<MovementModStatusEffect>();
+    world.register_data_component::<FrictionStatusEffect>();
     if !side.is_server() {
         return;
     }
     relay_event::<RefreshMovementSpeedModifiers>(world);
+    relay_event::<crate::movement_speed::RefreshFrictionModifiers>(world);
+    relay_event::<crate::friction::TileFriction>(world);
+    // И трение тела о пол без управления (`OnRefreshTileFrictionStatus`).
+    world.subscribe::<FrictionStatusEffect, StatusEffectRelayed<crate::friction::TileFriction>>(
+        |world, effect, event| {
+            if let Some(component) = world.get::<FrictionStatusEffect>(effect) {
+                event.args.modifier *= component.friction_modifier;
+            }
+        },
+    );
+    world.subscribe::<FrictionStatusEffect, StatusEffectApplied>(|world, _, event| {
+        crate::movement_speed::refresh_friction_modifiers(world, event.target);
+    });
+    // Как в SS14: при снятии множители — единица и для разгона.
+    world.subscribe::<FrictionStatusEffect, StatusEffectRemoved>(|world, effect, event| {
+        try_set_friction_status(world, effect, 1.0, 1.0, event.target);
+    });
+    world.subscribe::<FrictionStatusEffect, StatusEffectRelayed<crate::movement_speed::RefreshFrictionModifiers>>(
+        |world, effect, event| {
+            if let Some(component) = world.get::<FrictionStatusEffect>(effect).copied() {
+                event
+                    .args
+                    .modify_friction(component.friction_modifier, component.friction_modifier);
+                event.args.modify_acceleration(component.acceleration_modifier);
+            }
+        },
+    );
     world.subscribe::<MovementModStatusEffect, StatusEffectApplied>(|world, _, event| {
         refresh_movement_speed_modifiers(world, event.target);
     });

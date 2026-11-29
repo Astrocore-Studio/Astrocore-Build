@@ -7,8 +7,8 @@
 //! `SharedStunSystem`, `SharedStunSystem.Knockdown`, `SharedStunSystem.Visualizer`,
 //! компоненты и события `Content.Shared/Stunnable` SS14 @ 2f4a2aad.
 //!
-//! Нет пока: смены трения сбитого (`RefreshFrictionModifiers` — множитель трения ползающих
-//! в данных SS14 единица), вставания без гравитации по её смене (`WeightlessnessChanged`),
+//! Трение сбитого и лежащего — в множителях движения (`RefreshFrictionModifiers`). Нет пока:
+//! вставания без гравитации по её смене (`WeightlessnessChanged`),
 //! пристёгивания (`BuckleAttempt`), сна (`SleepStateChanged`).
 
 use std::time::Duration;
@@ -882,6 +882,7 @@ fn refresh_knocked_movement(world: &mut World, uid: Entity) {
         knocked.friction_modifier = event.friction_modifier;
     }
     refresh_movement_speed_modifiers(world, uid);
+    crate::movement_speed::refresh_friction_modifiers(world, uid);
 }
 
 /// Каждый такт: сбитые с ног встают в срок (`Update`).
@@ -1127,6 +1128,22 @@ pub fn install(world: &mut World, side: Side) {
             remove_knocked_down(world, uid);
         }
     });
+    // Трение сбитого о пол (`OnKnockedTileFriction`).
+    world.subscribe::<KnockedDown, crate::friction::TileFriction>(|world, uid, event| {
+        if let Some(knocked) = world.get::<KnockedDown>(uid) {
+            event.modifier *= knocked.friction_modifier;
+        }
+    });
+    // Трение и разгон сбитого (`OnRefreshFriction`).
+    world.subscribe::<KnockedDown, crate::movement_speed::RefreshFrictionModifiers>(
+        |world, uid, event| {
+            if let Some(knocked) = world.get::<KnockedDown>(uid) {
+                let modifier = knocked.friction_modifier;
+                event.modify_friction(modifier, modifier);
+                event.modify_acceleration(modifier);
+            }
+        },
+    );
     world.subscribe::<KnockedDown, RefreshMovementSpeedModifiers>(|world, uid, event| {
         if let Some(knocked) = world.get::<KnockedDown>(uid) {
             event.modify_speed(knocked.speed_modifier, knocked.speed_modifier);
@@ -1186,10 +1203,28 @@ pub fn install(world: &mut World, side: Side) {
     });
     // Скорость пересчитывается при падении и вставании (`MovementSpeedModifierSystem.OnDowned`).
     world.subscribe::<astrocore_movement::MovementSpeedModifier, crate::standing::Downed>(
-        |world, uid, _| refresh_movement_speed_modifiers(world, uid),
+        |world, uid, _| {
+            crate::movement_speed::refresh_friction_modifiers(world, uid);
+            refresh_movement_speed_modifiers(world, uid);
+        },
     );
     world.subscribe::<astrocore_movement::MovementSpeedModifier, crate::standing::Stood>(
-        |world, uid, _| refresh_movement_speed_modifiers(world, uid),
+        |world, uid, _| {
+            crate::movement_speed::refresh_friction_modifiers(world, uid);
+            refresh_movement_speed_modifiers(world, uid);
+        },
+    );
+    // Лежащий скользит хуже (`StandingStateSystem.OnRefreshFrictionModifiers`).
+    world.subscribe::<crate::standing::StandingState, crate::movement_speed::RefreshFrictionModifiers>(
+        |world, uid, event| {
+            if let Some(state) = world.get::<crate::standing::StandingState>(uid)
+                && !state.standing
+            {
+                let modifier = state.down_friction_mod;
+                event.modify_friction(modifier, modifier);
+                event.modify_acceleration(modifier);
+            }
+        },
     );
     // Значок «сбит с ног» (`OnKnockedDownAlert`).
     world.subscribe::<KnockedDown, crate::alerts::AlertClicked>(|world, uid, event| {
