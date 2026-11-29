@@ -5,6 +5,7 @@
 //! сюда по плану `docs/ROADMAP.md` (фазы 3–7); сценарий Relay Two на первой 2D-основе живёт
 //! в каталоге `2d/` до конца переезда.
 
+pub mod absorbent;
 pub mod access;
 pub mod action_blocker;
 pub mod actions;
@@ -489,6 +490,7 @@ pub fn install_content(world: &mut World, side: Side) {
     puddle::install(world, side);
     // После закрытых ёмкостей: закрытым не брызгают.
     spillable::install(world, side);
+    absorbent::install(world, side);
     tile_reaction_kinds::install(world, side);
     stamina::install(world, side);
     electrocution::install(world, side);
