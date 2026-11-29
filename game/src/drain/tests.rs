@@ -73,6 +73,9 @@ fn drains_suck_up_nearby_puddles_and_slowly_destroy_the_buffer() {
     let mut world = world_with(&format!("{SOLUTIONS}{EXTRA}"));
     let grid = station(&mut world);
     let drain = spawn_at(&mut world, "FloorDrain", grid, 5, 5);
+    // Первый шаг — через полсекунды (при появлении сдвиг случайный).
+    let start = now(&world) + 0.5;
+    world.get_mut::<Drain>(drain).unwrap().next_update = start;
     let coord = TileCoord::new(6, 5, 0);
     let tile = astrocore_map::TileRef {
         grid,
