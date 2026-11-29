@@ -71,6 +71,7 @@ pub fn start(name: &str) -> Result<(World, Resources), String> {
     crate::botany_ui::install(&mut world);
     crate::paper_ui::install(&mut world);
     crate::library_view::install(&mut world);
+    crate::fax_ui::install(&mut world);
     crate::light_visuals::install_generator(&mut world);
     crate::light_visuals::install_power_state(&mut world);
     crate::gas_overlay_visuals::install(&mut world);

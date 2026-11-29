@@ -76,6 +76,7 @@ pub mod entity_storage;
 pub mod envelope;
 pub mod examine;
 pub mod explosion;
+pub mod fax;
 pub mod firelock;
 pub mod fixed_point;
 pub mod flammable;
@@ -267,6 +268,8 @@ pub mod drag_drop_view;
 pub mod drunk_view;
 #[cfg(feature = "client")]
 pub mod explosion_visuals;
+#[cfg(feature = "client")]
+pub mod fax_ui;
 #[cfg(feature = "client")]
 pub mod fire_visuals;
 #[cfg(feature = "client")]
@@ -555,6 +558,7 @@ pub fn install_content(world: &mut World, side: Side) {
     paper::install(world, side);
     envelope::install(world, side);
     library::install(world, side);
+    fax::install(world, side);
     tile_reaction_kinds::install(world, side);
     stamina::install(world, side);
     electrocution::install(world, side);
