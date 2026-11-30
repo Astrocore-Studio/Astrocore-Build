@@ -93,3 +93,30 @@ fn menu_resets_for_another_console() {
     assert!(menu_for(&mut world, second).search.is_empty());
     assert_eq!(world.resource::<CargoMenu>().console, Some(second));
 }
+
+#[test]
+fn bounty_rows_show_manifest_countdown_and_time() {
+    let mut world = crate::testing::world_with(
+        r#"
+- type: cargoBounty
+  id: BountyBread
+  reward: 2000
+  entries:
+  - name: bread
+    amount: 3
+    whitelist:
+      tags: [ Bread ]
+  - name: cheese
+    whitelist:
+      tags: [ Cheese ]
+"#,
+    );
+    let bounty = cargo_bounty(&world, "BountyBread").unwrap();
+    // Без строк перевода — ключи как есть.
+    assert_eq!(manifest(&world, &bounty), "bounty-console-manifest-label");
+    world.insert_resource(GameTime::default());
+    let now = client_seconds(&world);
+    assert_eq!(skip_label(&world, now + 75.4).as_deref(), Some("01:15"));
+    assert_eq!(skip_label(&world, now), None);
+    assert_eq!(timestamp(3723.9), "01:02:03");
+}

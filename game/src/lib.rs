@@ -35,6 +35,7 @@ pub mod botany;
 pub mod bwoink;
 pub mod cables;
 pub mod cargo;
+pub mod cargo_bounty;
 pub mod cargo_orders;
 #[cfg(feature = "client")]
 pub mod cargo_ui;
@@ -591,6 +592,7 @@ pub fn install_content(world: &mut World, side: Side) {
     cargo::install(world, side);
     grid_spawn::install(world, side);
     cargo_orders::install(world, side);
+    cargo_bounty::install(world, side);
     tile_reaction_kinds::install(world, side);
     stamina::install(world, side);
     electrocution::install(world, side);

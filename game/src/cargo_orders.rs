@@ -14,7 +14,7 @@
 //! Поддон — клетка, на которой он стоит (в SS14 — его собственные границы).
 //!
 //! Нет пока: взлома консоли электромагнитом (заказ без имени и без объявления) — вместе с
-//! электромагнитом; наград (`IsBountyComplete` при продаже) — следующим шагом.
+//! электромагнитом.
 
 use std::collections::BTreeMap;
 
@@ -1403,7 +1403,8 @@ pub fn on_toggle_limit(world: &mut World, console: Entity, actor: Entity) {
     update_order_state(world, console);
 }
 
-/// Можно ли продать (`CanSell`): ни мобов, ни запрещённого внутри.
+/// Можно ли продать (`CanSell`): ни мобов, ни запрещённого внутри; сданное по выполненной
+/// награде не проверяется.
 pub fn can_sell(world: &World, entity: Entity) -> bool {
     if world
         .get::<crate::mobs::MobStateComponent>(entity)
@@ -1416,7 +1417,11 @@ pub fn can_sell(world: &World, entity: Entity) -> bool {
         .get::<bevy_ecs::hierarchy::Children>(entity)
         .map(|c| c.iter().copied().collect())
         .unwrap_or_default();
-    children.into_iter().all(|child| can_sell(world, child))
+    let (complete, bounty_entities) = crate::cargo_bounty::is_bounty_complete(world, entity);
+    children
+        .into_iter()
+        .filter(|child| !(complete && bounty_entities.contains(child)))
+        .all(|child| can_sell(world, child))
 }
 
 /// Товары на поддонах продажи (`GetPalletGoods`): цена больше нуля.

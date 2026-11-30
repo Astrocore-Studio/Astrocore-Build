@@ -5,9 +5,13 @@
 //! консоли-принтера заявок нет. Вкладка переводов — лимит (и «без лимита»), снять наличными или
 //! перевести на счёт другого отдела, сумма, кнопка (пока сумма не в лимите или идёт пауза —
 //! серая), снятие лимита. Консоль продажи: оценка, число товаров, «оценить» и «продать».
-//! Образец — `CargoOrderConsoleBoundUserInterface`, `CargoConsoleMenu`,
+//! Консоль наград: вкладка заданий (что собрать, награда, описание, номер, «печать этикетки»,
+//! «пропустить» с отсчётом «мм:сс» до возможности) и история (новые сверху: время, выполнено
+//! или кем пропущено). Образец — `CargoOrderConsoleBoundUserInterface`, `CargoConsoleMenu`,
 //! `CargoConsoleOrderMenu`, `CargoOrderRow`, `CargoProductRow`,
-//! `CargoPalletConsoleBoundUserInterface`, `CargoPalletMenu` клиента SS14 @ 2f4a2aad.
+//! `CargoPalletConsoleBoundUserInterface`, `CargoPalletMenu`,
+//! `CargoBountyConsoleBoundUserInterface`, `CargoBountyMenu`, `BountyEntry`,
+//! `BountyHistoryEntry` клиента SS14 @ 2f4a2aad.
 //!
 //! Отличия: форма заказа — в том же окне, а не отдельным; выпадающие списки — ряды кнопок;
 //! без значков товаров и всплывающих описаний (описание — в форме заказа).
@@ -26,6 +30,10 @@ use bevy::ui::DeprecatedInteraction as Interaction;
 use bevy_ecs::entity::Entity as GameEntity;
 use bevy_ecs::world::World as GameWorld;
 
+use crate::cargo_bounty::{
+    BOUNTY_UI_KEY, BountyPrintLabel, BountyResult, BountySkip, CargoBounty,
+    CargoBountyConsoleState, cargo_bounty,
+};
 use crate::cargo_orders::{
     CargoConsoleAddOrder, CargoConsoleApproveOrder, CargoConsoleInterfaceState,
     CargoConsoleRemoveOrder, CargoConsoleToggleLimit, CargoConsoleWithdrawFunds,
@@ -35,6 +43,7 @@ use crate::cargo_orders::{
 use crate::examine::{loc, strip_markup};
 
 const ORDERS_KIND: &str = "CargoOrderConsoleBoundUserInterface";
+const BOUNTY_KIND: &str = "CargoBountyConsoleBoundUserInterface";
 const SALE_KIND: &str = "CargoPalletConsoleBoundUserInterface";
 const DISABLED: Color = Color::srgba(0.12, 0.12, 0.14, 1.0);
 const DIM: Color = Color::srgb(0.6, 0.6, 0.65);
@@ -896,6 +905,225 @@ fn sale_window(
     );
 }
 
+/// Вкладка окна наград: `false` — задания, `true` — история. Ресурс мира клиента.
+#[derive(bevy_ecs::resource::Resource, Debug, Clone, Copy, Default)]
+pub struct BountyHistoryTab(pub bool);
+
+/// Что собрать (`bounty-console-manifest-label`): строки через запятую.
+pub fn manifest(world: &GameWorld, bounty: &CargoBounty) -> String {
+    let items: Vec<String> = bounty
+        .entries
+        .iter()
+        .map(|entry| {
+            loc(
+                world,
+                "bounty-console-manifest-entry",
+                &[
+                    ("amount", LocArg::from(i64::from(entry.amount))),
+                    ("item", LocArg::from(loc(world, &entry.name, &[]))),
+                ],
+            )
+        })
+        .collect();
+    text(
+        world,
+        "bounty-console-manifest-label",
+        &[("item", LocArg::from(items.join(", ")))],
+    )
+}
+
+/// Надпись кнопки пропуска (`UpdateSkipButton`): отсчёт «мм:сс» или «пропустить».
+pub fn skip_label(world: &GameWorld, next_skip_time: f64) -> Option<String> {
+    let left = next_skip_time - client_seconds(world);
+    if left > 0.0 {
+        let seconds = left as u64;
+        return Some(format!("{:02}:{:02}", seconds / 60 % 60, seconds % 60));
+    }
+    None
+}
+
+/// Время записи истории (`hh:mm:ss`).
+pub fn timestamp(seconds: f64) -> String {
+    let seconds = seconds.max(0.0) as u64;
+    format!(
+        "{:02}:{:02}:{:02}",
+        seconds / 3600 % 24,
+        seconds / 60 % 60,
+        seconds % 60
+    )
+}
+
+fn bounty_window(
+    commands: &mut Commands,
+    content: Entity,
+    ui: &OpenUi,
+    world: &GameWorld,
+    style: &UiStyle,
+) {
+    let console = ui.entity;
+    let state = ui.state::<CargoBountyConsoleState>().unwrap_or_default();
+    let history_tab = world
+        .get_resource::<BountyHistoryTab>()
+        .is_some_and(|t| t.0);
+    let tabs = row(commands, content);
+    for (history, key) in [
+        (false, "bounty-console-tab-available-label"),
+        (true, "bounty-console-tab-history-label"),
+    ] {
+        let tab = spawn_button(
+            commands,
+            tabs,
+            style,
+            &loc(world, key, &[]),
+            UiAction::new(move |world| {
+                world.insert_resource(BountyHistoryTab(history));
+                redraw(world);
+            }),
+        );
+        if history == history_tab {
+            commands.entity(tab).insert(BackgroundColor(SELECTED));
+        }
+    }
+    let list = commands
+        .spawn((
+            ChildOf(content),
+            Node {
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(8.0),
+                max_height: Val::Px(420.0),
+                min_width: Val::Px(420.0),
+                overflow: Overflow::scroll_y(),
+                ..default()
+            },
+        ))
+        .id();
+    if history_tab {
+        if state.history.is_empty() {
+            spawn_label(
+                commands,
+                list,
+                style,
+                &loc(world, "bounty-console-history-empty-label", &[]),
+            );
+        }
+        // Новые сверху.
+        for record in state.history.iter().rev() {
+            let Some(bounty) = cargo_bounty(world, &record.bounty) else {
+                continue;
+            };
+            let entry = column(commands, list);
+            spawn_label(commands, entry, style, &manifest(world, &bounty));
+            spawn_label(
+                commands,
+                entry,
+                style,
+                &text(
+                    world,
+                    "bounty-console-reward-label",
+                    &[("reward", LocArg::from(i64::from(bounty.reward)))],
+                ),
+            );
+            spawn_label(
+                commands,
+                entry,
+                style,
+                &text(
+                    world,
+                    "bounty-console-id-label",
+                    &[("id", LocArg::from(record.id.clone()))],
+                ),
+            );
+            spawn_label(commands, entry, style, &timestamp(record.timestamp));
+            let notice = match record.result {
+                BountyResult::Completed => {
+                    text(world, "bounty-console-history-notice-completed-label", &[])
+                }
+                BountyResult::Skipped => text(
+                    world,
+                    "bounty-console-history-notice-skipped-label",
+                    &[(
+                        "id",
+                        LocArg::from(record.actor_name.clone().unwrap_or_default()),
+                    )],
+                ),
+            };
+            spawn_label(commands, entry, style, &notice);
+        }
+        return;
+    }
+    let skip = skip_label(world, state.next_skip_time);
+    for data in &state.bounties {
+        let Some(bounty) = cargo_bounty(world, &data.bounty) else {
+            continue;
+        };
+        let entry = column(commands, list);
+        spawn_label(commands, entry, style, &manifest(world, &bounty));
+        spawn_label(
+            commands,
+            entry,
+            style,
+            &text(
+                world,
+                "bounty-console-reward-label",
+                &[("reward", LocArg::from(i64::from(bounty.reward)))],
+            ),
+        );
+        spawn_label(
+            commands,
+            entry,
+            style,
+            &text(
+                world,
+                "bounty-console-description-label",
+                &[(
+                    "description",
+                    LocArg::from(loc(world, &bounty.description, &[])),
+                )],
+            ),
+        );
+        spawn_label(
+            commands,
+            entry,
+            style,
+            &text(
+                world,
+                "bounty-console-id-label",
+                &[("id", LocArg::from(data.id.clone()))],
+            ),
+        );
+        let buttons = row(commands, entry);
+        let print = BountyPrintLabel {
+            bounty_id: data.id.clone(),
+        };
+        spawn_button(
+            commands,
+            buttons,
+            style,
+            &loc(world, "bounty-console-label-button-text", &[]),
+            UiAction::new(move |world| world.send_ui_message(console, BOUNTY_UI_KEY, &print)),
+        );
+        let message = BountySkip {
+            bounty_id: data.id.clone(),
+        };
+        button(
+            commands,
+            buttons,
+            style,
+            &skip
+                .clone()
+                .unwrap_or_else(|| loc(world, "bounty-console-skip-button-text", &[])),
+            skip.is_none(),
+            UiAction::new(move |world| world.send_ui_message(console, BOUNTY_UI_KEY, &message)),
+        );
+    }
+}
+
+fn bounty_open(world: &GameWorld) -> bool {
+    world
+        .get_resource::<OpenUis>()
+        .is_some_and(|o| o.list.iter().any(|u| u.kind == BOUNTY_KIND))
+}
+
 fn orders_open(world: &GameWorld, console: Option<GameEntity>) -> bool {
     world.get_resource::<OpenUis>().is_some_and(|o| {
         o.list
@@ -957,10 +1185,10 @@ fn keys(
         .is_some_and(|m| m.focus.is_some());
 }
 
-/// Пауза перевода: окно перерисовывается раз в секунду.
+/// Пауза перевода и отсчёт пропуска награды: окна перерисовываются раз в секунду.
 fn tick_clock(mut game: ResMut<Game>, mut shown: Local<u64>) {
     let world = &mut game.0;
-    if !orders_open(world, None) {
+    if !orders_open(world, None) && !bounty_open(world) {
         return;
     }
     let second = client_seconds(world) as u64;
@@ -978,6 +1206,7 @@ impl Plugin for CargoUiPlugin {
         let mut kinds = app.world_mut().resource_mut::<WindowKinds>();
         kinds.register(ORDERS_KIND, orders_window);
         kinds.register(SALE_KIND, sale_window);
+        kinds.register(BOUNTY_KIND, bounty_window);
         app.add_systems(PreUpdate, keys.after(bevy::input::InputSystems));
         app.add_systems(Update, tick_clock);
     }

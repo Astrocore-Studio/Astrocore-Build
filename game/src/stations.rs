@@ -290,7 +290,9 @@ pub fn initialize_new_station(
             return None;
         }
     };
-    world.initialize_and_start(station, false);
+    // Станция — вне карт, а «нуль-пространство всегда инициализировано» (`IsInitialized` Robust):
+    // `MapInit` приходит сразу, до гридов.
+    world.initialize_and_start(station, true);
     if world.get::<StationData>(station).is_none() {
         world.entity_mut(station).insert(StationData::default());
     }

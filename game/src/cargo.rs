@@ -7,7 +7,7 @@
 //! `SharedPriceGunSystem`, `PriceGunSystem`, `PriceGunComponent` SS14 @ 2f4a2aad.
 //!
 //! Нет пока: штрафа за угон (`HijackBeaconSuccessEvent`) — вместе с маяком угона; у сканера —
-//! проверки выполненных заказов-наград и работ утилизаторов — вместе с ними.
+//! проверки работ утилизаторов — вместе с утилем.
 
 use std::collections::BTreeMap;
 
@@ -279,16 +279,21 @@ pub fn appraise(world: &mut World, gun: Entity, target: Entity, user: Entity) ->
     {
         return false;
     }
-    let price = crate::pricing::get_price(world, target, true);
-    let object = LocArg::from(world.entity_arg(target));
-    let text = loc(
-        world,
-        "price-gun-pricing-result",
-        &[
-            ("object", object),
-            ("price", LocArg::from(format!("{price:.2}"))),
-        ],
-    );
+    // Ящик выполненной награды — не цена, а подтверждение.
+    let text = if crate::cargo_bounty::is_bounty_complete(world, target).0 {
+        loc(world, "price-gun-bounty-complete", &[])
+    } else {
+        let price = crate::pricing::get_price(world, target, true);
+        let object = LocArg::from(world.entity_arg(target));
+        loc(
+            world,
+            "price-gun-pricing-result",
+            &[
+                ("object", object),
+                ("price", LocArg::from(format!("{price:.2}"))),
+            ],
+        )
+    };
     world.popup_entity_for(&text, user, user, PopupType::Small);
     if let Some(sound) = world
         .get::<PriceGun>(gun)
