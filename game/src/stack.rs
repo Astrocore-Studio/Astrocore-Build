@@ -101,6 +101,78 @@ fn stack_prototype(world: &World, stack_type: &str) -> Option<(String, Option<i3
     Some((spawn, max))
 }
 
+/// Наибольший размер стопки прототипа (`GetMaxCount(EntityPrototype)`): не стопка — 1.
+pub fn prototype_max_count(world: &World, prototype: &str) -> i32 {
+    let Some(stack) = world
+        .get_resource::<Prototypes>()
+        .and_then(|p| p.entity(prototype))
+        .and_then(|proto| proto.component("Stack"))
+        .map(|c| c.node.clone())
+    else {
+        return 1;
+    };
+    if let Some(value) = stack
+        .get("maxCountOverride")
+        .and_then(|n| n.as_str())
+        .and_then(|v| v.parse().ok())
+    {
+        return value;
+    }
+    stack
+        .get("stackType")
+        .and_then(|n| n.as_str())
+        .and_then(|t| stack_prototype(world, t))
+        .and_then(|(_, max)| max)
+        .unwrap_or(i32::MAX)
+}
+
+/// Создать `amount` штук стопками по наибольшему размеру (`SpawnMultipleAtPosition`).
+pub fn spawn_multiple_at_position(
+    world: &mut World,
+    prototype: &str,
+    amount: i32,
+    at: astrocore_map::EntityCoordinates,
+) -> Vec<Entity> {
+    let max = prototype_max_count(world, prototype).max(1);
+    let mut left = amount;
+    let mut spawned = Vec::new();
+    while left > 0 {
+        let count = left.min(max);
+        left -= count;
+        if let Ok(entity) = world.spawn_attached(prototype, at) {
+            if world.get::<Stack>(entity).is_some() {
+                world.set_stack_count(entity, count);
+            }
+            spawned.push(entity);
+        }
+    }
+    spawned
+}
+
+/// Слить стопку с касающимися того же вида (`TryMergeToContacts`): по клетке вокруг.
+pub fn try_merge_to_contacts(world: &mut World, donor: Entity) -> bool {
+    let Some(kind) = world.get::<Stack>(donor).map(|s| s.stack_type.clone()) else {
+        return false;
+    };
+    let Some(at) = world.map_coordinates(donor) else {
+        return false;
+    };
+    let mut count = world.stack_count(donor);
+    let near: Vec<Entity> = crate::entity_storage::entities_near(world, at, 0.5)
+        .into_iter()
+        .filter(|e| *e != donor)
+        .filter(|e| world.get::<Stack>(*e).is_some_and(|s| s.stack_type == kind))
+        .collect();
+    for other in near {
+        let transferred = world.try_merge_stacks(donor, other, None).unwrap_or(0);
+        count -= transferred;
+        if count <= 0 {
+            break;
+        }
+    }
+    true
+}
+
 /// Стопки на `World`.
 pub trait StackWorldExt {
     /// Число в стопке; не стопка — 1 (`GetCount`).

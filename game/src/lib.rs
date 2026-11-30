@@ -137,6 +137,7 @@ pub mod lock;
 pub mod map_commands;
 pub mod mapping_autosave;
 pub mod markings;
+pub mod materials;
 pub mod melee;
 pub mod metabolism;
 pub mod microwave;
@@ -608,6 +609,7 @@ pub fn install_content(world: &mut World, side: Side) {
     spawners::install(world, side);
     foldable::install(world, side);
     fulton::install(world, side);
+    materials::install(world, side);
     tile_reaction_kinds::install(world, side);
     stamina::install(world, side);
     electrocution::install(world, side);
