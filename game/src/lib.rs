@@ -249,6 +249,7 @@ pub mod whitelist;
 pub mod wires;
 pub mod xeno_artifact;
 pub mod xeno_effects;
+pub mod xeno_equipment;
 pub mod xeno_triggers;
 
 #[cfg(test)]
@@ -639,6 +640,7 @@ pub fn install_content(world: &mut World, side: Side) {
     anomaly_effects::install(world, side);
     xeno_artifact::install(world, side);
     xeno_effects::install(world, side);
+    xeno_equipment::install(world, side);
     xeno_triggers::install(world, side);
     tile_reaction_kinds::install(world, side);
     stamina::install(world, side);

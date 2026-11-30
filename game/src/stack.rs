@@ -101,6 +101,11 @@ fn stack_prototype(world: &World, stack_type: &str) -> Option<(String, Option<i3
     Some((spawn, max))
 }
 
+/// Сущность, которую создаёт прототип стопки (`StackPrototype.Spawn`).
+pub fn stack_spawn_prototype(world: &World, stack_type: &str) -> Option<String> {
+    stack_prototype(world, stack_type).map(|(spawn, _)| spawn)
+}
+
 /// Наибольший размер стопки прототипа (`GetMaxCount(EntityPrototype)`): не стопка — 1.
 pub fn prototype_max_count(world: &World, prototype: &str) -> i32 {
     let Some(stack) = world
