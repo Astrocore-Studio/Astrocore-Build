@@ -181,6 +181,7 @@ pub mod respawn;
 pub mod respiration;
 pub mod return_to_body;
 pub mod round_end;
+pub mod salvage_jobs;
 pub mod salvage_magnet;
 #[cfg(feature = "client")]
 pub mod salvage_magnet_ui;
@@ -601,6 +602,7 @@ pub fn install_content(world: &mut World, side: Side) {
     cargo_orders::install(world, side);
     cargo_bounty::install(world, side);
     salvage_magnet::install(world, side);
+    salvage_jobs::install(world, side);
     spawners::install(world, side);
     tile_reaction_kinds::install(world, side);
     stamina::install(world, side);

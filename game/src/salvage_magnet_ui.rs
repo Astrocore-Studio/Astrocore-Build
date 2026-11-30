@@ -2,10 +2,12 @@
 //! «следующее» с отсчётом и полосой до новых предложений (при взятом — 00:00); карточки
 //! предложений по зерну — астероид (вид, руды по алфавиту с «бедно/средне/богато»), мусор,
 //! крушение (размер); кнопка «взять» (взятое — «взято»; пока что-то держится — серая).
-//! Образец — `SalvageMagnetBoundUserInterface`, `OfferingWindow`, `OfferingWindowOption`
-//! клиента SS14 @ 2f4a2aad.
+//! Доска работ утилизаторов: ранг и прогресс до следующего, работы — название, описание, что
+//! собрать, награда, «печать этикетки». Образец — `SalvageMagnetBoundUserInterface`,
+//! `OfferingWindow`, `OfferingWindowOption`, `SalvageJobBoardBoundUserInterface`,
+//! `SalvageJobBoardMenu`, `JobEntry` клиента SS14 @ 2f4a2aad.
 //!
-//! Полосы — текстом процента рядом с отсчётом.
+//! Полосы — текстом процента рядом с отсчётом; у работ нет значков.
 
 use astrocore_client::{UiAction, UiStyle, WindowKinds, spawn_label};
 use astrocore_ecs::GameTime;
@@ -21,6 +23,7 @@ use crate::salvage_magnet::{
 };
 
 const KIND: &str = "SalvageMagnetBoundUserInterface";
+const JOB_BOARD_KIND: &str = "SalvageJobBoardBoundUserInterface";
 const CARD: Color = Color::srgba(30.0 / 255.0, 30.0 / 255.0, 34.0 / 255.0, 1.0);
 const NEGATIVE: Color = Color::srgba(0.55, 0.15, 0.15, 1.0);
 
@@ -191,6 +194,99 @@ fn window(
     }
 }
 
+/// Строки работы (`JobEntry`): название, описание, что собрать, награда.
+pub fn job_lines(world: &GameWorld, job: &crate::cargo_bounty::CargoBounty) -> [String; 4] {
+    let items: Vec<String> = job
+        .entries
+        .iter()
+        .map(|entry| {
+            loc(
+                world,
+                "bounty-console-manifest-entry",
+                &[
+                    ("amount", LocArg::from(i64::from(entry.amount))),
+                    ("item", LocArg::from(loc(world, &entry.name, &[]))),
+                ],
+            )
+        })
+        .collect();
+    [
+        text(world, &format!("salv-job-board-name-{}", job.id), &[]),
+        text(world, &job.description, &[]),
+        text(
+            world,
+            "job-board-ui-label-items",
+            &[("item", LocArg::from(items.join(", ")))],
+        ),
+        text(
+            world,
+            "bounty-console-reward-label",
+            &[("reward", LocArg::from(i64::from(job.reward)))],
+        ),
+    ]
+}
+
+fn job_board_window(
+    commands: &mut Commands,
+    content: Entity,
+    ui: &OpenUi,
+    world: &GameWorld,
+    style: &UiStyle,
+) {
+    let console = ui.entity;
+    let Some(state) = ui.state::<crate::salvage_jobs::SalvageJobBoardConsoleState>() else {
+        return;
+    };
+    let line = row(commands, content);
+    spawn_label(
+        commands,
+        line,
+        style,
+        &text(world, "job-board-ui-label-rank", &[]),
+    );
+    spawn_label(commands, line, style, &text(world, &state.title, &[]));
+    spawn_label(
+        commands,
+        content,
+        style,
+        &format!("{:.0}%", state.progression.clamp(0.0, 1.0) * 100.0),
+    );
+    let list = commands
+        .spawn((
+            ChildOf(content),
+            Node {
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(8.0),
+                max_height: Val::Px(420.0),
+                min_width: Val::Px(380.0),
+                overflow: Overflow::scroll_y(),
+                ..default()
+            },
+        ))
+        .id();
+    for id in &state.available_jobs {
+        let Some(job) = crate::cargo_bounty::cargo_bounty(world, id) else {
+            continue;
+        };
+        let entry = column(commands, list);
+        commands.entity(entry).insert(BackgroundColor(CARD));
+        for line in job_lines(world, &job) {
+            spawn_label(commands, entry, style, &line);
+        }
+        let message = crate::salvage_jobs::JobBoardPrintLabel { job_id: id.clone() };
+        button(
+            commands,
+            entry,
+            style,
+            &loc(world, "bounty-console-label-button-text", &[]),
+            true,
+            UiAction::new(move |world| {
+                world.send_ui_message(console, crate::salvage_jobs::UI_KEY, &message);
+            }),
+        );
+    }
+}
+
 /// Отсчёты окна: перерисовка раз в секунду.
 fn tick_clock(mut game: ResMut<astrocore_client::Game>, mut shown: Local<u64>) {
     let world = &mut game.0;
@@ -215,6 +311,9 @@ impl Plugin for SalvageMagnetUiPlugin {
         app.world_mut()
             .resource_mut::<WindowKinds>()
             .register(KIND, window);
+        app.world_mut()
+            .resource_mut::<WindowKinds>()
+            .register(JOB_BOARD_KIND, job_board_window);
         app.add_systems(Update, tick_clock);
     }
 }
@@ -229,6 +328,17 @@ mod tests {
         assert_eq!(text, "01:30");
         assert!((fraction - 0.5).abs() < 1e-6);
         assert_eq!(countdown(5.0, 10.0, 180.0), ("00:00".to_owned(), 1.0));
+    }
+
+    #[test]
+    fn job_entries_name_the_job() {
+        let world = crate::testing::world_with(
+            "- type: cargoBounty\n  id: JobCarp\n  reward: 1000\n  description: d\n  entries:\n  - name: carp\n    whitelist:\n      tags: [ Carp ]\n",
+        );
+        let job = crate::cargo_bounty::cargo_bounty(&world, "JobCarp").unwrap();
+        let lines = job_lines(&world, &job);
+        assert_eq!(lines[0], "salv-job-board-name-JobCarp");
+        assert_eq!(lines[1], "d");
     }
 
     #[test]

@@ -481,7 +481,13 @@ pub fn is_bounty_complete(world: &World, entity: Entity) -> (bool, Vec<Entity>) 
 }
 
 fn is_data_complete(world: &World, entity: Entity, data: &CargoBountyData) -> (bool, Vec<Entity>) {
-    let Some(proto) = cargo_bounty(world, &data.bounty) else {
+    is_proto_complete(world, entity, &data.bounty)
+}
+
+/// Выполнено ли задание прототипа `bounty` сущностью и её содержимым
+/// (`IsBountyComplete(container, prototypeId)`).
+pub fn is_proto_complete(world: &World, entity: Entity, bounty: &str) -> (bool, Vec<Entity>) {
+    let Some(proto) = cargo_bounty(world, bounty) else {
         return (false, Vec::new());
     };
     let mut entities = Vec::new();

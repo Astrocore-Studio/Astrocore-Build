@@ -14,8 +14,7 @@
 //! (`cargo.enable_lockbox_cut`); без изменений ничего не делается. В состоянии окна — счета и
 //! доли станции (в SS14 окно читает компонент счетов).
 //!
-//! Нет пока: штрафа за угон (`HijackBeaconSuccessEvent`) — вместе с маяком угона; у сканера —
-//! проверки работ утилизаторов — вместе с утилем.
+//! Нет пока: штрафа за угон (`HijackBeaconSuccessEvent`) — вместе с маяком угона.
 
 use std::collections::BTreeMap;
 
@@ -349,6 +348,8 @@ pub fn appraise(world: &mut World, gun: Entity, target: Entity, user: Entity) ->
     // Ящик выполненной награды — не цена, а подтверждение.
     let text = if crate::cargo_bounty::is_bounty_complete(world, target).0 {
         loc(world, "price-gun-bounty-complete", &[])
+    } else if crate::salvage_jobs::fulfills_salvage_job(world, target, None).is_some() {
+        loc(world, "price-gun-salvjob-complete", &[])
     } else {
         let price = crate::pricing::get_price(world, target, true);
         let object = LocArg::from(world.entity_arg(target));
