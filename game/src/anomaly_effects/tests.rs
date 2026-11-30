@@ -80,6 +80,67 @@ const EXTRA: &str = r#"
       types:
         Heat: 1
 - type: entity
+  id: GravityAnomaly
+  components:
+  - type: Appearance
+  - type: Anomaly
+  - type: GravityAnomaly
+    spaceRange: 1
+- type: entity
+  id: BluespaceAnomaly
+  components:
+  - type: Appearance
+  - type: Anomaly
+  - type: BluespaceAnomaly
+    superCriticalTeleportRadius: 5
+- type: entity
+  id: Rock
+  components:
+  - type: Item
+  - type: Physics
+    bodyType: Dynamic
+  - type: Fixtures
+    fixtures:
+      fix1:
+        shape: !type:PhysShapeCircle
+          radius: 0.2
+        density: 10
+        mask: [ ItemMask ]
+- type: entity
+  id: Mob
+  components:
+  - type: MobState
+- type: entity
+  id: ReagentAnomaly
+  components:
+  - type: Appearance
+  - type: Anomaly
+  - type: SolutionManager
+    solutions: [ EmptyAnomalySolution ]
+  - type: ReagentProducerAnomaly
+    solution: anomaly
+    dangerousChemicals: [ Blood ]
+- type: entity
+  id: EmptyAnomalySolution
+  components:
+  - type: Solution
+    id: anomaly
+    solution:
+      maxVol: 500
+- type: entity
+  id: TechAnomaly
+  components:
+  - type: Appearance
+  - type: Anomaly
+  - type: DeviceLinkSource
+    ports: [ Pulse, Timer ]
+  - type: TechAnomaly
+- type: entity
+  id: Lamp
+  components:
+  - type: DeviceLinkSink
+    ports: [ On, Off ]
+- type: entity
   id: TargetSolution
   components:
   - type: Solution
@@ -182,4 +243,78 @@ fn air_heats_and_supercritical_releases_gas() {
     };
     world.raise(anomaly, &mut event);
     assert!(plasma(&world) >= was + 150.0);
+}
+
+#[test]
+fn gravity_throws_and_tears_floor() {
+    let (mut world, grid, _) = setup();
+    let anomaly = spawn_at(&mut world, "GravityAnomaly", grid, 3, 3);
+    let rock = spawn_at(&mut world, "Rock", grid, 4, 3);
+    let mut pulse = AnomalyPulse {
+        anomaly,
+        stability: 0.5,
+        severity: 1.0,
+        power_modifier: 1.0,
+    };
+    world.raise(anomaly, &mut pulse);
+    assert!(world.get::<crate::throwing::ThrownItem>(rock).is_some());
+    let mut event = AnomalySupercriticalEvent {
+        anomaly,
+        power_modifier: 1.0,
+    };
+    world.raise(anomaly, &mut event);
+    let map_grid = world.get::<MapGrid>(grid).unwrap();
+    assert!(map_grid.tile(TileCoord::new(3, 3, 0)).is_empty());
+    assert!(!map_grid.tile(TileCoord::new(8, 8, 0)).is_empty());
+}
+
+#[test]
+fn bluespace_teleports_mobs() {
+    let (mut world, grid, _) = setup();
+    let anomaly = spawn_at(&mut world, "BluespaceAnomaly", grid, 8, 8);
+    let mob = spawn_at(&mut world, "Mob", grid, 9, 8);
+    let before = world.map_coordinates(mob).unwrap().position;
+    let mut event = AnomalySupercriticalEvent {
+        anomaly,
+        power_modifier: 1.0,
+    };
+    world.raise(anomaly, &mut event);
+    let after = world.map_coordinates(mob).unwrap().position;
+    assert_ne!(before, after);
+    let center = world.map_coordinates(anomaly).unwrap().position;
+    assert!((after - center).x.abs() <= 5.0 && (after - center).y.abs() <= 5.0);
+}
+
+#[test]
+fn reagent_producer_fills_solution_with_chosen_reagent() {
+    let (mut world, grid, _) = setup();
+    let anomaly = spawn_at(&mut world, "ReagentAnomaly", grid, 4, 4);
+    // Список опасных не пуст — при малой силе выбирается он.
+    let component = world
+        .get::<ReagentProducerAnomaly>(anomaly)
+        .unwrap()
+        .clone();
+    assert!(["Blood", FALLBACK_REAGENT].contains(&component.producing_reagent.as_str()));
+    set(&mut world, anomaly, 1.0, 0.5);
+    world.run_tick();
+    let solution = containers::try_get_solution(&mut world, anomaly, "anomaly").unwrap();
+    assert!(containers::solution(&world, solution).unwrap().volume > FixedPoint2::ZERO);
+}
+
+#[test]
+fn tech_anomaly_links_nearby_devices() {
+    let (mut world, grid, _) = setup();
+    let anomaly = spawn_at(&mut world, "TechAnomaly", grid, 4, 4);
+    let lamp = spawn_at(&mut world, "Lamp", grid, 5, 4);
+    set(&mut world, anomaly, 0.5, 1.0);
+    let mut event = AnomalyStabilityChanged {
+        anomaly,
+        stability: 0.5,
+        severity: 1.0,
+    };
+    world.raise(anomaly, &mut event);
+    let source = world
+        .get::<crate::device_linking::DeviceLinkSource>(anomaly)
+        .unwrap();
+    assert!(source.outputs.values().any(|sinks| sinks.contains(&lamp)));
 }
