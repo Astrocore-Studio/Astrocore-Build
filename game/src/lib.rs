@@ -411,6 +411,8 @@ pub mod vending_ui;
 pub mod vote_ui;
 #[cfg(feature = "client")]
 pub mod wires_ui;
+#[cfg(feature = "client")]
+pub mod xeno_equipment_ui;
 
 use bevy_ecs::world::World;
 
