@@ -954,6 +954,7 @@ fn run() -> Result<(), String> {
     .add_plugins(astrocore_game::xeno_equipment_ui::XenoEquipmentUiPlugin)
     .add_plugins(astrocore_game::health_analyzer_ui::HealthAnalyzerUiPlugin)
     .add_plugins(astrocore_game::return_to_body_ui::ReturnToBodyUiPlugin)
+    .add_plugins(astrocore_game::cloning_ui::CloningUiPlugin)
     .add_plugins(astrocore_game::solution_transfer_ui::SolutionTransferUiPlugin)
     .add_plugins(astrocore_game::reagent_dispenser_ui::ReagentDispenserUiPlugin)
     .add_plugins(astrocore_game::chem_master_ui::ChemMasterUiPlugin)

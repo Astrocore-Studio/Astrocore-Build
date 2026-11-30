@@ -50,6 +50,7 @@ pub mod chat;
 pub mod chem_machines;
 pub mod chem_master;
 pub mod cloning;
+pub mod cloning_machines;
 pub mod cloning_settings;
 pub mod clumsy;
 pub mod color_naming;
@@ -289,6 +290,8 @@ pub mod chem_master_ui;
 #[cfg(feature = "client")]
 pub mod client;
 #[cfg(feature = "client")]
+pub mod cloning_ui;
+#[cfg(feature = "client")]
 pub mod clothing_visuals;
 #[cfg(feature = "client")]
 pub mod communications_ui;
@@ -480,6 +483,7 @@ pub fn install_content(world: &mut World, side: Side) {
     cryo_pod::install(world, side);
     labels::install(world, side);
     cloning::install(world, side);
+    cloning_machines::install(world, side);
     welder::install(world, side);
     ingestion::install(world, side);
     placeable::install(world, side);
