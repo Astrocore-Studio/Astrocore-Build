@@ -650,7 +650,7 @@ impl StorageWorldExt for World {
     }
 }
 
-fn insert_at(
+pub(crate) fn insert_at(
     world: &mut World,
     storage: Entity,
     item: Entity,

@@ -49,6 +49,7 @@ pub mod character_editor;
 pub mod chat;
 pub mod chem_machines;
 pub mod chem_master;
+pub mod cloning;
 pub mod cloning_settings;
 pub mod clumsy;
 pub mod color_naming;
@@ -478,6 +479,7 @@ pub fn install_content(world: &mut World, side: Side) {
     drag_drop::install(world, side);
     cryo_pod::install(world, side);
     labels::install(world, side);
+    cloning::install(world, side);
     welder::install(world, side);
     ingestion::install(world, side);
     placeable::install(world, side);
