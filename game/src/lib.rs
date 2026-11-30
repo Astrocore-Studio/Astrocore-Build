@@ -98,6 +98,7 @@ pub mod footsteps;
 pub mod forensic_scanner;
 pub mod forensics;
 pub mod friction;
+pub mod fulton;
 pub mod game_maps;
 pub mod game_ticker;
 pub mod gas_analyzer;
@@ -606,6 +607,7 @@ pub fn install_content(world: &mut World, side: Side) {
     salvage_jobs::install(world, side);
     spawners::install(world, side);
     foldable::install(world, side);
+    fulton::install(world, side);
     tile_reaction_kinds::install(world, side);
     stamina::install(world, side);
     electrocution::install(world, side);
