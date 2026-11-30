@@ -60,6 +60,7 @@ pub mod container_fill;
 pub mod containment;
 pub mod content;
 pub mod content_eye;
+pub mod conveyor;
 pub mod criminal_records;
 pub mod crit_actions;
 pub mod cryo_pod;
@@ -499,6 +500,7 @@ pub fn install_content(world: &mut World, side: Side) {
     node_container::install(world, side);
     power::install(world, side);
     container_fill::install(world, side);
+    conveyor::install(world, side);
     item_slots::install(world, side);
     flatpack::install(world, side);
     ame::install(world, side);
