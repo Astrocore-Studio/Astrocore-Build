@@ -1,6 +1,7 @@
 //! Замки шкафов, ящиков и машин: открыть или запереть можно с доступом считывателя. Образец —
 //! `LockComponent`, `LockSystem` SS14 @ 2f4a2aad (`TryLock`, `TryUnlock`, `CanToggleLock`,
-//! `HasUserAccess`, глагол, осмотр, `StorageOpenAttemptEvent`).
+//! `HasUserAccess`, глагол, осмотр, `StorageOpenAttemptEvent`). Взломщик доступа
+//! (`EmagType::Access`) отпирает запертый замок с `breakOnAccessBreaker`.
 
 use astrocore_audio::{AudioWorldExt, SoundSpecifier};
 use astrocore_ecs::{ComponentInit, EventWorldExt, RegistryWorldExt};
@@ -15,6 +16,7 @@ use crate::Side;
 use crate::access::is_allowed;
 use crate::action_blocker::ActionBlockerWorldExt;
 use crate::do_after::{DoAfterArgs, DoAfterDone, DoAfterWorldExt};
+use crate::emag::{EmagType, GotEmagged};
 use crate::entity_storage::StorageOpenAttempt;
 use crate::examine::{Examined, loc};
 use crate::interaction::{ActivateInWorld, UseInHand};
@@ -160,6 +162,22 @@ fn set_locked(world: &mut World, entity: Entity, user: Option<Entity>, locked: b
     world.raise_and_broadcast(entity, &mut LockToggled { locked });
 }
 
+/// Взломщик доступа отпирает (`OnEmagged`); повторяемо. Отпирание без сообщения.
+fn on_emagged(world: &mut World, entity: Entity, event: &mut GotEmagged) {
+    if !event.kind.contains(EmagType::ACCESS) {
+        return;
+    }
+    let Some(lock) = world.get::<Lock>(entity) else {
+        return;
+    };
+    if !lock.locked || !lock.break_on_access_breaker {
+        return;
+    }
+    set_locked(world, entity, None, false);
+    event.repeatable = true;
+    event.handled = true;
+}
+
 /// Запирает без проверок (`Lock`).
 pub fn lock(world: &mut World, entity: Entity, user: Option<Entity>) {
     set_locked(world, entity, user, true);
@@ -215,6 +233,7 @@ pub fn install(world: &mut World, side: Side) {
     if !side.is_server() {
         return;
     }
+    world.subscribe::<Lock, GotEmagged>(on_emagged);
     world.subscribe::<Lock, ComponentInit>(|world, entity, _| {
         let locked = is_locked(world, entity);
         world.set_appearance(entity, LOCK_VISUALS, locked);

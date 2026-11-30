@@ -261,3 +261,25 @@ fn emergency_access_lets_anyone_through() {
     set_emergency_access(&mut world, door, true);
     assert!(try_toggle(&mut world, door, Some(user)));
 }
+
+#[test]
+fn access_breaker_opens_a_closed_powered_airlock() {
+    let mut world = world();
+    let grid = station(&mut world);
+    let user = walker(&mut world, grid, 1, 1);
+    let door = spawn_at(&mut world, "TestAirlock", grid, 5, 5);
+    let unpowered = spawn_at(&mut world, "UnpoweredAirlock", grid, 7, 5);
+    // Обычный взлом шлюзы не трогает.
+    let mut event = GotEmagged::new(user, EmagType::INTERACTION);
+    world.raise(door, &mut event);
+    assert!(!event.handled);
+    let mut event = GotEmagged::new(user, EmagType::ACCESS);
+    world.raise(unpowered, &mut event);
+    assert!(!event.handled);
+    let mut event = GotEmagged::new(user, EmagType::ACCESS);
+    world.raise(door, &mut event);
+    assert!(event.handled && event.repeatable);
+    assert_eq!(state(&world, door), DoorState::Emagging);
+    run_for(&mut world, 3.0);
+    assert_eq!(state(&world, door), DoorState::Open);
+}

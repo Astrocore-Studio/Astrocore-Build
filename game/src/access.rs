@@ -6,6 +6,9 @@
 //! Источники доступа действующего: он сам, предметы в руках, предмет в слоте `id`; у КПК —
 //! вставленная карта. Считыватель пускает, если хотя бы один набор его уровней целиком есть у
 //! действующего, а запрещённых уровней нет. Ключи записей станции — с записями (фаза 6).
+//! Взломщик доступа (`EmagType::Access`) стирает уровни считывателя с
+//! `breakOnAccessBreaker` — после этого считыватель пускает всех. Нет пока: журнала
+//! доступа (`AccessLog`).
 
 use std::collections::{BTreeSet, HashSet};
 
@@ -19,6 +22,7 @@ use bevy_ecs::world::World;
 use serde::{Deserialize, Serialize};
 
 use crate::Side;
+use crate::emag::{EmagType, GotEmagged};
 use crate::hands::HandsWorldExt;
 use crate::inventory::InventoryWorldExt;
 use crate::item_slots::{ItemSlot, add_item_slot, slot_item};
@@ -245,6 +249,51 @@ pub fn is_allowed(world: &World, user: Entity, target: Entity) -> bool {
     reader_allows(world, &tags, target, reader)
 }
 
+/// Считыватель, решающий за сущность (`GetMainAccessReader`): свой или первый считыватель в
+/// контейнере `container_access_provider`.
+pub fn main_access_reader(world: &World, entity: Entity) -> Option<Entity> {
+    let reader = world.get::<AccessReader>(entity)?;
+    let Some(provider) = &reader.container_access_provider else {
+        return Some(entity);
+    };
+    let Some(container) = world.container(entity, provider) else {
+        return Some(entity);
+    };
+    Some(
+        container
+            .entities()
+            .iter()
+            .copied()
+            .find(|inner| world.get::<AccessReader>(*inner).is_some())
+            .unwrap_or(entity),
+    )
+}
+
+/// Взломщик доступа стирает уровни считывателя (`OnEmagged`); повторяемо.
+fn on_emagged(world: &mut World, entity: Entity, event: &mut GotEmagged) {
+    if !event.kind.contains(EmagType::ACCESS) {
+        return;
+    }
+    if !world
+        .get::<AccessReader>(entity)
+        .is_some_and(|r| r.break_on_access_breaker)
+    {
+        return;
+    }
+    let Some(main) = main_access_reader(world, entity) else {
+        return;
+    };
+    let Some(mut reader) = world.get_mut::<AccessReader>(main) else {
+        return;
+    };
+    if reader.access_lists.is_empty() {
+        return;
+    }
+    event.repeatable = true;
+    event.handled = true;
+    reader.access_lists.clear();
+}
+
 /// Все уровни доступа из прототипов `accessLevel`.
 pub fn access_levels(prototypes: &Prototypes) -> Vec<String> {
     let mut ids: Vec<String> = prototypes.ids("accessLevel").map(str::to_owned).collect();
@@ -273,6 +322,7 @@ pub fn install(world: &mut World, side: Side) {
     if !side.is_server() {
         return;
     }
+    world.subscribe::<AccessReader, GotEmagged>(on_emagged);
     // Группы разворачиваются в уровни (`OnAccessInit`).
     world.subscribe::<Access, MapInit>(|world, entity, _| {
         let Some(groups) = world.get::<Access>(entity).map(|a| a.groups.clone()) else {

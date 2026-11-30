@@ -9,8 +9,10 @@
 //! `FaxecuteSystem`, `FaxUiState`, сообщения окна, `FaxPingPayload`, `FaxPongPayload`,
 //! `FaxPrintPayload`, `FaxMachineVisuals` SS14 @ 2f4a2aad.
 //!
-//! Нет пока: взлома электромагнитом (ответ на пинг синдиката, повтор имени) — вместе с
-//! электромагнитом; приёма кодов ядерной бомбы (`ReceiveNukeCodes`) — вместе с бомбой.
+//! Взломанный электромагнитом факс пингует как синдикат, отвечает на пинги синдиката и может
+//! взять занятое имя.
+//!
+//! Нет пока: приёма кодов ядерной бомбы (`ReceiveNukeCodes`) — вместе с бомбой.
 
 use std::collections::VecDeque;
 
@@ -35,6 +37,7 @@ use crate::Side;
 use crate::admin_logs::{LogImpact, LogType, add_admin_log};
 use crate::damage::{DamageSpecifier, DamageableWorldExt};
 use crate::device_network::{DeviceNetworkPacket, address_of, address_string, send_packet};
+use crate::emag::{EmagType, GotEmagged, check_flag, interaction_applies};
 use crate::examine::loc;
 use crate::interaction::InteractUsing;
 use crate::item_slots::ItemSlot;
@@ -358,7 +361,7 @@ pub fn refresh(world: &mut World, entity: Entity) {
         component.known_faxes.clear();
     }
     let payload = FaxPingPayload {
-        is_syndicate: false,
+        is_syndicate: check_flag(world, entity, EmagType::INTERACTION),
     };
     send_packet(world, entity, None, payload, None, None);
 }
@@ -692,10 +695,12 @@ pub fn rename(world: &mut World, entity: Entity, user: Entity, name: String) {
         world.popup_entity(&text, entity, PopupType::Small);
         return;
     }
+    // Взломанному можно взять занятое имя.
     if component
         .known_faxes
         .iter()
         .any(|(_, known)| *known == name)
+        && !check_flag(world, entity, EmagType::INTERACTION)
     {
         let text = loc(world, "fax-machine-popup-name-exist", &[]);
         world.popup_entity(&text, entity, PopupType::Small);
@@ -870,10 +875,19 @@ pub fn install(world: &mut World, side: Side) {
         on_power_changed(world, entity, event.powered);
     });
     world.subscribe::<FaxMachine, InteractUsing>(on_interact_using);
+    world.subscribe::<FaxMachine, GotEmagged>(|world, entity, event| {
+        if interaction_applies(world, entity, event) {
+            event.handled = true;
+        }
+    });
     world.subscribe::<FaxMachine, DeviceNetworkPacket<FaxPingPayload>>(|world, entity, packet| {
-        if !world
-            .get::<FaxMachine>(entity)
-            .is_some_and(|f| f.response_pings)
+        // Взломанный отвечает на пинг синдиката, даже если ответы выключены.
+        let for_syndie =
+            check_flag(world, entity, EmagType::INTERACTION) && packet.data.is_syndicate;
+        if !for_syndie
+            && !world
+                .get::<FaxMachine>(entity)
+                .is_some_and(|f| f.response_pings)
         {
             return;
         }

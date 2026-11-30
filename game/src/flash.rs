@@ -7,9 +7,12 @@
 //! `flash_view.rs`.
 //!
 //! Клиент не знает времени сервера, поэтому длительность ослепления приходит ему событием
-//! `Flashed` (в SS14 клиент читает время статус-эффекта). Нет пока: зарядов вспышки
-//! (`LimitedCharges`) и выгорания, маски, поднятой на лоб (`Mask`), полной слепоты (`PermanentBlindness`), включения фонариком
-//! (`LightToggleEvent`), исключения прозрачных для вспышки преград при проверке видимости.
+//! `Flashed` (в SS14 клиент читает время статус-эффекта). Вспышка с зарядами
+//! (`LimitedCharges`) без зарядов не срабатывает, а на последнем перегорает: вид
+//! `Burnt`, тег `Trash`, сообщение держащему; как в SS14, перегоревшая не чинится
+//! восполнением зарядов. Нет пока: маски, поднятой на лоб (`Mask`), полной слепоты
+//! (`PermanentBlindness`), включения фонариком (`LightToggleEvent`), исключения прозрачных
+//! для вспышки преград при проверке видимости.
 
 use std::time::Duration;
 
@@ -27,9 +30,13 @@ use crate::damage::{DamageSpecifier, DamageableWorldExt};
 use crate::examine::{Examined, loc};
 use crate::interaction::{BeforeRangedInteract, UseInHand};
 use crate::inventory::{Inventory, InventoryWorldExt, SlotFlags};
+use crate::limited_charges::{self, LimitedCharges};
 use crate::popups::{PopupType, PopupWorldExt};
+use crate::tag::TagWorldExt;
 use crate::trigger::{EffectKeys, Trigger};
 
+/// Тег перегоревшей вспышки (`TrashTag`).
+pub const TRASH_TAG: &str = "Trash";
 /// Статус-эффект ослепления (`FlashedKey`).
 pub const FLASHED_KEY: &str = "StatusEffectFlashed";
 pub const FLASH_VISUALS_FLASHING: &str = "enum.FlashVisuals.Flashing";
@@ -178,11 +185,15 @@ fn now(world: &World) -> f64 {
 }
 
 /// Сработать вспышкой (`TryUseFlashItem`): пауза использования, звук, свечение.
-pub fn try_use_flash_item(world: &mut World, uid: Entity, _user: Option<Entity>) -> bool {
+pub fn try_use_flash_item(world: &mut World, uid: Entity, user: Option<Entity>) -> bool {
     let Some(flash) = world.get::<Flash>(uid).cloned() else {
         return false;
     };
     if crate::use_delay::is_delayed(world, uid, crate::use_delay::DEFAULT_ID) {
+        return false;
+    }
+    let charged = world.get::<LimitedCharges>(uid).is_some();
+    if charged && !limited_charges::try_use_charge(world, uid) {
         return false;
     }
     world.play_entity(&flash.sound, uid, None);
@@ -190,8 +201,20 @@ pub fn try_use_flash_item(world: &mut World, uid: Entity, _user: Option<Entity>)
     world.entity_mut(uid).insert(ActiveFlash {
         active_until: until,
     });
-    if world.get::<astrocore_net::Appearance>(uid).is_some() {
+    let has_appearance = world.get::<astrocore_net::Appearance>(uid).is_some();
+    if has_appearance {
         world.set_appearance(uid, FLASH_VISUALS_FLASHING, true);
+    }
+    // Последний заряд — вспышка перегорает и становится мусором.
+    if charged && limited_charges::is_empty(world, uid) {
+        if has_appearance {
+            world.set_appearance(uid, FLASH_VISUALS_BURNT, true);
+        }
+        world.add_tag(uid, TRASH_TAG);
+        if let Some(user) = user {
+            let text = loc(world, "flash-component-becomes-empty", &[]);
+            world.popup_entity_for(&text, user, user, PopupType::Small);
+        }
     }
     true
 }

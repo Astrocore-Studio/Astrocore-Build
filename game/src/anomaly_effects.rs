@@ -11,7 +11,8 @@
 //! перемешивает живых вокруг (вместе с собой), при сверхкритичности разбрасывает их в
 //! квадрате; снаряды — стреляет в живых (сперва) или в незакреплённое вокруг; техника —
 //! сигналы импульса и таймера, случайные связи с устройствами вокруг при смене
-//! устойчивости и между чужими устройствами при сверхкритичности; реагенты — растит в своём
+//! устойчивости и между чужими устройствами при сверхкритичности (с шансом взламывая их
+//! событием взлома напрямую — без отметки `Emagged`, как в SS14); реагенты — растит в своём
 //! растворе выбранный по весам реагент (опасный, забавный, полезный), при импульсе может
 //! сменить его, свет — цветом раствора. Образец — `ExplosionAnomalySystem`,
 //! `ShuffleParticlesAnomalySystem`, `TempAffectingAnomalySystem`,
@@ -24,8 +25,7 @@
 //! Отличие: «рядом» — центр сущности в радиусе (в SS14 — границы задевают радиус). Нет
 //! пока: молний электрической аномалии (`ShootRandomLightnings`) — вместе с молниями (7.7);
 //! радиуса порталов блюспейса (`PortalComponent`) — вместе с порталами (7.11); лучей связей
-//! техники (`BeamSystem`) — с визуальными эффектами (7.9) и взлома устройств при её
-//! сверхкритичности — с электромагнитом (7.7); перекраски спрайта реагентами
+//! техники (`BeamSystem`) — с визуальными эффектами (7.9); перекраски спрайта реагентами
 //! (`RandomSpriteComponent`) — со случайными спрайтами (7.9).
 
 use astrocore_ecs::{EventWorldExt, GameTime, GameWorldExt, RegistryWorldExt, Update};
@@ -42,6 +42,7 @@ use crate::anomaly::{
     AnomalySpawnSettings, AnomalyStabilityChanged, AnomalySupercriticalEvent, shuffle_particles,
     spawning_points,
 };
+use crate::emag::{EmagType, GotEmagged};
 use crate::fixed_point::FixedPoint2;
 use crate::solution_container as containers;
 
@@ -1241,8 +1242,12 @@ fn on_tech_supercritical(world: &mut World, entity: Entity) {
         };
         let source = sources.remove(a);
         let sink = sinks.remove(b);
-        // Взлом устройств — вместе с электромагнитом; бросок шанса как в SS14.
-        let _ = crate::random::random(world).prob(component.emag_supercrit_probability);
+        // Событие взлома приходит прямо, без отметки `Emagged` и заряда.
+        if crate::random::random(world).prob(component.emag_supercrit_probability) {
+            let kind = EmagType::ACCESS | EmagType::INTERACTION;
+            world.raise(source, &mut GotEmagged::new(entity, kind));
+            world.raise(sink, &mut GotEmagged::new(entity, kind));
+        }
         create_new_link(world, source, sink);
     }
 }

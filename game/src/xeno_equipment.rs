@@ -21,8 +21,8 @@
 //! (`TimeSpan.Seconds`). Отличие: клиент SS14 строит окна консоли и сканера из сетевых
 //! компонентов артефакта и узлов; у нас граф и узлы живут только на сервере, поэтому
 //! сервер собирает данные окон и шлёт их состоянием раз в секунду (одинаковое состояние
-//! повторно не уходит). Нет пока: взлома дробилки электромагнитом (`GotEmaggedEvent`,
-//! автозамок).
+//! повторно не уходит). Взлом дробилки электромагнитом включает автозамок (пока дробит,
+//! не открыть).
 
 use std::collections::BTreeSet;
 
@@ -824,6 +824,19 @@ pub fn install(world: &mut World, side: Side) {
         |world, console, _| extract(world, console),
     );
     // Дробилка.
+    world.subscribe::<ArtifactCrusher, crate::emag::GotEmagged>(|world, crusher, event| {
+        if !crate::emag::interaction_applies(world, crusher, event) {
+            return;
+        }
+        let Some(mut c) = world.get_mut::<ArtifactCrusher>(crusher) else {
+            return;
+        };
+        if c.auto_lock {
+            return;
+        }
+        c.auto_lock = true;
+        event.handled = true;
+    });
     world.subscribe::<ArtifactCrusher, ComponentStartup>(|world, crusher, _| {
         if let Some(name) = world
             .get::<ArtifactCrusher>(crusher)

@@ -13,8 +13,8 @@
 //!
 //! Поддон — клетка, на которой он стоит (в SS14 — его собственные границы).
 //!
-//! Нет пока: взлома консоли электромагнитом (заказ без имени и без объявления) — вместе с
-//! электромагнитом.
+//! Взломанная электромагнитом консоль одобряет заказы без имени одобрившего и снимает
+//! деньги со счёта без объявления по радио.
 
 use std::collections::BTreeMap;
 
@@ -39,6 +39,7 @@ use serde::{Deserialize, Serialize};
 use crate::Side;
 use crate::admin_logs::{LogImpact, LogType, add_admin_log};
 use crate::cargo::{StationBankAccount, balance, update_bank_account, update_bank_account_single};
+use crate::emag::{EmagType, GotEmagged, check_flag, interaction_applies};
 use crate::examine::loc;
 use crate::interaction::InteractUsing;
 use crate::popups::{PopupType, PopupWorldExt};
@@ -896,7 +897,9 @@ pub fn on_approve_order(world: &mut World, console: Entity, actor: Entity, order
         play_deny(world, console);
         return;
     }
-    order.approver = crate::access::identity_short_info(world, actor);
+    if !check_flag(world, console, EmagType::INTERACTION) {
+        order.approver = crate::access::identity_short_info(world, actor);
+    }
     order.approving_console = Some(console);
     order.approved = true;
     let mut event = FulfillCargoOrder {
@@ -1290,6 +1293,8 @@ pub fn on_withdraw_funds(
     let name = crate::access::identity_short_info(world, actor)
         .unwrap_or_else(|| loc(world, "cargo-console-fund-transfer-user-unknown", &[]));
     let (name1, code1) = (loc(world, &ours.name, &[]), loc(world, &ours.code, &[]));
+    // Взломанная консоль переводит молча.
+    let silent = check_flag(world, console, EmagType::INTERACTION);
     match &message.account {
         None => {
             if let Some(at) = world.coordinates(console) {
@@ -1305,14 +1310,16 @@ pub fn on_withdraw_funds(
                     ("code1", LocArg::from(code1)),
                 ],
             );
-            crate::radio::send_radio_message(
-                world,
-                console,
-                &text,
-                &ours.radio_channel,
-                console,
-                false,
-            );
+            if !silent {
+                crate::radio::send_radio_message(
+                    world,
+                    console,
+                    &text,
+                    &ours.radio_channel,
+                    console,
+                    false,
+                );
+            }
         }
         Some(other) => {
             let theirs = crate::cargo::cargo_account(world, other).unwrap_or_default();
@@ -1329,22 +1336,24 @@ pub fn on_withdraw_funds(
                     ("code2", LocArg::from(loc(world, &theirs.code, &[]))),
                 ],
             );
-            crate::radio::send_radio_message(
-                world,
-                console,
-                &text,
-                &ours.radio_channel,
-                console,
-                false,
-            );
-            crate::radio::send_radio_message(
-                world,
-                console,
-                &text,
-                &theirs.radio_channel,
-                console,
-                false,
-            );
+            if !silent {
+                crate::radio::send_radio_message(
+                    world,
+                    console,
+                    &text,
+                    &ours.radio_channel,
+                    console,
+                    false,
+                );
+                crate::radio::send_radio_message(
+                    world,
+                    console,
+                    &text,
+                    &theirs.radio_channel,
+                    console,
+                    false,
+                );
+            }
         }
     }
     update_orders(world, station);
@@ -1727,6 +1736,11 @@ pub fn install(world: &mut World, side: Side) {
     }
     world.subscribe::<CargoOrderConsole, BoundUiOpened>(|world, console, _| {
         update_order_state(world, console);
+    });
+    world.subscribe::<CargoOrderConsole, GotEmagged>(|world, console, event| {
+        if interaction_applies(world, console, event) {
+            event.handled = true;
+        }
     });
     world.subscribe::<CargoOrderConsole, InteractUsing>(on_interact_using);
     world.subscribe::<CargoOrderConsole, BoundUiMessage<CargoConsoleAddOrder>>(

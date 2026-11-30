@@ -26,6 +26,10 @@ const PROTOTYPES: &str = r#"
   id: Shotgun
   components:
   - type: Item
+- type: entity
+  id: Knife
+  components:
+  - type: Item
 - type: vendingMachineInventory
   id: SnackInventory
   categories:
@@ -40,6 +44,8 @@ const PROTOTYPES: &str = r#"
       Cola: 1
     contrabandInventory:
       Shotgun: 1
+    emaggedInventory:
+      Knife: 1
 - type: entity
   id: SnackVend
   components:
@@ -56,6 +62,18 @@ const PROTOTYPES: &str = r#"
   components:
   - type: AccessReader
     access: [ [ Bar ] ]
+- type: vendingMachineInventory
+  id: PlainInventory
+  categories:
+  - name: vending-machine-category-snacks
+    startingInventory:
+      Chips: 1
+- type: entity
+  id: Plain
+  parent: SnackVend
+  components:
+  - type: VendingMachine
+    pack: PlainInventory
 - type: entity
   id: SnackRestock
   components:
@@ -237,4 +255,35 @@ fn categories_are_read_from_the_pack() {
     assert_eq!(categories[0].name, "vending-machine-category-snacks");
     assert_eq!(categories[0].icon_entity.as_deref(), Some("Chips"));
     assert_eq!(categories[1].contraband, vec![("Shotgun".to_owned(), 1)]);
+}
+
+#[test]
+fn emag_opens_hidden_stock_and_skips_access() {
+    let mut world = world_with(PROTOTYPES);
+    let grid = station(&mut world);
+    let user = spawn_at(&mut world, "Human", grid, 1, 1);
+    let bar = spawn_at(&mut world, "BarVend", grid, 2, 2);
+    assert!(!all_inventory(&world, bar).iter().any(|e| e.id == "Knife"));
+    // Без взлома и доступа — отказ.
+    authorized_vend(&mut world, bar, user, InventoryType::Emagged, "Knife");
+    assert_eq!(visual(&world, bar).as_deref(), Some("Deny"));
+    run(&mut world, 2.5);
+    let mut event = crate::emag::GotEmagged::new(user, crate::emag::EmagType::INTERACTION);
+    world.raise(bar, &mut event);
+    assert!(event.handled);
+    world.add_comp(
+        bar,
+        crate::emag::Emagged {
+            emag_type: crate::emag::EmagType::INTERACTION,
+        },
+    );
+    assert!(all_inventory(&world, bar).iter().any(|e| e.id == "Knife"));
+    authorized_vend(&mut world, bar, user, InventoryType::Emagged, "Knife");
+    run(&mut world, 1.3);
+    assert_eq!(count(&mut world, "Knife"), 1);
+    // Автомат без взломанного запаса взлом не принимает.
+    let plain = spawn_at(&mut world, "Plain", grid, 4, 4);
+    let mut event = crate::emag::GotEmagged::new(user, crate::emag::EmagType::INTERACTION);
+    world.raise(plain, &mut event);
+    assert!(!event.handled);
 }

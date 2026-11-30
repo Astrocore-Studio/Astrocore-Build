@@ -13,8 +13,9 @@
 //! без взлома они не перерабатываются; звук — не чаще раза в 0,8 с; счётчик переработанного
 //! виден при осмотре; поломка выключает машину; эффективность режет только химический состав,
 //! раствор предмета переходит целиком; доля выхода при прерывании округляется до
-//! целого (`Math.Round`), то есть 0 или 1. Нет пока: взлома электромагнитом (урон и
-//! разрывание существ, кровавый вид), ремонта (`RepairedEvent`), самоубийства в утилизаторе
+//! целого (`Math.Round`), то есть 0 или 1. Взломанный работающий переработчик ранит
+//! существо (`DamageOnEmag`, по умолчанию 35 рубящего) и разрывает его, если оно
+//! разрушаемо; после этого машина в крови. Поломка снимает взлом. Нет пока: ремонта (`RepairedEvent`), самоубийства в утилизаторе
 //! (`SuicideByEnvironmentEvent`), тайников и раздатчиков (`SecretStash`, `EntityProvider`).
 
 use astrocore_audio::{AmbientSound, AudioWorldExt, SoundSpecifier, SoundStream};
@@ -22,6 +23,7 @@ use astrocore_ecs::{
     ComponentRemove, ComponentStartup, EventWorldExt, GameTime, GameWorldExt, LifecycleWorldExt,
     MapInit, RegistryWorldExt, Update,
 };
+use astrocore_loc::EntityNameWorldExt;
 use astrocore_map::{ContainerKind, ContainerWorldExt, EntityCoordinates, TransformWorldExt};
 use astrocore_net::AppearanceWorldExt;
 use astrocore_physics::StartCollide;
@@ -32,6 +34,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::Side;
 use crate::admin_logs::{LogImpact, LogType, add_admin_log};
+use crate::damage::{DamageSpecifier, DamageableWorldExt};
+use crate::emag::{EmagType, Emagged, GotEmagged, check_flag, interaction_applies};
 use crate::examine::{Examined, loc};
 use crate::fixed_point::FixedPoint2;
 use crate::interaction::InteractUsing;
@@ -117,6 +121,16 @@ pub struct MaterialReclaimer {
     pub items_processed: i32,
     #[serde(default)]
     pub reclaim_on_interact: bool,
+    /// Урон существу во взломанном переработчике (`DamageOnEmag`).
+    #[serde(default = "damage_on_emag")]
+    pub damage_on_emag: Option<DamageSpecifier>,
+    /// Разрывать существ во взломанном (`GibOnEmag`).
+    #[serde(default = "yes")]
+    pub gib_on_emag: bool,
+}
+
+fn damage_on_emag() -> Option<DamageSpecifier> {
+    Some(DamageSpecifier::new([("Slash", FixedPoint2::new(35))]))
 }
 
 /// Идёт обработка (`ActiveMaterialReclaimerComponent`). Время — секунды.
@@ -171,11 +185,13 @@ pub fn can_start(world: &World, reclaimer: Entity) -> bool {
         .is_some_and(|c| c.powered && c.enabled && !c.broken)
 }
 
-/// Может ли брать живых (`CanDamageAndGib`): только взломанный электромагнитом — взлома
-/// пока нет.
+/// Может ли брать живых (`CanDamageAndGib`): только работающий взломанный электромагнитом.
 pub fn can_damage_and_gib(world: &World, reclaimer: Entity, victim: Entity) -> bool {
-    let _ = (world, reclaimer, victim);
-    false
+    world
+        .get::<MaterialReclaimer>(reclaimer)
+        .is_some_and(|c| c.powered && c.enabled && !c.broken)
+        && world.get::<crate::body::Body>(victim).is_some()
+        && check_flag(world, reclaimer, EmagType::INTERACTION)
 }
 
 /// Включить или выключить (`SetReclaimerEnabled`): сломанный не включается. Без
@@ -350,6 +366,30 @@ pub fn reclaim(world: &mut World, reclaimer: Entity, item: Entity, completion: f
         spawn_materials(world, reclaimer, item, completion * c.efficiency);
     }
     if can_damage_and_gib(world, reclaimer, item) {
+        // Урон с учётом брони; разрываемое — в клочья, машина в крови.
+        let mut bloody = c.damage_on_emag.as_ref().is_some_and(|damage| {
+            world
+                .change_damage(item, damage, false, true, None)
+                .any_positive()
+        });
+        if can_destroy(world, item) && c.gib_on_emag {
+            let impact = if world.get::<crate::body::HumanoidProfile>(item).is_some() {
+                LogImpact::Extreme
+            } else {
+                LogImpact::Medium
+            };
+            let text = format!(
+                "{} was gibbed by {}",
+                world.entity_name(item),
+                world.entity_name(reclaimer)
+            );
+            add_admin_log(world, LogType::Gib, impact, &text, &[], &[]);
+            crate::gibbing::gib(world, item, true);
+            bloody = true;
+        }
+        if bloody {
+            world.set_appearance(reclaimer, VISUALS_BLOODY, true);
+        }
         return;
     }
     if can_destroy(world, item) && c.reclaim_solutions {
@@ -554,7 +594,14 @@ pub fn install(world: &mut World, side: Side) {
         }
     });
     world.subscribe::<MaterialReclaimer, crate::destructible::Broken>(|world, reclaimer, _| {
+        // Поломка снимает взлом (`OnBreakage`).
+        world.remove_comp::<Emagged>(reclaimer);
         set_broken(world, reclaimer, true);
+    });
+    world.subscribe::<MaterialReclaimer, GotEmagged>(|world, reclaimer, event| {
+        if interaction_applies(world, reclaimer, event) {
+            event.handled = true;
+        }
     });
     // Содержимое хранилища высыпается у переработчика (`SharedStorageSystem.OnReclaimed`).
     world.subscribe::<crate::storage::Storage, GotReclaimed>(|world, storage, event| {

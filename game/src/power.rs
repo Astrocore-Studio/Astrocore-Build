@@ -9,7 +9,9 @@
 //! решателя собирается из компонентов, решатель делает шаг, результаты пишутся обратно: заряд
 //! аккумуляторов, положение рамп, получаемая мощность. Устройство с `ApcPowerReceiver`
 //! питается от ближайшего АПЦ (`ExtensionCableProvider`) в пределах дальностей обоих.
-//! Сущности на паузе (карта для маппинга) в сети не участвуют.
+//! Сущности на паузе (карта для маппинга) в сети не участвуют. АПЦ принимает взлом
+//! электромагнитом (`OnEmagged`), но взлом пока ничего не меняет: нет вида экрана АПЦ
+//! (`ApcVisuals`, состояние `Emag`) — вместе с видом машин (7.11).
 
 use std::collections::HashMap;
 
@@ -758,6 +760,11 @@ pub fn install(world: &mut World, side: Side) {
     if !side.is_server() {
         return;
     }
+    world.subscribe::<Apc, crate::emag::GotEmagged>(|world, apc, event| {
+        if crate::emag::interaction_applies(world, apc, event) {
+            event.handled = true;
+        }
+    });
     world.subscribe::<Apc, astrocore_ui::BoundUiMessage<ApcToggleMainBreaker>>(
         |world, apc, event| {
             // `OnToggleMainBreaker`: только с доступом считывателя АПЦ.

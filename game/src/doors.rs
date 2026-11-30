@@ -6,7 +6,8 @@
 //!
 //! Закрытая дверь твёрдая и непрозрачная; на середине открытия она становится проходимой,
 //! на середине закрытия — снова твёрдой (`Partial`). Оглушение раздавленных — вместе со
-//! статус-эффектами; провода, электрификация и сигналы шлюза — в 5.3.
+//! статус-эффектами; провода, электрификация и сигналы шлюза — в 5.3. Взломщик доступа
+//! открывает закрытый запитанный шлюз через состояние `Emagging`.
 
 use std::collections::{BTreeSet, HashSet};
 
@@ -34,6 +35,7 @@ use crate::airtight::set_airblocked;
 use crate::content::groups;
 use crate::damage::{DamageSpecifier, DamageableWorldExt};
 use crate::do_after::{DoAfterArgs, DoAfterDone, DoAfterStart, DoAfterWorldExt};
+use crate::emag::{EmagType, GotEmagged};
 use crate::examine::loc;
 use crate::interaction::{ActivateInWorld, InteractUsing};
 use crate::popups::{PopupType, PopupWorldExt};
@@ -599,6 +601,25 @@ fn play(world: &mut World, sound: Option<SoundSpecifier>, entity: Entity) {
 /// Заболчена ли дверь (`IsBolted`).
 pub fn is_bolted(world: &World, entity: Entity) -> bool {
     world.get::<DoorBolt>(entity).is_some_and(|b| b.bolts_down)
+}
+
+/// Взломщик доступа открывает закрытый запитанный шлюз через «искрение» (`OnEmagged`);
+/// повторяемо.
+fn on_emagged(world: &mut World, entity: Entity, event: &mut GotEmagged) {
+    if !event.kind.contains(EmagType::ACCESS) {
+        return;
+    }
+    if !world.get::<Airlock>(entity).is_some_and(|a| a.powered) {
+        return;
+    }
+    if door(world, entity).is_none_or(|d| d.state != DoorState::Closed) {
+        return;
+    }
+    if !set_state(world, entity, DoorState::Emagging) {
+        return;
+    }
+    event.repeatable = true;
+    event.handled = true;
 }
 
 /// Задать состояние (`SetState`). `false` — не изменилось.
@@ -1614,6 +1635,7 @@ pub fn install(world: &mut World, side: Side) {
         return;
     }
     world.init_resource::<ActiveDoors>();
+    world.subscribe::<Door, GotEmagged>(on_emagged);
     install_door(world);
     install_bolts(world);
     install_airlock(world);

@@ -13,13 +13,14 @@
 //! капсула работает только под питанием; неудача тратит биомассу и выдаёт назад случайную
 //! долю (от 1 до массы / 2,5); глагол «вставить» сканера пытается вставить сам сканер
 //! (`args.Target`) и ничего не делает; консоль без питания закрывает окна; из-за раннего
-//! выхода при далёком сканере консоль не обновляет сведения о капсуле. Нет пока: взлома
-//! электромагнитом (мерзость вместо клона, без возврата биомассы), залезания на сканер при
-//! выходе (`ForciblySetClimbing`).
+//! выхода при далёком сканере консоль не обновляет сведения о капсуле. Взломать
+//! электромагнитом можно только запитанную капсулу; неудачное клонирование во взломанной
+//! (любым видом) капсуле выпускает мерзость (`MobAbomination`) с криком и не возвращает
+//! биомассу. Нет пока: залезания на сканер при выходе (`ForciblySetClimbing`).
 
 use std::collections::HashMap;
 
-use astrocore_audio::SoundSpecifier;
+use astrocore_audio::{AudioWorldExt, SoundSpecifier};
 use astrocore_console::{CVarDef, CVarFlags, ConfigWorldExt};
 use astrocore_ecs::{
     ComponentStartup, EventWorldExt, GameTime, GameWorldExt, LifecycleWorldExt, MapInit,
@@ -27,7 +28,8 @@ use astrocore_ecs::{
 };
 use astrocore_loc::EntityNameWorldExt;
 use astrocore_map::{
-    AnchorStateChanged, ContainerKind, ContainerWorldExt, Transform, TransformWorldExt,
+    AnchorStateChanged, ContainerKind, ContainerWorldExt, SpawnWorldExt, Transform,
+    TransformWorldExt,
 };
 use astrocore_net::{AppearanceWorldExt, NetEventWorldExt, NetTarget, PlayerDisconnected};
 use astrocore_physics::Fixtures;
@@ -46,9 +48,11 @@ use crate::device_linking::{
     ensure_source_ports,
 };
 use crate::drag_drop::{CanDropTarget, DragDropTarget};
+use crate::emag::{Emagged, GotEmagged, interaction_applies};
 use crate::examine::{Examined, loc};
 use crate::mind::{Mind, MindAdded};
 use crate::mobs::{MobState, MobStateComponent, MobStateWorldExt};
+use crate::popups::{PopupType, PopupWorldExt};
 use crate::power::PowerChanged;
 use crate::solution::{ReagentId, Solution};
 use crate::verbs::{GetVerbs, Verb, VerbKind};
@@ -495,6 +499,14 @@ fn end_failed_cloning(world: &mut World, pod: Entity) {
         c.cloning_progress = 0.0;
     }
     update_status(world, pod, CloningPodStatus::Idle);
+    // Взломанная капсула выпускает мерзость вместо клона.
+    let emagged = world.get::<Emagged>(pod).is_some();
+    if emagged {
+        world.play_entity(&c.scream_sound, pod, None);
+        if let Some(at) = world.coordinates(pod) {
+            let _ = world.spawn_attached(&c.mob_spawn_id, at);
+        }
+    }
     let tile = crate::spreader::entity_tile(world, pod);
     let mut blood = Solution::default();
     loop {
@@ -513,7 +525,8 @@ fn end_failed_cloning(world: &mut World, pod: Entity) {
     }
     crate::puddle::try_spill_at_entity(world, pod, &blood, true);
     let max = (c.used_biomass as f32 / 2.5) as i32;
-    if max > 1
+    if !emagged
+        && max > 1
         && let Some(at) = world.coordinates(pod)
     {
         let amount = crate::random::random(world).range(1, max);
@@ -831,6 +844,14 @@ pub fn install(world: &mut World, side: Side) {
             return;
         }
         update_status(world, being.parent, CloningPodStatus::Cloning);
+    });
+    world.subscribe::<CloningPod, GotEmagged>(|world, pod, event| {
+        if !interaction_applies(world, pod, event) || !crate::power::is_powered(world, pod) {
+            return;
+        }
+        let text = loc(world, "cloning-pod-component-upgrade-emag-requirement", &[]);
+        world.popup_entity(&text, pod, PopupType::Small);
+        event.handled = true;
     });
     world.subscribe::<CloningPod, ComponentStartup>(|world, pod, _| {
         world.ensure_container(pod, POD_CONTAINER, ContainerKind::Slot);

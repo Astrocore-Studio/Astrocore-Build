@@ -11,8 +11,10 @@
 //! Как в SS14: при потере питания закрывается окно медсканера капсулы (а не её собственное);
 //! тревога температуры тела в капсуле считается по обычным порогам.
 //!
-//! Нет пока: взлома электромагнитом (`GotEmaggedEvent`), залезания при выходе
-//! (`ForciblySetClimbing`).
+//! Взлом электромагнитом запирает капсулу навсегда (`PermaLocked`); взломать можно снова,
+//! пока она не заперта так.
+//!
+//! Нет пока: залезания при выходе (`ForciblySetClimbing`).
 
 use std::time::Duration;
 
@@ -40,6 +42,7 @@ use crate::barotrauma::{ExposedAirChanged, ExposedGetAir};
 use crate::damage::DamageableWorldExt;
 use crate::do_after::{DoAfterArgs, DoAfterDone, DoAfterWorldExt};
 use crate::drag_drop::{CanDropTarget, DragDropTarget};
+use crate::emag::{EmagType, GotEmagged};
 use crate::examine::{Examined, loc};
 use crate::fixed_point::FixedPoint2;
 use crate::gas_analyzer::{GasAnalyzerScan, GasMixEntry, gas_mix_entry};
@@ -532,6 +535,21 @@ fn on_examined(world: &mut World, pod: Entity, event: &mut Examined) {
 }
 
 fn install_server(world: &mut World) {
+    // Взлом запирает капсулу навсегда (`OnEmagged`).
+    world.subscribe::<CryoPod, GotEmagged>(|world, pod, event| {
+        if !event.kind.contains(EmagType::INTERACTION) {
+            return;
+        }
+        let Some(mut component) = world.get_mut::<CryoPod>(pod) else {
+            return;
+        };
+        if component.perma_locked && component.locked {
+            return;
+        }
+        component.perma_locked = true;
+        component.locked = true;
+        event.handled = true;
+    });
     register_tool_event::<CryoPodPryFinished>(world);
     world.subscribe::<CryoPod, ComponentInit>(|world, pod, _| {
         world.ensure_container(pod, BODY_CONTAINER, ContainerKind::Slot);

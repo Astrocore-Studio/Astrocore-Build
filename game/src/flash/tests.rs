@@ -54,6 +54,14 @@ const PROTOTYPES: &str = r#"
   - type: Item
   - type: Flash
 - type: entity
+  id: TestChargedFlash
+  components:
+  - type: Item
+  - type: Appearance
+  - type: Flash
+  - type: LimitedCharges
+    maxCharges: 2
+- type: entity
   id: TestFlashbang
   components:
   - type: FlashOnTrigger
@@ -108,4 +116,22 @@ fn flashbang_trigger_flashes_the_area() {
     world.run_tick();
     assert!(crate::trigger::trigger(&mut world, bang, None, None));
     assert!(flashed(&world, viewer));
+}
+
+#[test]
+fn charged_flash_burns_out_on_the_last_charge() {
+    let mut world = world_with(PROTOTYPES);
+    let grid = station(&mut world);
+    let user = spawn_at(&mut world, "Viewer", grid, 1, 1);
+    let flash_item = spawn_at(&mut world, "TestChargedFlash", grid, 1, 1);
+    assert!(try_use_flash_item(&mut world, flash_item, Some(user)));
+    assert!(!world.has_tag(flash_item, TRASH_TAG));
+    assert!(try_use_flash_item(&mut world, flash_item, Some(user)));
+    assert!(world.has_tag(flash_item, TRASH_TAG));
+    assert_eq!(
+        astrocore_net::AppearanceWorldExt::appearance(&world, flash_item, FLASH_VISUALS_BURNT),
+        Some(&astrocore_net::AppearanceValue::Bool(true))
+    );
+    // Пустая не срабатывает.
+    assert!(!try_use_flash_item(&mut world, flash_item, Some(user)));
 }

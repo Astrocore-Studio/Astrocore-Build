@@ -4,7 +4,8 @@
 //! не пускает, пока уровень ниже пятого. Образец — `SharedSingularitySystem`,
 //! `SingularitySystem`, `SharedEventHorizonSystem`, `EventHorizonSystem`,
 //! `GravityWellSystem`, `RandomWalkController` и `SingularityGeneratorSystem`
-//! SS14 @ 2f4a2aad.
+//! SS14 @ 2f4a2aad. Взлом генератора электромагнитом отключает защиту (сингулярность
+//! рождается и без замкнутого поля).
 //!
 //! Нет пока: искажения пространства (шейдер), радиации (её задаёт `radiation`), поглощения
 //! содержимого контейнеров по одному и сингулярности внутри контейнера.
@@ -978,6 +979,20 @@ pub fn install(world: &mut World, side: Side) {
         {
             particle_hit_generator(world, particle, event.other_entity);
         }
+    });
+    // Взлом отключает защиту генератора (`OnEmagged`).
+    world.subscribe::<SingularityGenerator, crate::emag::GotEmagged>(|world, generator, event| {
+        if !crate::emag::interaction_applies(world, generator, event) {
+            return;
+        }
+        let Some(mut g) = world.get_mut::<SingularityGenerator>(generator) else {
+            return;
+        };
+        if g.failsafe_disabled {
+            return;
+        }
+        g.failsafe_disabled = true;
+        event.handled = true;
     });
     world.subscribe::<SingularityGenerator, crate::projectiles::HitByProjectile>(
         |world, generator, event| {

@@ -19,7 +19,10 @@
 //!
 //! Цена запаса — `pricing.rs`.
 //!
-//! Нет пока: взлома электромагнитом (взломанный запас) — вместе с электромагнитом; действия
+//! Взлом электромагнитом открывает взломанный запас и снимает проверку доступа; взламывается
+//! только автомат со взломанным запасом.
+//!
+//! Нет пока: действия
 //! «выдать себе» для автомата-призрака
 //! (`VendingMachineSelfDispenseEvent`, `OpenVendingUIActionEvent`) — вместе с ролями призраков.
 
@@ -28,7 +31,8 @@ use std::collections::BTreeMap;
 use astrocore_audio::{AudioParams, AudioWorldExt, SoundSpecifier, SoundStream};
 use astrocore_data::DataNode;
 use astrocore_ecs::{
-    EventWorldExt, GameTime, GameWorldExt, LifecycleWorldExt, MapInit, RegistryWorldExt, Update,
+    ComponentStartup, EventWorldExt, GameTime, GameWorldExt, LifecycleWorldExt, MapInit,
+    RegistryWorldExt, Update,
 };
 use astrocore_light::PointLight;
 use astrocore_loc::{EntityNameWorldExt, LocArg};
@@ -47,6 +51,7 @@ use crate::activatable_ui::ActivatableUiOpenAttempt;
 use crate::damage::DamageChanged;
 use crate::destructible::Broken;
 use crate::do_after::{DoAfterArgs, DoAfterDone, DoAfterStart, DoAfterWorldExt};
+use crate::emag::{EmagType, Emagged, GotEmagged, check_flag, interaction_applies};
 use crate::emp::{EmpDisabled, EmpPulse};
 use crate::examine::loc;
 use crate::interaction::{AfterInteract, WallMount};
@@ -426,12 +431,16 @@ pub fn restock_inventory_from_prototype(world: &mut World, entity: Entity, quali
     }
 }
 
-/// Весь видимый запас (`GetAllInventory`): контрабанда — при перерезанном проводе.
+/// Весь видимый запас (`GetAllInventory`): взломанный — у взломанного автомата, контрабанда —
+/// при перерезанном проводе.
 pub fn all_inventory(world: &World, entity: Entity) -> Vec<VendingMachineInventoryEntry> {
     let Some(component) = world.get::<VendingMachine>(entity) else {
         return Vec::new();
     };
     let mut inventory = component.inventory.clone();
+    if check_flag(world, entity, EmagType::INTERACTION) {
+        inventory.extend(component.emagged_inventory.iter().cloned());
+    }
     if component.contraband {
         inventory.extend(component.contraband_inventory.iter().cloned());
     }
@@ -446,10 +455,14 @@ pub fn available_inventory(world: &World, entity: Entity) -> Vec<VendingMachineI
         .collect()
 }
 
-/// Строка запаса (`GetEntry`): контрабанда — только при перерезанном проводе.
+/// Строка запаса (`GetEntry`): взломанный запас — у взломанного (любым видом) автомата,
+/// контрабанда — только при перерезанном проводе.
 fn entry_amount(world: &World, entity: Entity, id: &str, kind: InventoryType) -> Option<u32> {
     let component = world.get::<VendingMachine>(entity)?;
     let list = match kind {
+        InventoryType::Emagged if world.get::<Emagged>(entity).is_some() => {
+            &component.emagged_inventory
+        }
         InventoryType::Contraband if component.contraband => &component.contraband_inventory,
         _ => &component.inventory,
     };
@@ -457,11 +470,13 @@ fn entry_amount(world: &World, entity: Entity, id: &str, kind: InventoryType) ->
 }
 
 fn take_one(world: &mut World, entity: Entity, id: &str, kind: InventoryType) {
+    let emagged = world.get::<Emagged>(entity).is_some();
     let Some(mut component) = world.get_mut::<VendingMachine>(entity) else {
         return;
     };
     let contraband = component.contraband;
     let list = match kind {
+        InventoryType::Emagged if emagged => &mut component.emagged_inventory,
         InventoryType::Contraband if contraband => &mut component.contraband_inventory,
         _ => &mut component.inventory,
     };
@@ -528,7 +543,7 @@ pub fn deny(world: &mut World, entity: Entity) {
     update_visuals(world, entity);
 }
 
-/// Есть ли доступ (`IsAuthorized`): сам автомат — всегда.
+/// Есть ли доступ (`IsAuthorized`): сам автомат и взломанный автомат — всегда.
 pub fn is_authorized(world: &mut World, entity: Entity, sender: Entity) -> bool {
     if entity == sender {
         return true;
@@ -536,7 +551,7 @@ pub fn is_authorized(world: &mut World, entity: Entity, sender: Entity) -> bool 
     if world.get::<crate::access::AccessReader>(entity).is_none() {
         return true;
     }
-    if crate::access::is_allowed(world, sender, entity) {
+    if crate::access::is_allowed(world, sender, entity) || world.get::<Emagged>(entity).is_some() {
         return true;
     }
     let text = loc(
@@ -956,6 +971,20 @@ pub fn install(world: &mut World, side: Side) {
     if !side.is_server() {
         return;
     }
+    // Взлом принят, только если есть взломанный запас (`OnEmagged`).
+    world.subscribe::<VendingMachine, GotEmagged>(|world, entity, event| {
+        if !interaction_applies(world, entity, event) {
+            return;
+        }
+        event.handled = world
+            .get::<VendingMachine>(entity)
+            .is_some_and(|v| !v.emagged_inventory.is_empty());
+    });
+    world.subscribe::<Emagged, ComponentStartup>(|world, entity, _| {
+        if world.get::<VendingMachine>(entity).is_some() {
+            update_ui(world, entity);
+        }
+    });
     world.subscribe::<VendingMachine, MapInit>(|world, entity, _| {
         let quality = world
             .get::<VendingMachine>(entity)

@@ -20,7 +20,8 @@
 //! своём состоянии (в SS14 клиент читает сетевой компонент), кнопка изучения не гаснет без
 //! доступа (проверка — на сервере); сервер для подключения при появлении — с меньшим
 //! номером (в SS14 — первый из множества). Нет пока: событий покупки (`GenericUnlock`,
-//! ни один прототип их не задаёт), объявления не глушатся электромагнитом (7.7), значков.
+//! ни один прототип их не задаёт), значков. Взломанная электромагнитом консоль не объявляет
+//! изученное по радио.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -43,6 +44,7 @@ use serde::{Deserialize, Serialize};
 use crate::Side;
 use crate::activatable_ui::BeforeActivatableUiOpen;
 use crate::admin_logs::{LogImpact, LogType, add_admin_log};
+use crate::emag::{EmagType, GotEmagged, check_flag, interaction_applies};
 use crate::examine::loc;
 use crate::popups::{PopupType, PopupWorldExt};
 
@@ -934,21 +936,24 @@ pub fn console_unlock(world: &mut World, console: Entity, actor: Entity, id: &st
     if !unlock_technology(world, console, id, actor) {
         return;
     }
-    let channel = world
-        .get::<ResearchConsole>(console)
-        .map(|c| c.announcement_channel.clone())
-        .unwrap_or_else(science);
-    let approver = crate::access::identity_short_info(world, actor).unwrap_or_default();
-    let message = loc(
-        world,
-        "research-console-unlock-technology-radio-broadcast",
-        &[
-            ("technology", LocArg::from(loc(world, &tech.name, &[]))),
-            ("amount", LocArg::from(tech.cost)),
-            ("approver", LocArg::from(approver)),
-        ],
-    );
-    crate::radio::send_radio_message(world, console, &message, &channel, console, false);
+    // Взломанная консоль изучает молча.
+    if !check_flag(world, console, EmagType::INTERACTION) {
+        let channel = world
+            .get::<ResearchConsole>(console)
+            .map(|c| c.announcement_channel.clone())
+            .unwrap_or_else(science);
+        let approver = crate::access::identity_short_info(world, actor).unwrap_or_default();
+        let message = loc(
+            world,
+            "research-console-unlock-technology-radio-broadcast",
+            &[
+                ("technology", LocArg::from(loc(world, &tech.name, &[]))),
+                ("amount", LocArg::from(tech.cost)),
+                ("approver", LocArg::from(approver)),
+            ],
+        );
+        crate::radio::send_radio_message(world, console, &message, &channel, console, false);
+    }
     sync_client_with_server(world, console);
     update_console_interface(world, console);
 }
@@ -1123,6 +1128,11 @@ pub fn install(world: &mut World, side: Side) {
     });
     world.subscribe::<ResearchConsole, BoundUiOpened>(|world, console, _| {
         update_console_interface(world, console)
+    });
+    world.subscribe::<ResearchConsole, GotEmagged>(|world, console, event| {
+        if interaction_applies(world, console, event) {
+            event.handled = true;
+        }
     });
     world.subscribe::<ResearchConsole, ResearchServerPointsChanged>(|world, console, _| {
         update_console_interface(world, console)

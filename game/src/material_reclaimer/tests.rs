@@ -1,4 +1,5 @@
 use astrocore_ecs::{EventWorldExt, GameWorldExt, LifecycleWorldExt, MetaData};
+use astrocore_net::AppearanceWorldExt;
 
 use super::*;
 use crate::puddle::tests::PROTOTYPES as PUDDLES;
@@ -85,6 +86,16 @@ const EXTRA: &str = r##"
   id: Person
   components:
   - type: Hands
+- type: entity
+  id: Gibber
+  components:
+  - type: Appearance
+  - type: MaterialReclaimer
+- type: entity
+  id: Victim
+  components:
+  - type: MobState
+  - type: Body
 "##;
 
 fn count(world: &mut World, prototype: &str) -> usize {
@@ -186,4 +197,35 @@ fn broken_reclaimer_cannot_be_enabled() {
     assert!(!set_reclaimer_enabled(&mut world, recycler, true));
     assert!(!can_start(&world, recycler));
     assert!(set_reclaimer_enabled(&mut world, recycler, false));
+}
+
+#[test]
+fn only_emagged_reclaimer_gibs_creatures() {
+    let (mut world, grid, user) = setup();
+    let gibber = spawn_at(&mut world, "Gibber", grid, 3, 3);
+    power(&mut world, gibber);
+    let victim = spawn_at(&mut world, "Victim", grid, 2, 3);
+    assert!(!try_start_process_item(&mut world, gibber, victim, None));
+    let mut event = crate::emag::GotEmagged::new(user, crate::emag::EmagType::INTERACTION);
+    world.raise(gibber, &mut event);
+    assert!(event.handled);
+    world.add_comp(
+        gibber,
+        crate::emag::Emagged {
+            emag_type: crate::emag::EmagType::INTERACTION,
+        },
+    );
+    assert!(can_damage_and_gib(&world, gibber, victim));
+    assert!(try_start_process_item(&mut world, gibber, victim, None));
+    for _ in 0..40 {
+        world.run_tick();
+    }
+    assert!(world.get_entity(victim).is_err() || crate::destructible::is_destroyed(&world, victim));
+    assert_eq!(
+        world.appearance(gibber, VISUALS_BLOODY),
+        Some(&astrocore_net::AppearanceValue::Bool(true))
+    );
+    // Поломка снимает взлом.
+    world.raise(gibber, &mut crate::destructible::Broken);
+    assert!(world.get::<crate::emag::Emagged>(gibber).is_none());
 }

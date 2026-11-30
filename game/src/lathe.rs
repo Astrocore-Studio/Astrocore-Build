@@ -19,15 +19,18 @@
 //! Отличие: окно получает запасы материалов в своём состоянии (в SS14 их читает клиент из
 //! сетевого `MaterialStorageComponent`). Рецепты наборов исследований (`dynamicPacks`) —
 //! открытые в базе технологий машины; машины с `LatheAnnouncing` объявляют по радио о новых
-//! рецептах. Образец добавочно — `LatheAnnouncingComponent`. Нет пока: рецептов взлома
-//! (`EmagLatheRecipes`) — вместе с электромагнитом (7.7); значков рецептов в окне.
+//! рецептах. Образец добавочно — `LatheAnnouncingComponent`. Взломанная электромагнитом
+//! машина с `EmagLatheRecipes` открывает рецепты взлома (постоянные и открытые в базе
+//! технологий); при сборе недоступных они есть всегда. Нет пока: значков рецептов в окне.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use astrocore_audio::{AudioWorldExt, SoundSpecifier};
 use astrocore_data::DataNode;
-use astrocore_ecs::{EventWorldExt, GameTime, GameWorldExt, MapInit, RegistryWorldExt, Update};
+use astrocore_ecs::{
+    ComponentStartup, EventWorldExt, GameTime, GameWorldExt, MapInit, RegistryWorldExt, Update,
+};
 use astrocore_loc::{EntityNameWorldExt, LocArg};
 use astrocore_map::{ContainerWorldExt, SpawnWorldExt, TileCoord, Transform, TransformWorldExt};
 use astrocore_net::AppearanceWorldExt;
@@ -42,6 +45,7 @@ use serde::{Deserialize, Serialize};
 use crate::Side;
 use crate::activatable_ui::BeforeActivatableUiOpen;
 use crate::admin_logs::{LogImpact, LogType, add_admin_log};
+use crate::emag::{EmagType, Emagged, GotEmagged, check_flag, interaction_applies};
 use crate::examine::{Examined, loc};
 use crate::fixed_point::FixedPoint2;
 use crate::materials::{self, GetMaterialWhitelist, MaterialAmountChanged};
@@ -165,6 +169,17 @@ pub struct LatheHeatProducing {
     pub energy_per_second: f32,
     #[serde(default)]
     pub next_second: f64,
+}
+
+/// Рецепты взломанной машины (`EmagLatheRecipesComponent`): наборы, которые открывает взлом
+/// электромагнитом.
+#[derive(Component, Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EmagLatheRecipes {
+    #[serde(default)]
+    pub emag_dynamic_packs: Vec<String>,
+    #[serde(default)]
+    pub emag_static_packs: Vec<String>,
 }
 
 /// Собрать доступные рецепты (`LatheGetRecipesEvent`). На машине.
@@ -1011,6 +1026,7 @@ pub fn install(world: &mut World, side: Side) {
     world.register_data_component::<Lathe>();
     world.register_data_component::<LatheAnnouncing>();
     world.register_data_component::<LatheHeatProducing>();
+    world.register_data_component::<EmagLatheRecipes>();
     world.register_ui_message::<LatheQueueRecipe>();
     world.register_ui_message::<LatheSyncRequest>();
     world.register_ui_message::<LatheDeleteRequest>();
@@ -1090,6 +1106,45 @@ pub fn install(world: &mut World, side: Side) {
             add_recipes_from_dynamic_packs(lathe_recipes(world), event, &unlocked, &packs);
         },
     );
+    world.subscribe::<EmagLatheRecipes, GotEmagged>(|world, lathe, event| {
+        if interaction_applies(world, lathe, event) {
+            event.handled = true;
+        }
+    });
+    // Рецепты взлома — у взломанной машины или при сборе недоступных (`GetEmagLatheRecipes`).
+    world.subscribe::<EmagLatheRecipes, LatheGetRecipes>(|world, lathe, event| {
+        if lathe != event.lathe {
+            return;
+        }
+        if !event.get_unavailable && !check_flag(world, lathe, EmagType::INTERACTION) {
+            return;
+        }
+        let Some(component) = world.get::<EmagLatheRecipes>(lathe).cloned() else {
+            return;
+        };
+        add_recipes_from_packs(
+            lathe_recipes(world),
+            &mut event.recipes,
+            &component.emag_static_packs,
+        );
+        let Some(unlocked) = world
+            .get::<crate::research::TechnologyDatabase>(lathe)
+            .map(|db| db.unlocked_recipes.iter().cloned().collect::<BTreeSet<_>>())
+        else {
+            return;
+        };
+        add_recipes_from_dynamic_packs(
+            lathe_recipes(world),
+            event,
+            &unlocked,
+            &component.emag_dynamic_packs,
+        );
+    });
+    world.subscribe::<Emagged, ComponentStartup>(|world, entity, _| {
+        if world.get::<Lathe>(entity).is_some() {
+            update_user_interface_state(world, entity);
+        }
+    });
     world.subscribe::<Lathe, crate::research::TechnologyDatabaseModified>(|world, lathe, _| {
         update_user_interface_state(world, lathe)
     });

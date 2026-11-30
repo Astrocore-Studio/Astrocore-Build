@@ -13,7 +13,10 @@
 //! Воздушная тревога шлёт уровень на порт своего состояния (`AirDanger`, `AirWarning`,
 //! `AirNormal`): высокий на новый, низкий на прежний.
 //!
-//! Нет пока: провода «паника» (`AirAlarmPanicWire`), взлома электромагнитом, пульта тревог станции.
+//! Взломанная электромагнитом пожарная тревога навсегда кричит «взломана» и больше не
+//! принимает тревог сети.
+//!
+//! Нет пока: провода «паника» (`AirAlarmPanicWire`), пульта тревог станции.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -1331,6 +1334,17 @@ pub fn install(world: &mut World, side: Side) {
     );
 
     // Пожарная тревога: рукой включить или сбросить (`OnInteractHand`).
+    // Взлом навсегда включает тревогу «взломана» и отключает приём тревог (`OnEmagged`).
+    world.subscribe::<FireAlarm, crate::emag::GotEmagged>(|world, entity, event| {
+        if !crate::emag::interaction_applies(world, entity, event)
+            || world.get::<AtmosAlarmable>(entity).is_none()
+        {
+            return;
+        }
+        force_alert(world, entity, AtmosAlarmType::Emagged);
+        astrocore_ecs::LifecycleWorldExt::remove_comp::<AtmosAlarmable>(world, entity);
+        event.handled = true;
+    });
     world.subscribe::<FireAlarm, crate::interaction::InteractHand>(|world, entity, event| {
         if !crate::interaction::InteractionWorldExt::in_range_unobstructed(
             world,
