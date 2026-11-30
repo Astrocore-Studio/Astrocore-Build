@@ -250,16 +250,7 @@ impl TileReactionKind for Pry {
         _: &[ReagentData],
     ) -> FixedPoint2 {
         if tile.tile.type_id != 0 {
-            let name = world
-                .get_resource::<astrocore_map::TileDefinitions>()
-                .and_then(|d| d.get(tile.tile.type_id))
-                .map(|d| d.id.clone());
-            let can_crowbar = name
-                .and_then(|n| crate::floor_tile::tile_def(world, &n))
-                .is_some_and(|d| d.deconstruct_tools.iter().any(|t| t == "Prying"));
-            if can_crowbar {
-                crate::floor_tile::deconstruct_tile(world, tile.grid, tile.coord, true);
-            }
+            crate::floor_tile::pry_tile(world, tile.grid, tile.coord);
         }
         volume
     }

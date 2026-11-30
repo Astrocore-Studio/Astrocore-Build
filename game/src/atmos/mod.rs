@@ -1201,6 +1201,25 @@ pub fn modify_tile_mixture<R>(
     Some(result)
 }
 
+/// Соседние клетки, с которыми клетка делит воздух (`GetAdjacentTileMixtures`): только с
+/// воздухом.
+pub fn adjacent_tiles(world: &World, grid: Entity, coord: TileCoord) -> Vec<TileCoord> {
+    let Some(atmos) = world.get::<GridAtmosphere>(grid) else {
+        return Vec::new();
+    };
+    let Some(index) = atmos.tile_index(coord) else {
+        return Vec::new();
+    };
+    atmos
+        .tile(index)
+        .adjacent
+        .iter()
+        .flatten()
+        .filter(|a| atmos.tile(**a).air.is_some())
+        .map(|a| atmos.tile(*a).coord)
+        .collect()
+}
+
 /// Клетка — космос (`IsTileSpace`).
 pub fn is_tile_space(world: &World, grid: Entity, coord: TileCoord) -> bool {
     world

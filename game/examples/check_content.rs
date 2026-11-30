@@ -276,26 +276,51 @@ fn main() -> Result<(), String> {
             nodes.len()
         ));
     }
-    // Триггеры узлов: все компоненты XAT разобраны.
-    let mut triggers = 0;
-    let mut unparsed = BTreeSet::new();
-    for prototype in world.resource::<Prototypes>().entities() {
-        let xat: Vec<_> = prototype
-            .components
-            .iter()
-            .filter(|c| c.name.starts_with("XAT"))
-            .collect();
-        if xat.is_empty() {
-            continue;
-        }
-        triggers += 1;
-        for component in xat {
-            if component.parsed.is_none() {
-                unparsed.insert(component.name.to_string());
+    // Триггеры и эффекты узлов: все компоненты XAT и XAE разобраны; компоненты, которые
+    // эффекты добавляют артефакту, ещё не перенесённые в Astrocore, — списком.
+    for prefix in ["XAT", "XAE"] {
+        let mut count = 0;
+        let mut unparsed = BTreeSet::new();
+        let mut not_ported = BTreeSet::new();
+        for prototype in world.resource::<Prototypes>().entities() {
+            let own: Vec<_> = prototype
+                .components
+                .iter()
+                .filter(|c| c.name.starts_with(prefix))
+                .collect();
+            if own.is_empty() {
+                continue;
+            }
+            count += 1;
+            for component in own {
+                if component.parsed.is_none() {
+                    unparsed.insert(component.name.to_string());
+                }
+                if let Some(list) = component.node.get("components").and_then(|n| n.as_seq()) {
+                    for entry in list {
+                        let name = entry.get("type").and_then(|t| t.as_str()).unwrap_or("?");
+                        match world
+                            .resource::<astrocore_ecs::ComponentRegistry>()
+                            .get(name)
+                        {
+                            None => {
+                                not_ported.insert(name.to_owned());
+                            }
+                            Some(info) => {
+                                if let Err(error) = info.parse(entry) {
+                                    unparsed.insert(format!("{name}: {error}"));
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
+        println!("Узлы ксеноартефактов {prefix}: прототипов {count}, не разобраны: {unparsed:?}");
+        if !not_ported.is_empty() {
+            println!("  добавляемые компоненты не перенесены: {not_ported:?}");
+        }
     }
-    println!("Триггеры ксеноартефактов: прототипов {triggers}, не разобраны: {unparsed:?}");
     println!("Ксеноартефакты: прототипов {}", artifacts.len());
     for line in node_counts {
         println!("  {line}");

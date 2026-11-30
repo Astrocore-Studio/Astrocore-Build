@@ -198,6 +198,17 @@ pub fn replace_tile(
     true
 }
 
+/// Вскрыть тайл ломом (`TileSystem.PryTile`): только тайл, снимаемый ломом.
+pub fn pry_tile(world: &mut World, grid: Entity, cell: TileCoord) -> bool {
+    let current = tile_name(world, grid, cell);
+    if current == astrocore_map::SPACE_TILE {
+        return false;
+    }
+    let can_crowbar = tile_def(world, &current)
+        .is_some_and(|d| d.deconstruct_tools.iter().any(|t| t == "Prying"));
+    can_crowbar && deconstruct_tile(world, grid, cell, true)
+}
+
 /// Снять тайл: выпадает его предмет, открывается слой ниже (`DeconstructTile`).
 pub fn deconstruct_tile(
     world: &mut World,
