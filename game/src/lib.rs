@@ -36,6 +36,8 @@ pub mod bwoink;
 pub mod cables;
 pub mod cargo;
 pub mod cargo_orders;
+#[cfg(feature = "client")]
+pub mod cargo_ui;
 pub mod character_editor;
 pub mod chat;
 pub mod chem_machines;

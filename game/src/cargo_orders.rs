@@ -387,6 +387,14 @@ pub struct CargoConsoleInterfaceState {
     /// Баланс счёта консоли (в SS14 окно читает счета станции).
     pub balance: i32,
     pub account: String,
+    /// Остальные счета станции — куда переводить (в SS14 окно читает счета станции).
+    pub other_accounts: Vec<String>,
+    /// Поля консоли (в SS14 окно читает компонент консоли).
+    pub transfer_limit: f32,
+    pub transfer_unbounded: bool,
+    pub mode: CargoOrderConsoleMode,
+    /// Когда снова можно снять или перевести, секунды игры.
+    pub next_account_action_time: f64,
 }
 
 /// Состояние окна продажи (`CargoPalletConsoleInterfaceState`).
@@ -579,6 +587,20 @@ pub fn update_order_state(world: &mut World, console: Entity) {
         products: available_products(world, console),
         balance: balance(world, station, &component.account),
         account: component.account.clone(),
+        other_accounts: world
+            .get::<StationBankAccount>(station)
+            .map(|b| {
+                b.accounts
+                    .keys()
+                    .filter(|a| **a != component.account)
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default(),
+        transfer_limit: component.transfer_limit(),
+        transfer_unbounded: component.transfer_unbounded,
+        mode: component.mode,
+        next_account_action_time: component.next_account_action_time,
     };
     world.set_ui_state(console, ORDERS_UI_KEY, &state);
 }
