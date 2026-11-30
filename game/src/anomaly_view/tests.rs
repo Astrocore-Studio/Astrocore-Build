@@ -22,3 +22,19 @@ fn scanner_window_counts_down() {
     assert_eq!(lines.len(), 3);
     assert!(lines[2].starts_with("anomaly-scanner-pulse-timer"));
 }
+
+#[test]
+fn generator_window_shows_charges_and_readiness() {
+    let world = crate::testing::world_with("");
+    let state = AnomalyGeneratorState {
+        cooldown_end_time: 100.0,
+        fuel_amount: 3000,
+        fuel_cost: 1500,
+    };
+    let (lines, ready) = generator_lines(&world, &state, 40.0);
+    assert!(!ready);
+    assert_eq!(lines.len(), 3);
+    assert!(lines[1].starts_with("anomaly-generator-cooldown"));
+    let (_, ready) = generator_lines(&world, &state, 101.0);
+    assert!(ready);
+}
