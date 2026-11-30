@@ -22,6 +22,7 @@ pub mod alert_level;
 pub mod alerts;
 pub mod ame;
 pub mod anchorable;
+pub mod anomaly;
 pub mod atmos;
 pub mod atmos_alarms;
 pub mod atmos_devices;
@@ -262,6 +263,8 @@ pub mod alarm_visuals;
 pub mod alert_level_view;
 #[cfg(feature = "client")]
 pub mod alerts_ui;
+#[cfg(feature = "client")]
+pub mod anomaly_view;
 #[cfg(feature = "client")]
 pub mod body_visuals;
 #[cfg(feature = "client")]
@@ -626,6 +629,7 @@ pub fn install_content(world: &mut World, side: Side) {
     lathe::install(world, side);
     research_disk::install(world, side);
     blueprint::install(world, side);
+    anomaly::install(world, side);
     tile_reaction_kinds::install(world, side);
     stamina::install(world, side);
     electrocution::install(world, side);

@@ -251,7 +251,9 @@ pub fn command_flags(command: &str) -> Option<&'static [u32]> {
         | "launchemergencyshuttle"
         | "delayroundend"
         | "setalertlevel"
-        | "faxui" => &[FUN],
+        | "faxui"
+        | "pulseanomaly"
+        | "supercriticalanomaly" => &[FUN],
         "addgas" | "echo" | "appraisegrid" => &[DEBUG],
         "ban" | "pardon" | "banlist" => &[BAN],
         "adminlogs" => &[LOGS],
