@@ -221,6 +221,35 @@ fn main() -> Result<(), String> {
         println!("  {problem}");
     }
 
+    // Технологии: дисциплины, предпосылки, рецепты.
+    let research = astrocore_game::research::research_prototypes(&mut world).clone();
+    let recipes = astrocore_game::lathe::lathe_recipes(&mut world).clone();
+    let mut problems: Vec<String> = Vec::new();
+    for tech in &research.technologies {
+        if !research.disciplines.contains_key(&tech.discipline) {
+            problems.push(format!("{}: нет дисциплины {}", tech.id, tech.discipline));
+        }
+        for prereq in &tech.technology_prerequisites {
+            if !research.by_id.contains_key(prereq) {
+                problems.push(format!("{}: нет предпосылки {prereq}", tech.id));
+            }
+        }
+        for recipe in &tech.recipe_unlocks {
+            if !recipes.recipes.contains_key(recipe) {
+                problems.push(format!("{}: нет рецепта {recipe}", tech.id));
+            }
+        }
+    }
+    println!(
+        "Исследования: технологий {}, дисциплин {}, ошибок {}",
+        research.technologies.len(),
+        research.disciplines.len(),
+        problems.len()
+    );
+    for problem in problems.iter().take(10) {
+        println!("  {problem}");
+    }
+
     // Астероиды и мусор магнита утиля — на своих гридах.
     let started = Instant::now();
     let mut lines = Vec::new();

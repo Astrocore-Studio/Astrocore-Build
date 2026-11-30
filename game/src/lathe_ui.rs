@@ -6,8 +6,9 @@
 //! `RecipeControl`, `QueuedRecipeControl`, `MaterialStorageControl`, `MaterialDisplay`
 //! клиента SS14 @ 2f4a2aad.
 //!
-//! Отличие: подсказка рецепта показана строкой под ним (подсказок по наведению нет);
-//! значков рецептов и кнопки списка серверов исследований пока нет.
+//! Кнопка списка серверов исследований — у машин с наборами исследований. Отличие:
+//! подсказка рецепта показана строкой под ним (подсказок по наведению нет); значков
+//! рецептов пока нет.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -347,6 +348,22 @@ fn window(
     );
     spawn_label(commands, top, style, &text(world, "lathe-menu-amount", &[]));
     input(commands, top, style, &menu, lathe, LatheField::Amount, "1");
+    // Список серверов — только у машин с рецептами исследований.
+    if world
+        .get::<crate::lathe::Lathe>(lathe)
+        .is_some_and(|l| !l.dynamic_packs.is_empty())
+    {
+        button(
+            commands,
+            top,
+            style,
+            &text(world, "lathe-menu-server-list", &[]),
+            true,
+            UiAction::new(move |world| {
+                world.send_ui_message(lathe, UI_KEY, &crate::research::ConsoleServerSelection);
+            }),
+        );
+    }
     let filters = row(commands, content);
     spawn_label(
         commands,

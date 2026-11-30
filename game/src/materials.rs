@@ -12,7 +12,7 @@
 //! SS14 — первого в записи).
 //!
 //! Нет пока: выпадения материалов при разборке машины (`MachineDeconstructedEvent`) — вместе с
-//! машинами и платами; обновления белого списка от исследований — вместе с исследованиями.
+//! машинами и платами. Белый список обновляется и при изменении базы технологий.
 
 use std::collections::BTreeMap;
 
@@ -598,6 +598,9 @@ pub fn install(world: &mut World, side: Side) {
         event.handled = try_insert_material_entity(world, event.user, event.used, entity);
     });
     world.subscribe_net_event::<EjectMaterial>(on_eject);
+    world.subscribe::<MaterialStorage, crate::research::TechnologyDatabaseModified>(
+        |world, entity, _| update_material_whitelist(world, entity),
+    );
     world.add_game_systems(Update, update);
 }
 

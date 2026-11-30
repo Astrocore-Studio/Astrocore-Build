@@ -17,9 +17,10 @@
 //! вниз, так что машина со скидкой списывает чуть меньше, чем проверяет; при отмене текущей
 //! печати возвращается цена одного предмета, хотя его партия могла уже уйти из очереди.
 //! Отличие: окно получает запасы материалов в своём состоянии (в SS14 их читает клиент из
-//! сетевого `MaterialStorageComponent`). Нет пока: объявлений по радио об открытых рецептах
-//! (`LatheAnnouncing`) и рецептов из базы технологий — вместе с исследованиями; рецептов
-//! взлома (`EmagLatheRecipes`) — вместе с электромагнитом (7.7); значков рецептов в окне.
+//! сетевого `MaterialStorageComponent`). Рецепты наборов исследований (`dynamicPacks`) —
+//! открытые в базе технологий машины; машины с `LatheAnnouncing` объявляют по радио о новых
+//! рецептах. Образец добавочно — `LatheAnnouncingComponent`. Нет пока: рецептов взлома
+//! (`EmagLatheRecipes`) — вместе с электромагнитом (7.7); значков рецептов в окне.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
@@ -134,6 +135,19 @@ pub struct Lathe {
     pub time_multiplier: f32,
     #[serde(default = "one_f32")]
     pub material_use_multiplier: f32,
+}
+
+/// Объявлять по радио о новых рецептах (`LatheAnnouncingComponent`).
+#[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LatheAnnouncing {
+    pub channels: Vec<String>,
+    #[serde(default = "five_items")]
+    pub maximum_items: usize,
+}
+
+fn five_items() -> usize {
+    5
 }
 
 /// Идёт печать (`LatheProducingComponent`). Секунды.
@@ -942,8 +956,60 @@ fn update(world: &mut World) {
     produce_heat(world);
 }
 
+/// Объявить новые рецепты по радио (`OnTechnologyDatabaseModified`): не больше
+/// `maximum_items` названий, остальные — числом.
+fn announce_recipes(world: &mut World, lathe: Entity, newly: &[String]) {
+    let Some(announcing) = world.get::<LatheAnnouncing>(lathe).cloned() else {
+        return;
+    };
+    if world.get::<Lathe>(lathe).is_none() {
+        return;
+    }
+    let potential = available_recipes(world, lathe, false);
+    let mut names = Vec::new();
+    for id in newly {
+        if !potential.contains(id) {
+            continue;
+        }
+        let Some(recipe) = recipe(world, id) else {
+            continue;
+        };
+        let item = recipe_name(world, &recipe);
+        names.push(loc(
+            world,
+            "lathe-unlock-recipe-radio-broadcast-item",
+            &[("item", LocArg::from(item))],
+        ));
+    }
+    if names.is_empty() {
+        return;
+    }
+    let message = if names.len() > announcing.maximum_items {
+        let items = crate::tools::format_list(world, &names[..announcing.maximum_items]);
+        loc(
+            world,
+            "lathe-unlock-recipe-radio-broadcast-overflow",
+            &[
+                ("items", LocArg::from(items)),
+                ("count", LocArg::from(names.len())),
+            ],
+        )
+    } else {
+        let items = crate::tools::format_list(world, &names);
+        loc(
+            world,
+            "lathe-unlock-recipe-radio-broadcast",
+            &[("items", LocArg::from(items))],
+        )
+    };
+    for channel in &announcing.channels {
+        crate::radio::send_radio_message(world, lathe, &message, channel, lathe, false);
+    }
+}
+
 pub fn install(world: &mut World, side: Side) {
     world.register_data_component::<Lathe>();
+    world.register_data_component::<LatheAnnouncing>();
     world.register_data_component::<LatheHeatProducing>();
     world.register_ui_message::<LatheQueueRecipe>();
     world.register_ui_message::<LatheSyncRequest>();
@@ -1007,6 +1073,35 @@ pub fn install(world: &mut World, side: Side) {
     world.subscribe::<Lathe, BoundUiMessage<LatheAbortFabrication>>(|world, lathe, event| {
         let actor = event.actor;
         abort_fabrication(world, lathe, Some(actor));
+    });
+    // Рецепты исследований — из базы технологий самой машины (`OnGetRecipes`).
+    world.subscribe::<crate::research::TechnologyDatabase, LatheGetRecipes>(
+        |world, entity, event| {
+            if entity != event.lathe {
+                return;
+            }
+            let Some(unlocked) = world
+                .get::<crate::research::TechnologyDatabase>(entity)
+                .map(|db| db.unlocked_recipes.iter().cloned().collect::<BTreeSet<_>>())
+            else {
+                return;
+            };
+            let packs = event.dynamic_packs.clone();
+            add_recipes_from_dynamic_packs(lathe_recipes(world), event, &unlocked, &packs);
+        },
+    );
+    world.subscribe::<Lathe, crate::research::TechnologyDatabaseModified>(|world, lathe, _| {
+        update_user_interface_state(world, lathe)
+    });
+    world.subscribe::<LatheAnnouncing, crate::research::TechnologyDatabaseModified>(
+        |world, lathe, event| {
+            if let Some(newly) = event.newly_unlocked_recipes.clone() {
+                announce_recipes(world, lathe, &newly);
+            }
+        },
+    );
+    world.subscribe::<Lathe, crate::research::ResearchRegistrationChanged>(|world, lathe, _| {
+        update_user_interface_state(world, lathe)
     });
     world.add_game_systems(Update, update);
 }

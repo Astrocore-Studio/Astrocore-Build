@@ -1,0 +1,292 @@
+//! Окна исследований на клиенте. Консоль: очки, главная дисциплина, уровни дисциплин,
+//! карточки текущих технологий (уровень, цена, что открывает, кнопка «изучить» — если
+//! хватает очков), доступные и изученные технологии, кнопка списка серверов. Выбор сервера:
+//! серверы грида (номер и имя), выбранный отмечен; нажатие на выбранный — отключиться.
+//! Образец — `ResearchConsoleBoundUserInterface`, `ResearchConsoleMenu`,
+//! `TechnologyCardControl`, `MiniTechnologyCardControl`, `ResearchClientBoundUserInterface`,
+//! `ResearchClientServerSelectionMenu` клиента SS14 @ 2f4a2aad.
+//!
+//! Отличие: кнопка изучения не гаснет без доступа (проверка — на сервере), значков
+//! технологий и дисциплин пока нет.
+
+use astrocore_client::{UiAction, UiStyle, WindowKinds, spawn_label};
+use astrocore_loc::LocArg;
+use astrocore_ui::{OpenUi, UiWorldExt};
+use bevy::prelude::*;
+use bevy_ecs::world::World as GameWorld;
+
+use crate::cargo_ui::{button, column, row, text};
+use crate::examine::loc;
+use crate::research::{
+    CLIENT_UI_KEY, CONSOLE_UI_KEY, ConsoleServerSelection, ConsoleUnlockTechnology,
+    ResearchClientServerDeselected, ResearchClientServerSelected, ResearchClientState,
+    ResearchConsoleState, Technology, TechnologyDatabase, available_technologies,
+    highest_discipline_tier, research_prototypes_of, technology_description,
+};
+
+const CONSOLE_KIND: &str = "ResearchConsoleBoundUserInterface";
+const CLIENT_KIND: &str = "ResearchClientBoundUserInterface";
+const DIM: Color = Color::srgb(0.6, 0.6, 0.65);
+
+/// Цвет `#rrggbb` дисциплины.
+pub fn parse_color(hex: &str) -> Option<Color> {
+    let hex = hex.trim().trim_start_matches('#');
+    if hex.len() < 6 {
+        return None;
+    }
+    let channel = |i: usize| u8::from_str_radix(hex.get(i..i + 2)?, 16).ok();
+    Some(Color::srgb_u8(channel(0)?, channel(2)?, channel(4)?))
+}
+
+fn lines(commands: &mut Commands, parent: Entity, style: &UiStyle, list: &[String]) {
+    for line in list {
+        commands
+            .spawn((
+                ChildOf(parent),
+                style.text(crate::examine::strip_markup(line), 12.0),
+            ))
+            .insert(TextColor(DIM));
+    }
+}
+
+/// Название технологии.
+pub fn technology_name(world: &GameWorld, technology: &Technology) -> String {
+    loc(world, &technology.name, &[])
+}
+
+/// Уровни дисциплин для окна (`UpdateInformationPanel`): без нулевых.
+pub fn tier_lines(world: &GameWorld, database: &TechnologyDatabase) -> Vec<String> {
+    let protos = research_prototypes_of(world);
+    database
+        .supported_disciplines
+        .iter()
+        .filter_map(|id| {
+            let discipline = protos.disciplines.get(id)?;
+            let tier = highest_discipline_tier(&protos, database, discipline);
+            (tier != 0).then(|| {
+                let name = loc(world, &discipline.name, &[]);
+                let tier = text(
+                    world,
+                    "research-console-tier-info-small",
+                    &[("tier", LocArg::from(tier))],
+                );
+                format!("{name}{tier}")
+            })
+        })
+        .collect()
+}
+
+fn console_window(
+    commands: &mut Commands,
+    content: Entity,
+    ui: &OpenUi,
+    world: &GameWorld,
+    style: &UiStyle,
+) {
+    let console = ui.entity;
+    let Some(state) = ui.state::<ResearchConsoleState>() else {
+        return;
+    };
+    let protos = research_prototypes_of(world);
+    let top = row(commands, content);
+    spawn_label(
+        commands,
+        top,
+        style,
+        &text(
+            world,
+            "research-console-menu-research-points-text",
+            &[("points", LocArg::from(state.points))],
+        ),
+    );
+    button(
+        commands,
+        top,
+        style,
+        &text(world, "research-console-menu-server-selection-button", &[]),
+        true,
+        UiAction::new(move |world| {
+            world.send_ui_message(console, CONSOLE_UI_KEY, &ConsoleServerSelection);
+        }),
+    );
+    let Some(database) = state.database else {
+        return;
+    };
+    let (discipline, color) = match database
+        .main_discipline
+        .as_ref()
+        .and_then(|d| protos.disciplines.get(d))
+    {
+        Some(d) => (loc(world, &d.name, &[]), d.color.clone()),
+        None => (
+            loc(world, "research-discipline-none", &[]),
+            "gray".to_owned(),
+        ),
+    };
+    spawn_label(
+        commands,
+        content,
+        style,
+        &text(
+            world,
+            "research-console-menu-main-discipline",
+            &[
+                ("name", LocArg::from(discipline)),
+                ("color", LocArg::from(color)),
+            ],
+        ),
+    );
+    let tiers = row(commands, content);
+    for line in tier_lines(world, &database) {
+        spawn_label(commands, tiers, style, &line);
+    }
+
+    // Карточки.
+    let cards = row(commands, content);
+    for id in &database.current_technology_cards {
+        let Some(technology) = protos.by_id.get(id).cloned() else {
+            continue;
+        };
+        let card = column(commands, cards);
+        let label = commands
+            .spawn((
+                ChildOf(card),
+                style.text(technology_name(world, &technology), 14.0),
+            ))
+            .id();
+        if let Some(color) = protos
+            .disciplines
+            .get(&technology.discipline)
+            .and_then(|d| parse_color(&d.color))
+        {
+            commands.entity(label).insert(TextColor(color));
+        }
+        let mut description = technology_description(world, &technology, true, true, false);
+        description.retain(|l| !l.is_empty());
+        lines(commands, card, style, &description);
+        let id = technology.id.clone();
+        button(
+            commands,
+            card,
+            style,
+            &text(world, "research-console-menu-server-research-button", &[]),
+            state.points >= technology.cost,
+            UiAction::new(move |world| {
+                world.send_ui_message(
+                    console,
+                    CONSOLE_UI_KEY,
+                    &ConsoleUnlockTechnology { id: id.clone() },
+                );
+            }),
+        );
+    }
+
+    // Доступные и изученные.
+    spawn_label(
+        commands,
+        content,
+        style,
+        &text(world, "research-console-available-text", &[]),
+    );
+    let available = column(commands, content);
+    for technology in available_technologies(&protos, &database) {
+        let line = row(commands, available);
+        spawn_label(commands, line, style, &technology_name(world, &technology));
+        let cost = text(
+            world,
+            "research-console-cost",
+            &[("amount", LocArg::from(technology.cost))],
+        );
+        commands
+            .spawn((ChildOf(line), style.text(cost, 12.0)))
+            .insert(TextColor(DIM));
+    }
+    spawn_label(
+        commands,
+        content,
+        style,
+        &text(world, "research-console-unlocked-text", &[]),
+    );
+    let unlocked = column(commands, content);
+    for technology in database
+        .unlocked_technologies
+        .iter()
+        .filter_map(|id| protos.by_id.get(id))
+    {
+        commands
+            .spawn((
+                ChildOf(unlocked),
+                style.text(technology_name(world, technology), 13.0),
+            ))
+            .insert(TextColor(DIM));
+    }
+}
+
+/// Строки серверов (`Populate`): текст и выбран ли.
+pub fn server_entries(world: &GameWorld, state: &ResearchClientState) -> Vec<(String, i32, bool)> {
+    (0..state.server_count.max(0) as usize)
+        .filter_map(|i| {
+            let id = *state.server_ids.get(i)?;
+            let name = state.server_names.get(i)?.clone();
+            let label = text(
+                world,
+                "research-client-server-selection-menu-server-entry-text",
+                &[("id", LocArg::from(id)), ("serverName", LocArg::from(name))],
+            );
+            Some((label, id, id == state.selected_server_id))
+        })
+        .collect()
+}
+
+fn client_window(
+    commands: &mut Commands,
+    content: Entity,
+    ui: &OpenUi,
+    world: &GameWorld,
+    style: &UiStyle,
+) {
+    let client = ui.entity;
+    let Some(state) = ui.state::<ResearchClientState>() else {
+        return;
+    };
+    let list = column(commands, content);
+    for (label, id, selected) in server_entries(world, &state) {
+        let shown = if selected {
+            format!("[{label}]")
+        } else {
+            label
+        };
+        button(
+            commands,
+            list,
+            style,
+            &shown,
+            true,
+            UiAction::new(move |world| {
+                if selected {
+                    world.send_ui_message(client, CLIENT_UI_KEY, &ResearchClientServerDeselected);
+                } else {
+                    world.send_ui_message(
+                        client,
+                        CLIENT_UI_KEY,
+                        &ResearchClientServerSelected { server_id: id },
+                    );
+                }
+            }),
+        );
+    }
+}
+
+/// Окна исследований.
+pub struct ResearchUiPlugin;
+
+impl Plugin for ResearchUiPlugin {
+    fn build(&self, app: &mut App) {
+        let mut kinds = app.world_mut().resource_mut::<WindowKinds>();
+        kinds.register(CONSOLE_KIND, console_window);
+        kinds.register(CLIENT_KIND, client_window);
+    }
+}
+
+#[cfg(test)]
+mod tests;

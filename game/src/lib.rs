@@ -182,6 +182,7 @@ pub mod reagent_dispenser;
 pub mod reagent_grinder;
 pub mod reagent_speed;
 pub mod reflect;
+pub mod research;
 pub mod respawn;
 pub mod respiration;
 pub mod return_to_body;
@@ -367,6 +368,8 @@ pub mod reagent_dispenser_ui;
 pub mod reagent_grinder_ui;
 #[cfg(feature = "client")]
 pub mod records_ui;
+#[cfg(feature = "client")]
+pub mod research_ui;
 #[cfg(feature = "client")]
 pub mod return_to_body_ui;
 #[cfg(feature = "client")]
@@ -617,6 +620,7 @@ pub fn install_content(world: &mut World, side: Side) {
     fulton::install(world, side);
     materials::install(world, side);
     reagent_speed::install(world);
+    research::install(world, side);
     lathe::install(world, side);
     tile_reaction_kinds::install(world, side);
     stamina::install(world, side);
