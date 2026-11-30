@@ -142,6 +142,7 @@ pub mod mouse_rotator;
 pub mod movement_mod;
 pub mod movement_speed;
 pub mod multipart;
+pub mod name_identifier;
 pub mod name_modifier;
 pub mod network_configurator;
 pub mod node_container;
@@ -564,6 +565,7 @@ pub fn install_content(world: &mut World, side: Side) {
     smoke::install(world, side);
     drunk::install(world, side);
     name_modifier::install(world, side);
+    name_identifier::install(world, side);
     transformable_container::install(world, side);
     shakeable::install(world, side);
     pressurized_solution::install(world, side);
