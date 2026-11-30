@@ -358,6 +358,19 @@ impl Solution {
         ignore_data: bool,
         preserve_order: bool,
     ) -> FixedPoint2 {
+        self.remove_reagent_collect(id, quantity, ignore_data, preserve_order, None)
+    }
+
+    /// Убрать реагент и записать, что именно убрано (`removedReagents`): каждый вариант
+    /// данных отдельно.
+    pub fn remove_reagent_collect(
+        &mut self,
+        id: &ReagentId,
+        quantity: FixedPoint2,
+        ignore_data: bool,
+        preserve_order: bool,
+        mut removed_reagents: Option<&mut Vec<(ReagentId, FixedPoint2)>>,
+    ) -> FixedPoint2 {
         if quantity <= FixedPoint2::ZERO {
             return FixedPoint2::ZERO;
         }
@@ -387,6 +400,11 @@ impl Solution {
             let split = FixedPoint2::from_cents(
                 (i64::from(quantity.0) * i64::from(current.0) / total) as i32,
             );
+            if split > FixedPoint2::ZERO
+                && let Some(list) = removed_reagents.as_deref_mut()
+            {
+                list.push((self.contents[index].0.clone(), current.min(split)));
+            }
             let left = current - split;
             if left <= FixedPoint2::ZERO {
                 if preserve_order {

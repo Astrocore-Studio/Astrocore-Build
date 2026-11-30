@@ -7,9 +7,12 @@
 //! раствору, звучит и пишется в журнал; продукты добавляют в очередь свои реакции. Не больше
 //! 20 проходов. Здесь же — эффекты температуры раствора. Образец — `ChemicalReactionSystem`,
 //! `ReactionPrototype`, `ReactantInfo`, `ReactionMixerComponent`, `ReactionAttemptEvent`,
-//! `SolutionTemperatureEntityEffectsSystem` SS14 @ 2f4a2aad.
+//! `SolutionTemperatureEntityEffectsSystem`, `ReactionExtension`, `DnaImprinterReaction`
+//! SS14 @ 2f4a2aad.
 //!
-//! Нет пока: расширений реакций (`DnaImprinterReaction` — ДНК в продуктах).
+//! Как в SS14: расширение реакции получает израсходованные реагенты с их данными;
+//! `DnaImprinterReaction` заменяет продукт долями по донорам ДНК в пропорции «продукт /
+//! израсходованный донор».
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
@@ -31,7 +34,7 @@ use crate::entity_effects::{
     EffectKind, EffectsWorldExt, EntityEffect, apply_effects, field, number, parse_effects,
 };
 use crate::fixed_point::FixedPoint2;
-use crate::solution::ReagentId;
+use crate::solution::{ReagentData, ReagentId};
 use crate::solution_container::{self as containers, ReactionHook, SolutionComponent};
 
 /// Наибольшее число проходов (`MaxReactionIterations`).
@@ -63,6 +66,83 @@ pub struct Reaction {
     pub sound: Option<SoundSpecifier>,
     pub quantized: bool,
     pub priority: i32,
+    /// Дополнение реакции (`ReactionExtension`).
+    pub extension: Option<ReactionExtension>,
+}
+
+/// Дополнение реакции (`ReactionExtension`): правит продукты по израсходованным реагентам.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ReactionExtension {
+    /// ДНК донора переходит в продукт (`DnaImprinterReaction`).
+    DnaImprinter {
+        dna_source: String,
+        dna_output: String,
+    },
+}
+
+impl ReactionExtension {
+    fn parse(node: &DataNode) -> Option<Self> {
+        match crate::entity_effects::tag(node) {
+            "DnaImprinterReaction" => Some(ReactionExtension::DnaImprinter {
+                dna_source: crate::entity_effects::text(node, "dnaSource").unwrap_or_default(),
+                dna_output: crate::entity_effects::text(node, "dnaOutput").unwrap_or_default(),
+            }),
+            _ => None,
+        }
+    }
+
+    /// Поправить продукты (`React`).
+    pub fn react(
+        &self,
+        reactants: &[(ReagentId, FixedPoint2)],
+        products: &mut Vec<(ReagentId, FixedPoint2)>,
+    ) {
+        match self {
+            ReactionExtension::DnaImprinter {
+                dna_source,
+                dna_output,
+            } => {
+                let input: FixedPoint2 = reactants
+                    .iter()
+                    .filter(|(r, _)| &r.prototype == dna_source)
+                    .fold(FixedPoint2::ZERO, |sum, (_, q)| sum + *q);
+                if input <= FixedPoint2::ZERO {
+                    return;
+                }
+                let mut output = FixedPoint2::ZERO;
+                for i in (0..products.len()).rev() {
+                    if &products[i].0.prototype != dna_output {
+                        continue;
+                    }
+                    output += products[i].1;
+                    products.remove(i);
+                }
+                if output <= FixedPoint2::ZERO {
+                    return;
+                }
+                let ratio = output / input;
+                for (reagent, quantity) in reactants {
+                    if &reagent.prototype != dna_source {
+                        continue;
+                    }
+                    let data: Vec<ReagentData> = reagent
+                        .data
+                        .iter()
+                        .find(|d| matches!(d, ReagentData::Dna { .. }))
+                        .cloned()
+                        .into_iter()
+                        .collect();
+                    products.push((
+                        ReagentId {
+                            prototype: dna_output.clone(),
+                            data,
+                        },
+                        *quantity * ratio,
+                    ));
+                }
+            }
+        }
+    }
 }
 
 /// Место реакции в очереди: приоритет выше, меньше продуктов, по имени.
@@ -162,6 +242,7 @@ fn parse_reaction(world: &mut World, id: &str, node: &DataNode) -> Option<Reacti
         sound,
         quantized: crate::entity_effects::flag(node, "quantized").unwrap_or(false),
         priority: number(node, "priority").map_or(0, |p| p as i32),
+        extension: node.get("extension").and_then(ReactionExtension::parse),
     })
 }
 
@@ -318,10 +399,10 @@ fn perform_reaction(
     units: FixedPoint2,
 ) -> Vec<(String, FixedPoint2)> {
     let catalog = crate::solution::reagents(world);
-    let products: Vec<(String, FixedPoint2)> = reaction
+    let mut products: Vec<(ReagentId, FixedPoint2)> = reaction
         .products
         .iter()
-        .map(|(id, amount)| (id.clone(), *amount * units))
+        .map(|(id, amount)| (ReagentId::new(id.clone()), *amount * units))
         .collect();
     if let Some(mut component) = world.get_mut::<SolutionComponent>(soln) {
         let solution = &mut component.solution;
@@ -330,17 +411,24 @@ fn perform_reaction(
         } else {
             0.0
         };
+        let mut consumed: Option<Vec<(ReagentId, FixedPoint2)>> =
+            reaction.extension.as_ref().map(|_| Vec::new());
         for (name, reactant) in &reaction.reactants {
             if !reactant.catalyst {
-                solution.remove_reagent(
+                solution.remove_reagent_collect(
                     &ReagentId::new(name.clone()),
                     units * reactant.amount,
                     true,
+                    false,
+                    consumed.as_mut(),
                 );
             }
         }
+        if let (Some(extension), Some(consumed)) = (&reaction.extension, &consumed) {
+            extension.react(consumed, &mut products);
+        }
         for (id, amount) in &products {
-            solution.add_reagent(ReagentId::new(id.clone()), *amount);
+            solution.add_reagent(id.clone(), *amount);
         }
         if reaction.conserve_energy {
             let heat = solution.heat_capacity(&catalog);
@@ -351,6 +439,9 @@ fn perform_reaction(
     }
     on_reaction(world, soln, reaction, units);
     products
+        .into_iter()
+        .map(|(id, amount)| (id.prototype, amount))
+        .collect()
 }
 
 /// После реакции: журнал, эффекты, звук (`OnReaction`).

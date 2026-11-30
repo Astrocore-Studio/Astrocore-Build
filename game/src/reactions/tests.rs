@@ -83,6 +83,30 @@ const PROTOTYPES: &str = r#"
     delta: 100
     maxTemp: 400
   - !type:SomethingNotPorted
+- type: reagent
+  id: Blood
+  name: reagent-name-blood
+  physicalDesc: reagent-physical-desc-ferrous
+- type: reagent
+  id: Vestine
+  name: reagent-name-vestine
+  physicalDesc: reagent-physical-desc-shiny
+- type: reagent
+  id: Miniozine
+  name: reagent-name-miniozine
+  physicalDesc: reagent-physical-desc-shiny
+- type: reaction
+  id: Miniozine
+  reactants:
+    Vestine:
+      amount: 5
+    Blood:
+      amount: 5
+  extension: !type:DnaImprinterReaction
+    dnaSource: Blood
+    dnaOutput: Miniozine
+  products:
+    Miniozine: 5
 - type: entity
   id: Spark
 - type: entity
@@ -201,6 +225,7 @@ fn reactions_keep_heat_and_order_by_priority() {
         sound: None,
         quantized: false,
         priority,
+        extension: None,
     };
     catalog.reactions = vec![
         reaction("b", 0, 1),
@@ -228,4 +253,31 @@ fn reactions_keep_heat_and_order_by_priority() {
     let solution = containers::solution(&world, flask).unwrap();
     assert_eq!(solution.prototype_quantity("Heavy"), n(20));
     assert!((solution.temperature - 150.0).abs() < 0.01);
+}
+
+#[test]
+fn dna_imprinter_carries_donor_dna_into_products() {
+    let (mut world, flask) = setup();
+    let blood = |dna: &str| ReagentId {
+        prototype: "Blood".into(),
+        data: vec![ReagentData::Dna { dna: dna.into() }],
+    };
+    containers::try_add_reagent(&mut world, flask, blood("AAA"), n(3), None);
+    containers::try_add_reagent(&mut world, flask, blood("BBB"), n(2), None);
+    add(&mut world, flask, "Vestine", 5);
+    let solution = containers::solution(&world, flask).unwrap();
+    let mut made: Vec<(String, FixedPoint2)> = solution
+        .contents
+        .iter()
+        .filter(|(r, _)| r.prototype == "Miniozine")
+        .map(|(r, q)| match r.data.first() {
+            Some(ReagentData::Dna { dna }) => (dna.clone(), *q),
+            None => (String::new(), *q),
+        })
+        .collect();
+    made.sort();
+    // Продукт делится по донорам в той же пропорции.
+    assert_eq!(made, [("AAA".to_owned(), n(3)), ("BBB".to_owned(), n(2))]);
+    let reaction = reactions(&mut world);
+    assert!(reaction.get("Miniozine").unwrap().extension.is_some());
 }
