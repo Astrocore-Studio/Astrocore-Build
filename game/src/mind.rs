@@ -5,7 +5,7 @@
 //! `SharedMindSystem`, `MindSystem`, `MindComponent`, `MindContainerComponent`,
 //! `VisitingMindComponent`, `MindExamineSystem`, `IsDeadICSystem` SS14 @ 2f4a2aad (ADR-0013).
 //!
-//! Роли разума — `roles.rs` (ADR-0022). Нет пока: целей, переноса разума при разрыве тела
+//! Роли разума — `roles.rs` (ADR-0022), цели — `objectives.rs`. Нет пока: переноса разума при разрыве тела
 //! (`TransferMindOnGib`), команд `mindinfo`, `makesentient`, `rename`.
 
 use std::collections::HashMap;
@@ -47,6 +47,8 @@ pub struct Mind {
     pub prevent_suicide: bool,
     /// Сущности ролей по порядку добавления (`MindRoleContainer`, ADR-0022).
     pub roles: Vec<Entity>,
+    /// Цели (`Objectives`); сущность цели может быть общей у нескольких разумов.
+    pub objectives: Vec<Entity>,
     /// Тип роли (`RoleType`): по последней роли с типом.
     pub role_type: String,
     pub subtype: Option<String>,
@@ -65,6 +67,7 @@ impl Default for Mind {
             prevent_ghosting: false,
             prevent_suicide: false,
             roles: Vec::new(),
+            objectives: Vec::new(),
             role_type: "Neutral".into(),
             subtype: None,
         }

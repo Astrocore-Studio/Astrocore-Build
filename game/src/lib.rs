@@ -163,6 +163,7 @@ pub mod name_identifier;
 pub mod name_modifier;
 pub mod network_configurator;
 pub mod node_container;
+pub mod objectives;
 pub mod openable;
 pub mod ordered;
 pub mod paper;
@@ -577,6 +578,7 @@ pub fn install_content(world: &mut World, side: Side) {
     damage_overlay::install(world, side);
     mind::install(world, side);
     roles::install(world, side);
+    objectives::install(world, side);
     ghost::install(world, side);
     ghost_roles::install(world, side);
     respawn::install(world, side);
