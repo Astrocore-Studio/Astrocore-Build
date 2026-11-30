@@ -93,6 +93,7 @@ pub mod flammable;
 pub mod flash;
 pub mod flatpack;
 pub mod floor_tile;
+pub mod foldable;
 pub mod footsteps;
 pub mod forensic_scanner;
 pub mod forensics;
@@ -604,6 +605,7 @@ pub fn install_content(world: &mut World, side: Side) {
     salvage_magnet::install(world, side);
     salvage_jobs::install(world, side);
     spawners::install(world, side);
+    foldable::install(world, side);
     tile_reaction_kinds::install(world, side);
     stamina::install(world, side);
     electrocution::install(world, side);
