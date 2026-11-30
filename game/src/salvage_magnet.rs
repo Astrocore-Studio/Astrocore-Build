@@ -15,10 +15,10 @@
 //! обломков проверяется по описанному прямоугольнику повёрнутой рамки. Окно отвечает и при
 //! открытии (в SS14 — только при появлении магнита и смене предложений).
 //!
-//! Нет пока: самих астероидов и мусора (генерации подземелий `DungeonConfig`) — следующим
-//! шагом; пока их предложение кончается объявлением «обломков нет», как пустая карта в SS14;
-//! раскола обломков (`SalvageMagnetTargetComponent`, `GridSplitEvent`) — вместе с расколом
-//! гридов.
+//! Астероиды и мусор строит генератор подземелий (`procedural`).
+//!
+//! Нет пока: раскола обломков (`SalvageMagnetTargetComponent`, `GridSplitEvent`) — вместе с
+//! расколом гридов.
 
 use std::collections::BTreeMap;
 
@@ -506,8 +506,26 @@ pub fn take_magnet_offer(world: &mut World, station: Entity, index: usize, magne
             }
             false
         }
-        // Генерации подземелий ещё нет: карта остаётся пустой.
-        Some(SalvageMagnetOffering::Asteroid { .. } | SalvageMagnetOffering::Debris { .. }) => true,
+        Some(SalvageMagnetOffering::Asteroid { id, ores, .. }) => {
+            // Настройка вида и выбранные руды поверх (`AsteroidOffering.DungeonConfig`).
+            if let Some(mut config) = crate::procedural::dungeon_config(world, id) {
+                config.layers.extend(
+                    ores.iter()
+                        .filter_map(|ore| crate::procedural::ore_prototype(world, ore))
+                        .map(crate::procedural::DunGenLayer::Ore),
+                );
+                let grid = world.create_grid(salvage_map);
+                crate::procedural::generate_dungeon(world, &config, grid, (0, 0), seed);
+            }
+            true
+        }
+        Some(SalvageMagnetOffering::Debris { id }) => {
+            if let Some(config) = crate::procedural::dungeon_config(world, id) {
+                let grid = world.create_grid(salvage_map);
+                crate::procedural::generate_dungeon(world, &config, grid, (0, 0), seed);
+            }
+            true
+        }
         None => false,
     };
     let children: Vec<Entity> = world

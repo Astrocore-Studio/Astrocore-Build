@@ -166,5 +166,51 @@ fn main() -> Result<(), String> {
     for (what, count) in unknown.iter().take(30) {
         println!("  нет: {what}: {count}");
     }
+
+    // Астероиды и мусор магнита утиля — на своих гридах.
+    let started = Instant::now();
+    let mut lines = Vec::new();
+    for id in astrocore_game::salvage_magnet::ASTEROID_CONFIGS
+        .iter()
+        .chain(astrocore_game::salvage_magnet::DEBRIS_CONFIGS.iter())
+    {
+        let Some(config) = astrocore_game::procedural::dungeon_config(&world, id) else {
+            lines.push(format!("  ошибка: нет dungeonConfig {id}"));
+            continue;
+        };
+        let skipped: Vec<String> = config
+            .layers
+            .iter()
+            .filter_map(|l| match l {
+                astrocore_game::procedural::DunGenLayer::Unsupported(kind) => Some(kind.clone()),
+                _ => None,
+            })
+            .collect();
+        let (map_entity, _) = astrocore_map::MapWorldExt::create_map(&mut world, true);
+        let grid = astrocore_map::MapWorldExt::create_grid(&mut world, map_entity);
+        astrocore_game::procedural::generate_dungeon(&mut world, &config, grid, (0, 0), 12345);
+        let tiles = astrocore_game::docking::grid_tiles(&world, grid).len();
+        let mut kinds: BTreeMap<String, usize> = BTreeMap::new();
+        for (meta, transform) in world
+            .query::<(&astrocore_ecs::MetaData, &astrocore_map::Transform)>()
+            .iter(&world)
+        {
+            if transform.grid() == Some(grid) {
+                let name = meta.prototype.as_deref().unwrap_or("?").to_owned();
+                *kinds.entry(name).or_default() += 1;
+            }
+        }
+        let mut kinds: Vec<(String, usize)> = kinds.into_iter().collect();
+        kinds.sort_by_key(|k| std::cmp::Reverse(k.1));
+        let total: usize = kinds.iter().map(|k| k.1).sum();
+        kinds.truncate(6);
+        lines.push(format!(
+            "  {id}: тайлов {tiles}, сущностей {total} {kinds:?}, пропущено слоёв {skipped:?}"
+        ));
+    }
+    println!("Подземелья магнита за {:.1?}:", started.elapsed());
+    for line in lines {
+        println!("{line}");
+    }
     Ok(())
 }

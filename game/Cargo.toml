@@ -22,6 +22,7 @@ astrocore-map = { path = "../../Astrocore-Engine/crates/astrocore-map" }
 astrocore-math = { path = "../../Astrocore-Engine/crates/astrocore-math" }
 astrocore-movement = { path = "../../Astrocore-Engine/crates/astrocore-movement" }
 astrocore-net = { path = "../../Astrocore-Engine/crates/astrocore-net" }
+astrocore-noise = { path = "../../Astrocore-Engine/crates/astrocore-noise" }
 astrocore-physics = { path = "../../Astrocore-Engine/crates/astrocore-physics" }
 astrocore-prototypes = { path = "../../Astrocore-Engine/crates/astrocore-prototypes" }
 astrocore-resources = { path = "../../Astrocore-Engine/crates/astrocore-resources" }

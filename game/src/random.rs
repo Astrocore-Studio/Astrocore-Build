@@ -56,6 +56,31 @@ impl GameRandom {
         (i64::from(min) + (self.next_u64() % span) as i64) as i32
     }
 
+    /// Число в `[min, max)` (`NextFloat(min, max)`).
+    pub fn next_f32_range(&mut self, min: f32, max: f32) -> f32 {
+        min + self.next_f32() * (max - min)
+    }
+
+    /// Нормальное распределение (`NextGaussian`, Бокс — Мюллер).
+    pub fn next_gaussian(&mut self, mean: f64, std: f64) -> f64 {
+        let a = self.next_f64();
+        let b = self.next_f64();
+        let normal = (-2.0 * a.ln()).sqrt() * (2.0 * std::f64::consts::PI * b).sin();
+        mean + std * normal
+    }
+
+    /// Угол в радианах `[0, τ)` (`NextAngle`).
+    pub fn next_angle(&mut self) -> f32 {
+        self.next_f32() * std::f32::consts::TAU
+    }
+
+    /// Вектор длины `[min, max)` в случайную сторону (`NextVector2(min, max)`).
+    pub fn next_vector2(&mut self, min: f32, max: f32) -> (f32, f32) {
+        let angle = self.next_angle();
+        let length = self.next_f32_range(min, max);
+        (angle.cos() * length, angle.sin() * length)
+    }
+
     /// Перемешать список (`Shuffle`, Фишер — Йейтс).
     pub fn shuffle<T>(&mut self, list: &mut [T]) {
         for i in (1..list.len()).rev() {

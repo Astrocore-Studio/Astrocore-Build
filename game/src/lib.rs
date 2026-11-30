@@ -162,6 +162,7 @@ pub mod power_cell;
 pub mod preferences;
 pub mod pressurized_solution;
 pub mod pricing;
+pub mod procedural;
 pub mod profiles;
 pub mod projectiles;
 pub mod puddle;

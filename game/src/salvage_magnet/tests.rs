@@ -1,4 +1,4 @@
-use astrocore_ecs::GameWorldExt;
+use astrocore_ecs::{GameWorldExt, LifecycleWorldExt, MetaData};
 use astrocore_map::{MapSaveOptions, MapSaveWorldExt, TileCoord};
 use astrocore_resources::Resources;
 
@@ -12,6 +12,55 @@ const PROTOTYPES: &str = r#"
   weights:
     OreIron: 1.0
     OreGold: 0.25
+- type: dungeonConfig
+  id: BlobAsteroid
+  layers:
+  - !type:NoiseDunGen
+    tileCap: 60
+    capStd: 0
+    layers:
+    - tile: Plating
+      threshold: -1.0
+      noise:
+        frequency: 0.02
+  - !type:BiomeDunGen
+    biomeTemplate: Rocks
+- type: biomeTemplate
+  id: Rocks
+  layers:
+  - !type:BiomeEntityLayer
+    threshold: -1.0
+    allowedTiles: [ Plating ]
+    entities: [ AsteroidRock ]
+- type: oreDunGen
+  id: OreIron
+  replacement: AsteroidRock
+  entity: AsteroidRockTin
+  count: 5
+  minGroupSize: 5
+  maxGroupSize: 7
+- type: oreDunGen
+  id: OreGold
+  replacement: AsteroidRock
+  entity: AsteroidRockGold
+  count: 2
+  minGroupSize: 1
+  maxGroupSize: 1
+- type: entity
+  id: AsteroidRock
+  components:
+  - type: Transform
+    anchored: true
+- type: entity
+  id: AsteroidRockTin
+  components:
+  - type: Transform
+    anchored: true
+- type: entity
+  id: AsteroidRockGold
+  components:
+  - type: Transform
+    anchored: true
 - type: salvageMap
   id: Small1
   mapPath: /Maps/Salvage/small-1.yml
@@ -272,4 +321,40 @@ fn hold_time_runs_out_and_missing_files_disintegrate() {
     );
     run(&mut s.world, 31.0);
     assert!(s.world.get_entity(wreck).is_err());
+}
+
+#[test]
+fn claimed_asteroid_is_generated_with_ore_and_named() {
+    let mut s = scene();
+    let seed = (0..10_000)
+        .find(|seed| {
+            matches!(get_salvage_offering(&s.world, *seed),
+                Some(SalvageMagnetOffering::Asteroid { id, .. }) if id == "BlobAsteroid")
+        })
+        .expect("зерно астероида");
+    s.world
+        .get_mut::<SalvageMagnetData>(s.station)
+        .unwrap()
+        .offered = vec![seed];
+    on_claim(&mut s.world, s.magnet, 0);
+    let asteroid = data(&s.world, s.station).active_entities.expect("астероид")[0];
+    assert_eq!(crate::docking::grid_tiles(&s.world, asteroid).len(), 60);
+    assert_eq!(
+        s.world.get::<MetaData>(asteroid).unwrap().name.as_deref(),
+        Some("salvage-asteroid-name")
+    );
+    s.world.flush_deletions();
+    let ores = s
+        .world
+        .query::<(&MetaData, &Transform)>()
+        .iter(&s.world)
+        .filter(|(m, t)| {
+            t.grid() == Some(asteroid)
+                && matches!(
+                    m.prototype.as_deref(),
+                    Some("AsteroidRockTin" | "AsteroidRockGold")
+                )
+        })
+        .count();
+    assert!(ores > 0, "руда в астероиде");
 }
