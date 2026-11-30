@@ -6,10 +6,11 @@
 //! (`Constant`, `Range`, `Binomial`) SS14 @ 2f4a2aad.
 //!
 //! Таблицы хранятся как записи данных и разбираются при заполнении: так годятся и таблицы
-//! прототипов `entityTable`, на которые ссылается `NestedSelector`. Условия таблиц
-//! (`conditions`) пока не проверяются: условия раундов появятся в фазе 6.
+//! прототипов `entityTable`, на которые ссылается `NestedSelector`. Из условий таблиц
+//! проверяется исключение по контексту (`ExcludeEntitiesFromContextCondition`, в том числе из
+//! `conditionsForChildren`); прочие условия считаются выполненными.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use astrocore_data::DataNode;
 use astrocore_ecs::{EventWorldExt, MapInit, RegistryWorldExt};
@@ -181,8 +182,47 @@ const MAX_TABLE_DEPTH: u32 = 32;
 /// Что выпало по таблице (`EntityTableSelector.GetSpawns`).
 pub fn table_spawns(node: &DataNode, prototypes: &Prototypes, rng: &mut GameRandom) -> Vec<String> {
     let mut out = Vec::new();
-    collect(node, prototypes, rng, &mut out, 0);
+    collect(node, prototypes, rng, &mut out, 0, None, false);
     out
+}
+
+/// То же с контекстом: прототипы `exclude` отбрасываются условием
+/// `ExcludeEntitiesFromContextCondition` (своим или из `conditionsForChildren` предков).
+pub fn table_spawns_excluding(
+    node: &DataNode,
+    prototypes: &Prototypes,
+    rng: &mut GameRandom,
+    exclude: &BTreeSet<String>,
+) -> Vec<String> {
+    let mut out = Vec::new();
+    collect(node, prototypes, rng, &mut out, 0, Some(exclude), false);
+    out
+}
+
+/// Есть ли в списке условий исключение по контексту.
+fn has_exclude_condition(node: &DataNode, key: &str) -> bool {
+    node.get(key)
+        .and_then(DataNode::as_seq)
+        .is_some_and(|list| {
+            list.iter()
+                .any(|c| c.type_tag() == Some("ExcludeEntitiesFromContextCondition"))
+        })
+}
+
+/// Проходит ли выборка условия (`CheckConditions`): только исключение по контексту.
+fn passes(node: &DataNode, exclude: Option<&BTreeSet<String>>, scoped: bool) -> bool {
+    let Some(exclude) = exclude else {
+        return true;
+    };
+    if !scoped && !has_exclude_condition(node, "conditions") {
+        return true;
+    }
+    // Условие касается только `EntSelector`.
+    let is_ent = node.type_tag().is_none() || node.type_tag() == Some("EntSelector");
+    match node.get("id").and_then(DataNode::as_str) {
+        Some(id) if is_ent => !exclude.contains(id),
+        _ => true,
+    }
 }
 
 fn collect(
@@ -191,10 +231,14 @@ fn collect(
     rng: &mut GameRandom,
     out: &mut Vec<String>,
     depth: u32,
+    exclude: Option<&BTreeSet<String>>,
+    scoped: bool,
 ) {
-    if depth > MAX_TABLE_DEPTH {
+    if depth > MAX_TABLE_DEPTH || !passes(node, exclude, scoped) {
         return;
     }
+    // Условия для детей действуют на всё поддерево (`ScopedConditions`).
+    let child_scoped = scoped || has_exclude_condition(node, "conditionsForChildren");
     let rolls = number(node.get("rolls"), rng);
     let prob = float(node, "prob", 1.0);
     let children = || {
@@ -221,14 +265,34 @@ fn collect(
             }
             Some("AllSelector") => {
                 for child in children() {
-                    collect(child, prototypes, rng, out, depth + 1);
+                    collect(
+                        child,
+                        prototypes,
+                        rng,
+                        out,
+                        depth + 1,
+                        exclude,
+                        child_scoped,
+                    );
                 }
             }
             Some("GroupSelector") => {
-                let options = children();
+                // Неподходящие дети не участвуют в выборе.
+                let options: Vec<&DataNode> = children()
+                    .iter()
+                    .filter(|c| passes(c, exclude, child_scoped))
+                    .collect();
                 let weights: Vec<f32> = options.iter().map(|c| float(c, "weight", 1.0)).collect();
                 if let Some(index) = rng.pick_weighted(&weights) {
-                    collect(&options[index], prototypes, rng, out, depth + 1);
+                    collect(
+                        options[index],
+                        prototypes,
+                        rng,
+                        out,
+                        depth + 1,
+                        exclude,
+                        child_scoped,
+                    );
                 }
             }
             Some("NestedSelector") => {
@@ -238,7 +302,15 @@ fn collect(
                     .and_then(|id| prototypes.resolved_node("entityTable", id))
                     .and_then(|proto| proto.get("table").cloned());
                 if let Some(table) = table {
-                    collect(&table, prototypes, rng, out, depth + 1);
+                    collect(
+                        &table,
+                        prototypes,
+                        rng,
+                        out,
+                        depth + 1,
+                        exclude,
+                        child_scoped,
+                    );
                 }
             }
             _ => {}

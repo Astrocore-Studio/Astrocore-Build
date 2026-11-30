@@ -126,6 +126,35 @@ pub fn add_component_from_node(
     }
 }
 
+/// Добавить компоненты прототипа сущности (`AddComponents(proto.Components)`).
+pub fn add_prototype_components(
+    world: &mut World,
+    entity: Entity,
+    prototype: &str,
+    remove_existing: bool,
+) {
+    let Some(components) = world
+        .get_resource::<astrocore_prototypes::Prototypes>()
+        .and_then(|p| p.entity_or_abstract(prototype))
+        .map(|p| p.components.clone())
+    else {
+        return;
+    };
+    for component in components {
+        let (Some(parsed), Some(id)) = (component.parsed.clone(), component.component_id) else {
+            continue;
+        };
+        if world.entity(entity).contains_id(id) {
+            if !remove_existing {
+                continue;
+            }
+            world.remove_comp_id(entity, id);
+        }
+        parsed.insert_clone(world, entity);
+        world.notify_comp_added(entity, id);
+    }
+}
+
 /// Применить особенность (`AfterEquip`).
 pub fn after_equip(world: &mut World, special: &JobSpecial, mob: Entity) {
     match special {

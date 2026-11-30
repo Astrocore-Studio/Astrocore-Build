@@ -250,6 +250,37 @@ fn main() -> Result<(), String> {
         println!("  {problem}");
     }
 
+    // Ксеноартефакты: граф узлов на реальных таблицах.
+    let artifacts: Vec<String> = world
+        .resource::<Prototypes>()
+        .entities()
+        .filter(|p| p.component("XenoArtifact").is_some())
+        .map(|p| p.id.to_string())
+        .collect();
+    let (_, artifact_map) = astrocore_map::MapWorldExt::create_map(&mut world, true);
+    let mut node_counts = Vec::new();
+    for id in artifacts.iter().take(5) {
+        let Ok(artifact) = world.spawn_on_map(id, MapCoordinates::new(artifact_map, Vec2::ZERO))
+        else {
+            continue;
+        };
+        let nodes = astrocore_game::xeno_artifact::all_nodes(&world, artifact);
+        let effects = nodes
+            .iter()
+            .filter_map(|n| world.get::<astrocore_ecs::MetaData>(*n))
+            .filter_map(|m| m.prototype.as_deref().map(str::to_owned))
+            .collect::<std::collections::BTreeSet<_>>()
+            .len();
+        node_counts.push(format!(
+            "{id}: узлов {}, разных эффектов {effects}",
+            nodes.len()
+        ));
+    }
+    println!("Ксеноартефакты: прототипов {}", artifacts.len());
+    for line in node_counts {
+        println!("  {line}");
+    }
+
     // Астероиды и мусор магнита утиля — на своих гридах.
     let started = Instant::now();
     let mut lines = Vec::new();
