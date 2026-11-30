@@ -2,9 +2,10 @@
 //! карточки текущих технологий (уровень, цена, что открывает, кнопка «изучить» — если
 //! хватает очков), доступные и изученные технологии, кнопка списка серверов. Выбор сервера:
 //! серверы грида (номер и имя), выбранный отмечен; нажатие на выбранный — отключиться.
+//! Консоль дисков: очки сервера, цена диска, печать, список серверов.
 //! Образец — `ResearchConsoleBoundUserInterface`, `ResearchConsoleMenu`,
 //! `TechnologyCardControl`, `MiniTechnologyCardControl`, `ResearchClientBoundUserInterface`,
-//! `ResearchClientServerSelectionMenu` клиента SS14 @ 2f4a2aad.
+//! `ResearchClientServerSelectionMenu`, `DiskConsoleBoundUserInterface`, `DiskConsoleMenu` клиента SS14 @ 2f4a2aad.
 //!
 //! Отличие: кнопка изучения не гаснет без доступа (проверка — на сервере), значков
 //! технологий и дисциплин пока нет.
@@ -23,9 +24,11 @@ use crate::research::{
     ResearchConsoleState, Technology, TechnologyDatabase, available_technologies,
     highest_discipline_tier, research_prototypes_of, technology_description,
 };
+use crate::research_disk::{DISK_CONSOLE_UI_KEY, DiskConsolePrintDisk, DiskConsoleState};
 
 const CONSOLE_KIND: &str = "ResearchConsoleBoundUserInterface";
 const CLIENT_KIND: &str = "ResearchClientBoundUserInterface";
+const DISK_CONSOLE_KIND: &str = "DiskConsoleBoundUserInterface";
 const DIM: Color = Color::srgb(0.6, 0.6, 0.65);
 
 /// Цвет `#rrggbb` дисциплины.
@@ -277,6 +280,59 @@ fn client_window(
     }
 }
 
+fn disk_console_window(
+    commands: &mut Commands,
+    content: Entity,
+    ui: &OpenUi,
+    world: &GameWorld,
+    style: &UiStyle,
+) {
+    let console = ui.entity;
+    let Some(state) = ui.state::<DiskConsoleState>() else {
+        return;
+    };
+    button(
+        commands,
+        content,
+        style,
+        &text(world, "lathe-menu-server-list", &[]),
+        true,
+        UiAction::new(move |world| {
+            world.send_ui_message(console, DISK_CONSOLE_UI_KEY, &ConsoleServerSelection);
+        }),
+    );
+    spawn_label(
+        commands,
+        content,
+        style,
+        &text(
+            world,
+            "tech-disk-ui-total-label",
+            &[("amount", LocArg::from(state.server_points))],
+        ),
+    );
+    spawn_label(
+        commands,
+        content,
+        style,
+        &text(
+            world,
+            "tech-disk-ui-cost-label",
+            &[("amount", LocArg::from(state.point_cost))],
+        ),
+    );
+    button(
+        commands,
+        content,
+        style,
+        &text(world, "tech-disk-ui-print-button", &[]),
+        state.can_print,
+        UiAction::new(move |world| {
+            world.send_ui_message(console, DISK_CONSOLE_UI_KEY, &DiskConsolePrintDisk);
+        }),
+    );
+}
+
 /// Окна исследований.
 pub struct ResearchUiPlugin;
 
@@ -285,6 +341,7 @@ impl Plugin for ResearchUiPlugin {
         let mut kinds = app.world_mut().resource_mut::<WindowKinds>();
         kinds.register(CONSOLE_KIND, console_window);
         kinds.register(CLIENT_KIND, client_window);
+        kinds.register(DISK_CONSOLE_KIND, disk_console_window);
     }
 }
 

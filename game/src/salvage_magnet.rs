@@ -173,7 +173,7 @@ fn now(world: &World) -> f64 {
 }
 
 /// Веса `weightedRandom` по порядку записи.
-fn weighted_random(world: &World, id: &str) -> Vec<(String, f32)> {
+pub(crate) fn weighted_random(world: &World, id: &str) -> Vec<(String, f32)> {
     world
         .get_resource::<Prototypes>()
         .and_then(|p| p.resolved_node("weightedRandom", id))
