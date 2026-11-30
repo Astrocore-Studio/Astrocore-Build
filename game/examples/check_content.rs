@@ -5,7 +5,7 @@
 //!
 //! Каталог `Resources` SS14 — как у игры: `ASTRO_SS14_RESOURCES` или референс рядом с Build.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
 use astrocore_ecs::{ComponentRegistry, GameWorldExt};
@@ -276,6 +276,26 @@ fn main() -> Result<(), String> {
             nodes.len()
         ));
     }
+    // Триггеры узлов: все компоненты XAT разобраны.
+    let mut triggers = 0;
+    let mut unparsed = BTreeSet::new();
+    for prototype in world.resource::<Prototypes>().entities() {
+        let xat: Vec<_> = prototype
+            .components
+            .iter()
+            .filter(|c| c.name.starts_with("XAT"))
+            .collect();
+        if xat.is_empty() {
+            continue;
+        }
+        triggers += 1;
+        for component in xat {
+            if component.parsed.is_none() {
+                unparsed.insert(component.name.to_string());
+            }
+        }
+    }
+    println!("Триггеры ксеноартефактов: прототипов {triggers}, не разобраны: {unparsed:?}");
     println!("Ксеноартефакты: прототипов {}", artifacts.len());
     for line in node_counts {
         println!("  {line}");

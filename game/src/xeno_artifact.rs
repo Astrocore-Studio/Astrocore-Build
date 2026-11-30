@@ -18,7 +18,8 @@
 //! Как в SS14: при смене структуры графа идущая разблокировка отменяется; повторная
 //! разблокировка того же узла не отменяет триггер. Отличие: граф (номера вершин и связи) не
 //! пишется в файл карты — артефакты строят граф при появлении; множества узлов упорядочены
-//! по номеру (в SS14 — без порядка). Нет пока: триггеров и эффектов (следующими шагами).
+//! по номеру (в SS14 — без порядка). Нет пока: эффектов (следующим шагом); триггеры — в
+//! [`crate::xeno_triggers`].
 
 use std::collections::BTreeSet;
 
@@ -983,15 +984,21 @@ pub fn can_trigger(world: &World, artifact: Entity, node: Entity) -> bool {
     can_unlock_node(world, node)
 }
 
-/// Передать событие артефакта всем узлам (`RelayEventToNodes`).
-pub fn relay_to_nodes<E: Clone + 'static>(world: &mut World, artifact: Entity, args: &E) {
-    for node in all_nodes(world, artifact) {
-        let mut event = XenoArchNodeRelayed {
-            artifact,
-            args: args.clone(),
-        };
+/// Передать событие артефакта всем узлам (`RelayEventToNodes`): одна обёртка проходит по
+/// узлам, правки (`Handled`, строки осмотра) возвращаются в исходное событие.
+pub fn relay_to_nodes<E: Clone + 'static>(world: &mut World, artifact: Entity, args: &mut E) {
+    let nodes = all_nodes(world, artifact);
+    if nodes.is_empty() {
+        return;
+    }
+    let mut event = XenoArchNodeRelayed {
+        artifact,
+        args: args.clone(),
+    };
+    for node in nodes {
         world.raise(node, &mut event);
     }
+    *args = event.args;
 }
 
 // Активация.
@@ -1120,7 +1127,8 @@ pub fn set_suppressed(world: &mut World, artifact: Entity, value: bool) {
 
 // Генерация.
 
-fn next(range: MinMax, world: &mut World) -> i32 {
+/// Случайное целое из разброса (`MinMax.Next`): от `min` до `max` включительно.
+pub(crate) fn next(range: MinMax, world: &mut World) -> i32 {
     crate::random::random(world).range(range.min as i32, range.max as i32 + 1)
 }
 

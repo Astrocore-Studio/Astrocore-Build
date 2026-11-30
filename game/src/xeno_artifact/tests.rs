@@ -124,7 +124,11 @@ fn generation_builds_graph_with_unique_triggers() {
     // Два сегмента по три узла; как в SS14, сегмент может остаться не связным до конца.
     assert!(component.cached_segments.len() >= 2);
     assert_eq!(
-        component.cached_segments.iter().map(Vec::len).sum::<usize>(),
+        component
+            .cached_segments
+            .iter()
+            .map(Vec::len)
+            .sum::<usize>(),
         6
     );
     let mut tips = BTreeSet::new();

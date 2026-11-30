@@ -248,6 +248,7 @@ pub mod welder;
 pub mod whitelist;
 pub mod wires;
 pub mod xeno_artifact;
+pub mod xeno_triggers;
 
 #[cfg(test)]
 pub(crate) mod testing;
@@ -636,6 +637,7 @@ pub fn install_content(world: &mut World, side: Side) {
     anomaly_equipment::install(world, side);
     anomaly_effects::install(world, side);
     xeno_artifact::install(world, side);
+    xeno_triggers::install(world, side);
     tile_reaction_kinds::install(world, side);
     stamina::install(world, side);
     electrocution::install(world, side);
