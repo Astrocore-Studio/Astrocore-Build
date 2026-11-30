@@ -745,7 +745,7 @@ fn server_message_to(world: &mut World, session: Entity, key: &str, args: &[(&st
 }
 
 /// Каждое слово с заглавной (`TextInfo.ToTitleCase`).
-fn title_case(text: &str) -> String {
+pub(crate) fn title_case(text: &str) -> String {
     text.split(' ')
         .map(|word| {
             let mut chars = word.chars();
@@ -1415,6 +1415,7 @@ fn spawn_player_with(
     let character = world.entity_name(mob);
     let new_mind = crate::mind::create_mind(world, Some(user), Some(&character));
     crate::mind::transfer_to(world, new_mind, Some(mob), false, true);
+    crate::roles::mind_add_job_role(world, new_mind, false, Some(&job));
     let name = world
         .get::<Session>(session)
         .map(|s| s.name.clone())
@@ -1592,19 +1593,19 @@ pub fn spawn_observer(world: &mut World, session: Entity, user: NetUserId) {
     if world.cvar(&GAME_DUMMY_TICKER) {
         return;
     }
-    let mind = match crate::mind::mind_of_user(world, user) {
-        Some(mind) => mind,
+    let (mind, make_observer) = match crate::mind::mind_of_user(world, user) {
+        Some(mind) => (mind, false),
         None => {
             let character = player_profile(world, user).name;
             let mind = crate::mind::create_mind(world, Some(user), Some(&character));
-            if let Some(mut state) = world.get_mut::<crate::mind::Mind>(mind) {
-                state.observer = true;
-            }
-            mind
+            (mind, true)
         }
     };
     let at = observer_spawn_point(world);
     let ghost = crate::ghost::spawn_ghost(world, mind, at, false);
+    if make_observer {
+        crate::roles::mind_add_role(world, mind, crate::roles::MIND_ROLE_OBSERVER, false);
+    }
     let name = world
         .get::<Session>(session)
         .map(|s| s.name.clone())
@@ -1651,26 +1652,6 @@ pub fn end_round(world: &mut World, text: &str) {
     show_round_end_scoreboard(world, text);
 }
 
-/// Должность игрока для итогов.
-pub(crate) fn job_title(world: &mut World, user: NetUserId) -> Option<String> {
-    let stations = spawnable_stations(world);
-    let job = stations.iter().find_map(|s| {
-        world
-            .get::<StationJobs>(*s)?
-            .player_jobs
-            .get(&user)?
-            .first()
-            .cloned()
-    })?;
-    let key = world
-        .get_resource::<Prototypes>()?
-        .resolved_node("job", &job)?
-        .get("name")?
-        .as_str()?
-        .to_owned();
-    Some(crate::examine::loc(world, &key, &[]))
-}
-
 /// Итоги раунда (`ShowRoundEndScoreboard`).
 pub fn show_round_end_scoreboard(world: &mut World, text: &str) {
     add_admin_log(
@@ -1693,14 +1674,14 @@ pub fn show_round_end_scoreboard(world: &mut World, text: &str) {
     let round_end_text = format!("{text}\n{}", append.text);
     let online: BTreeSet<NetUserId> = sessions(world).into_iter().map(|(_, u)| u).collect();
     // Все разумы раунда, и вышедших игроков тоже.
-    let minds: Vec<crate::mind::Mind> = world
-        .query::<&crate::mind::Mind>()
+    let minds: Vec<(Entity, crate::mind::Mind)> = world
+        .query::<(Entity, &crate::mind::Mind)>()
         .iter(world)
-        .cloned()
+        .map(|(e, m)| (e, m.clone()))
         .collect();
     let unknown = crate::examine::loc(world, "game-ticker-unknown-role", &[]);
     let mut players: Vec<RoundEndPlayerInfo> = Vec::new();
-    for mind in minds {
+    for (mind_id, mind) in minds {
         let Some(user) = mind.user_id.or(mind.original_owner_user_id) else {
             continue;
         };
@@ -1714,12 +1695,24 @@ pub fn show_round_end_scoreboard(world: &mut World, text: &str) {
             .get(&user)
             .cloned()
             .unwrap_or_else(|| "(IMPOSSIBLE: REGISTERED MIND WITH NO OWNER)".to_owned());
+        // Роль — первая антагонистская, иначе первая (`MindGetAllRoleInfo`).
+        let antag = crate::roles::mind_is_antagonist(world, Some(mind_id));
+        let roles = crate::roles::mind_get_all_role_info(world, mind_id);
+        let role = if antag {
+            roles.iter().find(|r| r.antagonist)
+        } else {
+            roles.first()
+        }
+        .map(|r| crate::examine::loc(world, &r.name, &[]))
+        .unwrap_or_else(|| unknown.clone());
+        let observer =
+            crate::roles::mind_has_role::<crate::roles::ObserverRole>(world, mind_id).is_some();
         players.push(RoundEndPlayerInfo {
             ooc_name,
             ic_name,
-            role: job_title(world, user).unwrap_or_else(|| unknown.clone()),
-            antag: false,
-            observer: mind.observer,
+            role,
+            antag,
+            observer,
             connected: online.contains(&user),
         });
     }

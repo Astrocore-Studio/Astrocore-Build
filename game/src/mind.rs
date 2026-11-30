@@ -5,7 +5,7 @@
 //! `SharedMindSystem`, `MindSystem`, `MindComponent`, `MindContainerComponent`,
 //! `VisitingMindComponent`, `MindExamineSystem`, `IsDeadICSystem` SS14 @ 2f4a2aad (ADR-0013).
 //!
-//! Нет пока: ролей разума и целей (фаза 7), переноса разума при разрыве тела
+//! Роли разума — `roles.rs` (ADR-0022). Нет пока: целей, переноса разума при разрыве тела
 //! (`TransferMindOnGib`), команд `mindinfo`, `makesentient`, `rename`.
 
 use std::collections::HashMap;
@@ -31,7 +31,7 @@ use crate::mobs::MobStateWorldExt;
 // Компоненты.
 
 /// Разум (`MindComponent`). Живёт на отдельной сущности без положения.
-#[derive(Component, Debug, Clone, Default, PartialEq)]
+#[derive(Component, Debug, Clone, PartialEq)]
 pub struct Mind {
     pub user_id: Option<NetUserId>,
     pub original_owner_user_id: Option<NetUserId>,
@@ -45,8 +45,30 @@ pub struct Mind {
     pub time_of_death: Option<Duration>,
     pub prevent_ghosting: bool,
     pub prevent_suicide: bool,
-    /// Роль наблюдателя (`MindRoleObserver`) — до системы ролей (ADR-0013).
-    pub observer: bool,
+    /// Сущности ролей по порядку добавления (`MindRoleContainer`, ADR-0022).
+    pub roles: Vec<Entity>,
+    /// Тип роли (`RoleType`): по последней роли с типом.
+    pub role_type: String,
+    pub subtype: Option<String>,
+}
+
+impl Default for Mind {
+    fn default() -> Self {
+        Self {
+            user_id: None,
+            original_owner_user_id: None,
+            owned_entity: None,
+            original_owned_entity: None,
+            visiting_entity: None,
+            character_name: None,
+            time_of_death: None,
+            prevent_ghosting: false,
+            prevent_suicide: false,
+            roles: Vec::new(),
+            role_type: "Neutral".into(),
+            subtype: None,
+        }
+    }
 }
 
 impl Mind {
@@ -661,6 +683,13 @@ fn on_mind_terminating(world: &mut World, mind_id: Entity) {
         transfer_to(world, mind_id, None, false, false);
     }
     with_mind(world, mind_id, |m| m.owned_entity = None);
+    // Роли удаляются вместе с разумом (содержимое контейнера в SS14).
+    let roles = mind(world, mind_id).map(|m| m.roles).unwrap_or_default();
+    for role in roles {
+        if exists(world, role) {
+            world.delete_entity(role);
+        }
+    }
 }
 
 pub fn install(world: &mut World, side: Side) {

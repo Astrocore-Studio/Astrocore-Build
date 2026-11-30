@@ -79,7 +79,8 @@ fn player_info(world: &mut World, session: Entity, connected: bool) -> Option<Pl
         None => None,
     };
     let character_name = attached.map(|e| world.entity_name(e)).unwrap_or_default();
-    let starting_job = crate::game_ticker::job_title(world, user_id).unwrap_or_default();
+    let mind = crate::mind::mind_of_user(world, user_id);
+    let starting_job = crate::roles::job_name_or_unknown(world, mind);
     let active_this_round = world
         .resource::<AdminPlayerList>()
         .round_active

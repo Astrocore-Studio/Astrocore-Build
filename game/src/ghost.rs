@@ -653,14 +653,14 @@ pub fn location_warps(world: &mut World) -> Vec<GhostWarp> {
 
 /// Живые игроки (`GetPlayerWarps`): «имя (должность)».
 pub fn player_warps(world: &mut World, except: Option<Entity>) -> Vec<GhostWarp> {
-    let players: Vec<(Entity, NetUserId)> = world
+    let players: Vec<Entity> = world
         .query::<&Session>()
         .iter(world)
-        .filter_map(|s| Some((s.attached?, s.user_id)))
+        .filter_map(|s| s.attached)
         .collect();
     let unknown = loc(world, "generic-unknown-title", &[]);
     let mut warps = Vec::new();
-    for (entity, user) in players {
+    for entity in players {
         if Some(entity) == except || !(world.is_mob_alive(entity) || world.is_mob_critical(entity))
         {
             continue;
@@ -668,7 +668,11 @@ pub fn player_warps(world: &mut World, except: Option<Entity>) -> Vec<GhostWarp>
         let Some(net) = world.get::<NetEntity>(entity).copied() else {
             continue;
         };
-        let job = crate::game_ticker::job_title(world, user).unwrap_or_else(|| unknown.clone());
+        let mind = world
+            .get::<crate::mind::MindContainer>(entity)
+            .and_then(|c| c.mind);
+        let job =
+            crate::roles::mind_try_get_job_name(world, mind).unwrap_or_else(|| unknown.clone());
         warps.push(GhostWarp {
             entity: net,
             display_name: format!("{} ({job})", world.entity_name(entity)),

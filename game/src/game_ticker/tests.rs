@@ -46,6 +46,17 @@ const RULES: &str = r#"
   components:
   - type: SpawnPoint
     spawn_type: Observer
+- type: entity
+  id: MindRoleObserver
+  components:
+  - type: ObserverRole
+  - type: MindRole
+    sortWeight: -10
+- type: entity
+  id: MindRoleJob
+  components:
+  - type: JobRole
+  - type: MindRole
 "#;
 
 /// Временный каталог ресурсов; удаляется вместе с тестом.
@@ -309,6 +320,11 @@ fn without_lobby_players_join_at_once_and_keep_bodies() {
     assert_eq!(state.user_id, Some(user));
     assert_eq!(state.original_owned_entity, Some(body));
     assert!(state.character_name.is_some());
+    // Должность — роль разума.
+    assert_eq!(
+        crate::roles::mind_try_get_job_id(&world, Some(mind)).as_deref(),
+        Some("Passenger")
+    );
 }
 
 #[test]
@@ -325,7 +341,7 @@ fn late_join_ban_makes_observers() {
         Some(OBSERVER_PROTOTYPE)
     );
     let mind = crate::mind::mind_of_user(&world, user).unwrap();
-    assert!(world.get::<crate::mind::Mind>(mind).unwrap().observer);
+    assert!(crate::roles::mind_has_role::<crate::roles::ObserverRole>(&world, mind).is_some());
     assert_eq!(crate::mind::mind_of(&world, ghost), Some(mind));
     let at = world.coordinates(ghost).unwrap().position;
     assert!((at.x - 12.5).abs() < 0.01);

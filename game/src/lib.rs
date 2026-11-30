@@ -197,6 +197,7 @@ pub mod research_disk;
 pub mod respawn;
 pub mod respiration;
 pub mod return_to_body;
+pub mod roles;
 pub mod round_end;
 pub mod salvage_jobs;
 pub mod salvage_magnet;
@@ -575,6 +576,7 @@ pub fn install_content(world: &mut World, side: Side) {
     crit_actions::install(world, side);
     damage_overlay::install(world, side);
     mind::install(world, side);
+    roles::install(world, side);
     ghost::install(world, side);
     ghost_roles::install(world, side);
     respawn::install(world, side);
