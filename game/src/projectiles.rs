@@ -456,6 +456,7 @@ fn despawn(world: &mut World) {
         })
         .collect();
     for entity in expired {
+        world.raise(entity, &mut crate::spawners::TimedDespawnEvent);
         world.queue_delete(entity);
     }
 }

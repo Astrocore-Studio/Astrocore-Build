@@ -197,6 +197,7 @@ pub mod solution_container;
 pub mod solution_dumping;
 pub mod solution_regeneration;
 pub mod solution_transfer;
+pub mod spawners;
 pub mod speed_modifier_contacts;
 pub mod spillable;
 pub mod spray;
@@ -600,6 +601,7 @@ pub fn install_content(world: &mut World, side: Side) {
     cargo_orders::install(world, side);
     cargo_bounty::install(world, side);
     salvage_magnet::install(world, side);
+    spawners::install(world, side);
     tile_reaction_kinds::install(world, side);
     stamina::install(world, side);
     electrocution::install(world, side);

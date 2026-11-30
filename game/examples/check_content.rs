@@ -189,6 +189,8 @@ fn main() -> Result<(), String> {
         let (map_entity, _) = astrocore_map::MapWorldExt::create_map(&mut world, true);
         let grid = astrocore_map::MapWorldExt::create_grid(&mut world, map_entity);
         astrocore_game::procedural::generate_dungeon(&mut world, &config, grid, (0, 0), 12345);
+        // Спавнеры удаляются в конце тика.
+        astrocore_ecs::LifecycleWorldExt::flush_deletions(&mut world);
         let tiles = astrocore_game::docking::grid_tiles(&world, grid).len();
         let mut kinds: BTreeMap<String, usize> = BTreeMap::new();
         for (meta, transform) in world
