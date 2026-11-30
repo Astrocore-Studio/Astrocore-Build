@@ -170,6 +170,13 @@ pub fn set_state(world: &mut World, conveyor: Entity, state: ConveyorState) {
     if world.get::<Conveyor>(conveyor).is_none() {
         return;
     }
+    if !crate::material_reclaimer::set_reclaimer_enabled(
+        world,
+        conveyor,
+        state != ConveyorState::Off,
+    ) {
+        return;
+    }
     if let Some(mut c) = world.get_mut::<Conveyor>(conveyor) {
         c.state = state;
     }

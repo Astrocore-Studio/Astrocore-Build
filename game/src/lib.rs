@@ -143,6 +143,7 @@ pub mod lock;
 pub mod map_commands;
 pub mod mapping_autosave;
 pub mod markings;
+pub mod material_reclaimer;
 pub mod materials;
 pub mod melee;
 pub mod metabolism;
@@ -380,6 +381,8 @@ pub mod reagent_dispenser_ui;
 pub mod reagent_grinder_ui;
 #[cfg(feature = "client")]
 pub mod records_ui;
+#[cfg(feature = "client")]
+pub mod recycler_visuals;
 #[cfg(feature = "client")]
 pub mod research_ui;
 #[cfg(feature = "client")]
@@ -634,6 +637,7 @@ pub fn install_content(world: &mut World, side: Side) {
     foldable::install(world, side);
     fulton::install(world, side);
     materials::install(world, side);
+    material_reclaimer::install(world, side);
     reagent_speed::install(world);
     research::install(world, side);
     lathe::install(world, side);
