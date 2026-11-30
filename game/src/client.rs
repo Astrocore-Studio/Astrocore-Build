@@ -60,6 +60,7 @@ pub fn start(name: &str) -> Result<(World, Resources), String> {
     crate::explosion_visuals::install(&mut world);
     crate::fire_visuals::install(&mut world);
     crate::alarm_visuals::install(&mut world);
+    crate::lathe_view::install(&mut world);
     crate::alert_level_view::install(&mut world);
     crate::text_screen_view::install(&mut world);
     crate::puddle_view::install(&mut world);

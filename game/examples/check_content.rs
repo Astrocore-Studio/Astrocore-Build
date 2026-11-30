@@ -167,6 +167,60 @@ fn main() -> Result<(), String> {
         println!("  нет: {what}: {count}");
     }
 
+    // Рецепты фабрикаторов: наборы, результаты, материалы, машины.
+    let recipes = astrocore_game::lathe::lathe_recipes(&mut world).clone();
+    let prototypes = world.resource::<Prototypes>();
+    let mut problems: Vec<String> = Vec::new();
+    for (pack, list) in &recipes.packs {
+        for id in list {
+            if !recipes.recipes.contains_key(id) {
+                problems.push(format!("набор {pack}: нет рецепта {id}"));
+            }
+        }
+    }
+    for recipe in recipes.recipes.values() {
+        if let Some(result) = &recipe.result
+            && prototypes.entity(result).is_none()
+        {
+            problems.push(format!("рецепт {}: нет сущности {result}", recipe.id));
+        }
+        for material in recipe.materials.keys() {
+            if prototypes.resolved_node("material", material).is_none() {
+                problems.push(format!("рецепт {}: нет материала {material}", recipe.id));
+            }
+        }
+    }
+    let mut machines = 0;
+    for proto in prototypes.entities() {
+        let Some(component) = proto.component("Lathe") else {
+            continue;
+        };
+        machines += 1;
+        for key in ["staticPacks", "dynamicPacks"] {
+            for pack in component
+                .node
+                .get(key)
+                .and_then(astrocore_data::DataNode::as_seq)
+                .into_iter()
+                .flatten()
+                .filter_map(astrocore_data::DataNode::as_str)
+            {
+                if !recipes.packs.contains_key(pack) {
+                    problems.push(format!("машина {}: нет набора {pack}", proto.id));
+                }
+            }
+        }
+    }
+    println!(
+        "Фабрикаторы: машин {machines}, рецептов {}, наборов {}, ошибок {}",
+        recipes.recipes.len(),
+        recipes.packs.len(),
+        problems.len()
+    );
+    for problem in problems.iter().take(10) {
+        println!("  {problem}");
+    }
+
     // Астероиды и мусор магнита утиля — на своих гридах.
     let started = Instant::now();
     let mut lines = Vec::new();

@@ -548,7 +548,7 @@ pub fn update_thermomachine_ui(world: &mut World, entity: Entity) {
 }
 
 /// Нагреть или охладить смесь (`AddHeat`).
-fn add_heat(data: &GasData, mixture: &mut GasMixture, heat: f32) {
+pub(crate) fn add_heat(data: &GasData, mixture: &mut GasMixture, heat: f32) {
     let capacity = data.heat_capacity(mixture);
     if capacity > 0.0 {
         let temperature = mixture.temperature() + heat / capacity;

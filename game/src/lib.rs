@@ -131,6 +131,7 @@ pub mod jittering;
 pub mod job_specials;
 pub mod kitchen_spike;
 pub mod labels;
+pub mod lathe;
 pub mod library;
 pub mod lights;
 pub mod lock;
@@ -179,6 +180,7 @@ pub mod reactions;
 pub mod reactive;
 pub mod reagent_dispenser;
 pub mod reagent_grinder;
+pub mod reagent_speed;
 pub mod reflect;
 pub mod respawn;
 pub mod respiration;
@@ -323,6 +325,10 @@ pub mod inhands;
 pub mod inventory_hud;
 #[cfg(feature = "client")]
 pub mod jitter_view;
+#[cfg(feature = "client")]
+pub mod lathe_ui;
+#[cfg(feature = "client")]
+pub mod lathe_view;
 #[cfg(feature = "client")]
 pub mod library_view;
 #[cfg(feature = "client")]
@@ -610,6 +616,8 @@ pub fn install_content(world: &mut World, side: Side) {
     foldable::install(world, side);
     fulton::install(world, side);
     materials::install(world, side);
+    reagent_speed::install(world);
+    lathe::install(world, side);
     tile_reaction_kinds::install(world, side);
     stamina::install(world, side);
     electrocution::install(world, side);
