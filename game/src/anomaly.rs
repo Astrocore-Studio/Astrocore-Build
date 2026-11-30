@@ -31,7 +31,8 @@ use astrocore_ecs::{
     MapInit, MetaData, RegistryWorldExt, Update,
 };
 use astrocore_loc::LocArg;
-use astrocore_map::TransformWorldExt;
+use astrocore_map::{MapGrid, TileCoord, Transform, TransformWorldExt};
+use astrocore_math::Vec2;
 use astrocore_net::{AppearanceWorldExt, NetEntities, NetEntity, NetRegistryWorldExt};
 use astrocore_physics::StartCollide;
 use astrocore_prototypes::Prototypes;
@@ -796,6 +797,117 @@ pub fn anomaly_point_value(world: &World, anomaly: &Anomaly) -> i32 {
         * severity_value
         * multiplier) as i32
         + anomaly.min_points_per_second
+}
+
+/// Где появляться порождениям аномалии (`AnomalySpawnSettings`).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AnomalySpawnSettings {
+    #[serde(default)]
+    pub can_spawn_on_entities: bool,
+    #[serde(default)]
+    pub min_amount: i32,
+    #[serde(default = "one_amount")]
+    pub max_amount: i32,
+    #[serde(default)]
+    pub min_range: f32,
+    #[serde(default = "one")]
+    pub max_range: f32,
+    #[serde(default)]
+    pub spawn_on_pulse: bool,
+    #[serde(default)]
+    pub spawn_on_super_critical: bool,
+    #[serde(default)]
+    pub spawn_on_shutdown: bool,
+    #[serde(default)]
+    pub spawn_on_stability_changed: bool,
+    #[serde(default)]
+    pub spawn_on_severity_changed: bool,
+}
+
+fn one_amount() -> i32 {
+    1
+}
+
+impl Default for AnomalySpawnSettings {
+    fn default() -> Self {
+        Self {
+            can_spawn_on_entities: false,
+            min_amount: 0,
+            max_amount: 1,
+            min_range: 0.0,
+            max_range: 1.0,
+            spawn_on_pulse: false,
+            spawn_on_super_critical: false,
+            spawn_on_shutdown: false,
+            spawn_on_stability_changed: false,
+            spawn_on_severity_changed: false,
+        }
+    }
+}
+
+/// Клетки для порождений (`GetSpawningPoints`): число — от силы, устойчивости и мощности;
+/// клетки — непустые в кольце между радиусами, без твёрдых тел, если нельзя на сущностях.
+/// Как в SS14: расстояние считается от угла клетки, а не от центра.
+pub fn spawning_points(
+    world: &mut World,
+    entity: Entity,
+    stability: f32,
+    severity: f32,
+    settings: &AnomalySpawnSettings,
+    power_modifier: f32,
+) -> Option<(Entity, Vec<TileCoord>)> {
+    let grid = world.get::<Transform>(entity)?.grid()?;
+    let map_grid = world.get::<MapGrid>(grid)?;
+    let lerp = severity * stability * power_modifier;
+    let amount = (settings.min_amount as f32
+        + (settings.max_amount - settings.min_amount) as f32 * lerp
+        + 0.5) as i32;
+    let world_pos = world.map_coordinates(entity)?.position;
+    let placement = world.world_transform(grid)?;
+    // Клетки, задетые квадратом вокруг аномалии.
+    let corners = [
+        Vec2::new(-settings.max_range, -settings.max_range),
+        Vec2::new(settings.max_range, -settings.max_range),
+        Vec2::new(-settings.max_range, settings.max_range),
+        Vec2::new(settings.max_range, settings.max_range),
+    ]
+    .map(|c| placement.to_local(world_pos + c));
+    let min_x = corners.iter().map(|c| c.x).fold(f32::MAX, f32::min).floor() as i32;
+    let max_x = corners.iter().map(|c| c.x).fold(f32::MIN, f32::max).ceil() as i32;
+    let min_y = corners.iter().map(|c| c.y).fold(f32::MAX, f32::min).floor() as i32;
+    let max_y = corners.iter().map(|c| c.y).fold(f32::MIN, f32::max).ceil() as i32;
+    let mut tiles: Vec<TileCoord> = Vec::new();
+    for x in min_x..max_x {
+        for y in min_y..max_y {
+            let cell = TileCoord::new(x, y, 0);
+            if !map_grid.tile(cell).is_empty() {
+                tiles.push(cell);
+            }
+        }
+    }
+    if tiles.is_empty() {
+        return None;
+    }
+    let mut result = Vec::new();
+    while (result.len() as i32) < amount && !tiles.is_empty() {
+        let index = crate::random::random(world).range(0, tiles.len() as i32) as usize;
+        let cell = tiles[index];
+        let tile_world = placement.to_world(Vec2::new(cell.x as f32, cell.y as f32));
+        let distance = (tile_world - world_pos).length();
+        if distance > settings.max_range || distance < settings.min_range {
+            tiles.remove(index);
+            continue;
+        }
+        if !settings.can_spawn_on_entities {
+            tiles.remove(index);
+            if crate::anomaly_equipment::blocked_by_solid(world, grid, cell) {
+                continue;
+            }
+        }
+        result.push(cell);
+    }
+    Some((grid, result))
 }
 
 // Поведения и частицы.

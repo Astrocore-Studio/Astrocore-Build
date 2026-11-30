@@ -496,7 +496,7 @@ pub fn try_generator_create_anomaly(world: &mut World, generator: Entity) {
 }
 
 /// Твёрдое ли закреплённое тело в клетке.
-fn blocked_by_solid(world: &World, grid: Entity, cell: TileCoord) -> bool {
+pub(crate) fn blocked_by_solid(world: &World, grid: Entity, cell: TileCoord) -> bool {
     let Some(map_grid) = world.get::<MapGrid>(grid) else {
         return false;
     };

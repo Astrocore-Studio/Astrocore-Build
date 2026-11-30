@@ -23,6 +23,7 @@ pub mod alerts;
 pub mod ame;
 pub mod anchorable;
 pub mod anomaly;
+pub mod anomaly_effects;
 pub mod anomaly_equipment;
 pub mod atmos;
 pub mod atmos_alarms;
@@ -632,6 +633,7 @@ pub fn install_content(world: &mut World, side: Side) {
     blueprint::install(world, side);
     anomaly::install(world, side);
     anomaly_equipment::install(world, side);
+    anomaly_effects::install(world, side);
     tile_reaction_kinds::install(world, side);
     stamina::install(world, side);
     electrocution::install(world, side);
