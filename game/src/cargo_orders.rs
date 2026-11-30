@@ -1468,7 +1468,7 @@ pub fn sell_goods(
         station,
     };
     world.raise_broadcast(&mut event);
-    let lockbox = world.cvar(&LOCKBOX_CUT_ENABLED);
+    let lockbox = world.cvar(&crate::cargo::LOCKBOX_CUT_ENABLED);
     let base = crate::cargo::create_account_distribution(&bank);
     for (entity, override_account, price) in goods {
         let distribution = match override_account {
@@ -1495,14 +1495,6 @@ pub fn sell_goods(
     }
     true
 }
-
-/// Доля отдела за запертое (`CCVars.LockboxCutEnabled`).
-pub const LOCKBOX_CUT_ENABLED: astrocore_console::CVarDef<bool> = astrocore_console::CVarDef::new(
-    "cargo.lockbox_cut_enabled",
-    true,
-    astrocore_console::CVarFlags::SERVERONLY,
-    "Выручка с запертого ящика делится между отделом и основным счётом по доле ящика.",
-);
 
 use astrocore_console::ConfigWorldExt;
 
@@ -1733,7 +1725,6 @@ pub fn install(world: &mut World, side: Side) {
     if !side.is_server() {
         return;
     }
-    world.register_cvar(&LOCKBOX_CUT_ENABLED);
     world.subscribe::<CargoOrderConsole, BoundUiOpened>(|world, console, _| {
         update_order_state(world, console);
     });

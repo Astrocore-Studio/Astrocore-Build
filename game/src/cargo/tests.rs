@@ -79,3 +79,122 @@ fn price_gun_appraises_and_waits_for_its_delay() {
     assert!(appraise(&mut world, gun, lamp, user));
     assert!(!appraise(&mut world, gun, lamp, user));
 }
+
+fn funding_scene() -> (World, Entity, Entity) {
+    let mut world = world_with(PROTOTYPES);
+    let grid = station(&mut world);
+    let bank = world.spawn(crate::stations::StationData::default()).id();
+    crate::job_specials::add_component_from_node(
+        &mut world,
+        bank,
+        &astrocore_data::parse_yaml("type: StationBankAccount\n").unwrap(),
+        false,
+    );
+    crate::stations::add_grid_to_station(&mut world, bank, grid, None);
+    let console = spawn_at(&mut world, "Lamp", grid, 1, 1);
+    world.entity_mut(console).insert(FundingAllocationConsole {
+        set_distribution_sound: cargo_ping(),
+    });
+    (world, bank, console)
+}
+
+fn percents(list: &[(&str, i32)]) -> BTreeMap<String, i32> {
+    list.iter().map(|(k, v)| ((*k).to_owned(), *v)).collect()
+}
+
+#[test]
+fn funding_console_sets_shares_summing_to_one_hundred() {
+    let (mut world, bank, console) = funding_scene();
+    let set = |world: &mut World, list: &[(&str, i32)], primary: f64, lockbox: f64| {
+        set_funding_allocation(
+            world,
+            console,
+            console,
+            &SetFundingAllocation {
+                percents: percents(list),
+                primary_cut: primary,
+                lockbox_cut: lockbox,
+            },
+        );
+    };
+    let shares = |world: &World| world.get::<StationBankAccount>(bank).unwrap().clone();
+    // Без основного счёта — пять отделов; сумма не 100 — отказ.
+    set(
+        &mut world,
+        &[
+            ("Engineering", 50),
+            ("Medical", 10),
+            ("Science", 10),
+            ("Security", 10),
+            ("Service", 10),
+        ],
+        0.5,
+        0.75,
+    );
+    assert_eq!(shares(&world).revenue_distribution["Engineering"], 0.2);
+    // С основным счётом при выключенной настройке — не то число счетов.
+    set(
+        &mut world,
+        &[
+            ("Cargo", 0),
+            ("Engineering", 60),
+            ("Medical", 10),
+            ("Science", 10),
+            ("Security", 10),
+            ("Service", 10),
+        ],
+        0.5,
+        0.75,
+    );
+    assert_eq!(shares(&world).revenue_distribution["Engineering"], 0.2);
+    set(
+        &mut world,
+        &[
+            ("Engineering", 60),
+            ("Medical", 10),
+            ("Science", 10),
+            ("Security", 10),
+            ("Service", 10),
+        ],
+        0.3,
+        0.9,
+    );
+    let bank_now = shares(&world);
+    assert_eq!(bank_now.revenue_distribution["Engineering"], 0.6);
+    assert_eq!(bank_now.revenue_distribution["Cargo"], 0.0);
+    assert_eq!(bank_now.primary_cut, 0.3);
+    assert_eq!(bank_now.lockbox_cut, 0.9);
+    // Долю вне 0…1 не принять, остальное — да.
+    set(
+        &mut world,
+        &[
+            ("Engineering", 20),
+            ("Medical", 20),
+            ("Science", 20),
+            ("Security", 20),
+            ("Service", 20),
+        ],
+        1.5,
+        0.9,
+    );
+    let bank_now = shares(&world);
+    assert_eq!(bank_now.revenue_distribution["Medical"], 0.2);
+    assert_eq!(bank_now.primary_cut, 0.3);
+    // Настройка запрещает менять долю основного счёта.
+    world
+        .set_cvar(&ALLOW_PRIMARY_CUT_ADJUSTMENT, false)
+        .unwrap();
+    set(
+        &mut world,
+        &[
+            ("Engineering", 20),
+            ("Medical", 20),
+            ("Science", 20),
+            ("Security", 20),
+            ("Service", 20),
+        ],
+        0.1,
+        0.9,
+    );
+    assert_eq!(shares(&world).primary_cut, 0.3);
+}

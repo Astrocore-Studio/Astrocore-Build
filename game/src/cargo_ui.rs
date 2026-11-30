@@ -117,7 +117,7 @@ impl CargoMenu {
     }
 }
 
-fn redraw(world: &mut GameWorld) {
+pub(crate) fn redraw(world: &mut GameWorld) {
     if let Some(mut open) = world.get_resource_mut::<OpenUis>() {
         open.revision += 1;
     }
@@ -202,17 +202,17 @@ pub fn transfer_allowed(state: &CargoConsoleInterfaceState, amount: i32, now: f6
         && now >= state.next_account_action_time
 }
 
-fn account_code(world: &GameWorld, account: &str) -> String {
+pub(crate) fn account_code(world: &GameWorld, account: &str) -> String {
     crate::cargo::cargo_account(world, account)
         .map_or_else(|| account.to_owned(), |a| loc(world, &a.code, &[]))
 }
 
-fn text(world: &GameWorld, key: &str, args: &[(&str, LocArg)]) -> String {
+pub(crate) fn text(world: &GameWorld, key: &str, args: &[(&str, LocArg)]) -> String {
     strip_markup(&loc(world, key, args))
 }
 
 /// Кнопка; выключенная — серая и без действия.
-fn button(
+pub(crate) fn button(
     commands: &mut Commands,
     parent: Entity,
     style: &UiStyle,
@@ -239,7 +239,7 @@ fn button(
     node
 }
 
-fn row(commands: &mut Commands, parent: Entity) -> Entity {
+pub(crate) fn row(commands: &mut Commands, parent: Entity) -> Entity {
     commands
         .spawn((
             ChildOf(parent),
@@ -253,7 +253,7 @@ fn row(commands: &mut Commands, parent: Entity) -> Entity {
         .id()
 }
 
-fn column(commands: &mut Commands, parent: Entity) -> Entity {
+pub(crate) fn column(commands: &mut Commands, parent: Entity) -> Entity {
     commands
         .spawn((
             ChildOf(parent),

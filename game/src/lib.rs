@@ -36,6 +36,8 @@ pub mod bwoink;
 pub mod cables;
 pub mod cargo;
 pub mod cargo_bounty;
+#[cfg(feature = "client")]
+pub mod cargo_funding_ui;
 pub mod cargo_orders;
 #[cfg(feature = "client")]
 pub mod cargo_ui;

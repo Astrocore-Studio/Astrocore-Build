@@ -4,7 +4,15 @@
 //! `SharedCargoSystem` (`GetBalanceFromAccount`, `CreateAccountDistribution`,
 //! `TryAdjustBankAccount`, `TrySetBankAccount`, `UpdateBankAccount`), `CargoSystem.UpdateConsole`
 //! (доход), `StationBankAccountComponent`, `BankBalanceUpdatedEvent`, `CargoAccountPrototype`,
-//! `SharedPriceGunSystem`, `PriceGunSystem`, `PriceGunComponent` SS14 @ 2f4a2aad.
+//! `SharedPriceGunSystem`, `PriceGunSystem`, `PriceGunComponent`, консоль распределения
+//! средств (`CargoSystem.Funds.OnSetFundingAllocation`, `FundingAllocationConsoleComponent`,
+//! `SetFundingAllocationBuiMessage`), `CCVars.Cargo` SS14 @ 2f4a2aad.
+//!
+//! Консоль распределения: доли выручки отделов в процентах (вместе ровно 100; основной счёт —
+//! только с `cargo.allow_primary_account_allocation`, иначе ему 0), доля основного счёта
+//! (`cargo.allow_primary_cut_adjustment`) и доля отдела за запертые ящики
+//! (`cargo.enable_lockbox_cut`); без изменений ничего не делается. В состоянии окна — счета и
+//! доли станции (в SS14 окно читает компонент счетов).
 //!
 //! Нет пока: штрафа за угон (`HijackBeaconSuccessEvent`) — вместе с маяком угона; у сканера —
 //! проверки работ утилизаторов — вместе с утилем.
@@ -12,8 +20,10 @@
 use std::collections::BTreeMap;
 
 use astrocore_audio::{AudioWorldExt, SoundSpecifier};
+use astrocore_console::{CVarDef, CVarFlags, ConfigWorldExt};
 use astrocore_ecs::{EventWorldExt, GameTime, GameWorldExt, MapInit, RegistryWorldExt, Update};
 use astrocore_loc::{EntityNameWorldExt, LocArg};
+use astrocore_ui::{BoundUiMessage, BoundUiOpened, UiWorldExt};
 use bevy_ecs::component::Component;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
@@ -24,6 +34,63 @@ use crate::examine::loc;
 use crate::interaction::AfterInteract;
 use crate::popups::{PopupType, PopupWorldExt};
 use crate::verbs::{GetVerbs, Verb, VerbKind};
+
+/// Основной счёт тоже в консоли распределения (`CCVars.AllowPrimaryAccountAllocation`).
+pub const ALLOW_PRIMARY_ACCOUNT_ALLOCATION: CVarDef<bool> = CVarDef::new(
+    "cargo.allow_primary_account_allocation",
+    false,
+    CVarFlags::REPLICATED,
+    "Показывать ли основной счёт станции в консоли распределения средств.",
+);
+
+/// Долю основного счёта можно менять (`CCVars.AllowPrimaryCutAdjustment`).
+pub const ALLOW_PRIMARY_CUT_ADJUSTMENT: CVarDef<bool> = CVarDef::new(
+    "cargo.allow_primary_cut_adjustment",
+    true,
+    CVarFlags::REPLICATED,
+    "Можно ли менять долю основного счёта в консоли распределения средств.",
+);
+
+/// Отдельная доля за запертые ящики (`CCVars.LockboxCutEnabled`).
+pub const LOCKBOX_CUT_ENABLED: CVarDef<bool> = CVarDef::new(
+    "cargo.enable_lockbox_cut",
+    true,
+    CVarFlags::REPLICATED,
+    "Выручка с запертого ящика делится между отделом и основным счётом по доле ящика.",
+);
+
+/// Окно распределения (`FundingAllocationConsoleUiKey.Key`).
+pub const FUNDING_UI_KEY: &str = "enum.FundingAllocationConsoleUiKey.Key";
+
+fn cargo_ping() -> SoundSpecifier {
+    SoundSpecifier::collection("CargoPing")
+}
+
+/// Консоль распределения средств (`FundingAllocationConsoleComponent`).
+#[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FundingAllocationConsole {
+    #[serde(default = "cargo_ping")]
+    pub set_distribution_sound: SoundSpecifier,
+}
+
+/// Задать доли (`SetFundingAllocationBuiMessage`): проценты счетов и доли.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SetFundingAllocation {
+    pub percents: BTreeMap<String, i32>,
+    pub primary_cut: f64,
+    pub lockbox_cut: f64,
+}
+
+/// Состояние окна распределения (`FundingAllocationConsoleBuiState`): счета станции.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct FundingAllocationConsoleState {
+    pub primary_account: String,
+    pub primary_cut: f64,
+    pub lockbox_cut: f64,
+    pub accounts: BTreeMap<String, i32>,
+    pub revenue_distribution: BTreeMap<String, f64>,
+}
 
 fn cargo() -> String {
     "Cargo".into()
@@ -305,12 +372,166 @@ pub fn appraise(world: &mut World, gun: Entity, target: Entity, user: Entity) ->
     true
 }
 
+/// Состояние окна по счетам станции.
+fn funding_state(world: &World, station: Entity) -> Option<FundingAllocationConsoleState> {
+    let bank = world.get::<StationBankAccount>(station)?;
+    Some(FundingAllocationConsoleState {
+        primary_account: bank.primary_account.clone(),
+        primary_cut: bank.primary_cut,
+        lockbox_cut: bank.lockbox_cut,
+        accounts: bank.accounts.clone(),
+        revenue_distribution: bank.revenue_distribution.clone(),
+    })
+}
+
+fn update_funding_console(world: &mut World, console: Entity) {
+    let Some(state) = crate::stations::owning_station(world, console)
+        .and_then(|station| funding_state(world, station))
+    else {
+        return;
+    };
+    world.set_ui_state(console, FUNDING_UI_KEY, &state);
+}
+
+fn update_funding_consoles(world: &mut World, station: Entity) {
+    let consoles: Vec<Entity> = world
+        .query_filtered::<Entity, bevy_ecs::query::With<FundingAllocationConsole>>()
+        .iter(world)
+        .collect();
+    for console in consoles {
+        if crate::stations::owning_station(world, console) == Some(station) {
+            update_funding_console(world, console);
+        }
+    }
+}
+
+/// Задать доли (`OnSetFundingAllocation`).
+pub fn set_funding_allocation(
+    world: &mut World,
+    console: Entity,
+    actor: Entity,
+    message: &SetFundingAllocation,
+) {
+    let Some(station) = crate::stations::owning_station(world, console) else {
+        return;
+    };
+    let Some(bank) = world.get::<StationBankAccount>(station).cloned() else {
+        return;
+    };
+    let allow_primary = world.cvar(&ALLOW_PRIMARY_ACCOUNT_ALLOCATION);
+    let expected = if allow_primary {
+        bank.revenue_distribution.len()
+    } else {
+        bank.revenue_distribution.len().saturating_sub(1)
+    };
+    if message.percents.len() != expected {
+        return;
+    }
+    let mut differs = false;
+    for (account, percent) in &message.percents {
+        // Неизвестный счёт: в SS14 — исключение, сообщение не применяется.
+        let Some(current) = bank.revenue_distribution.get(account) else {
+            return;
+        };
+        if *percent != (current * 100.0).round_ties_even() as i32 {
+            differs = true;
+            break;
+        }
+    }
+    differs = differs
+        || message.primary_cut != bank.primary_cut
+        || message.lockbox_cut != bank.lockbox_cut;
+    if !differs || message.percents.values().sum::<i32>() != 100 {
+        return;
+    }
+    // В SS14 здесь читается доля основного счёта: без неё — исключение.
+    if !bank
+        .revenue_distribution
+        .contains_key(&bank.primary_account)
+    {
+        return;
+    }
+    let adjust_primary = world.cvar(&ALLOW_PRIMARY_CUT_ADJUSTMENT);
+    let lockbox = world.cvar(&LOCKBOX_CUT_ENABLED);
+    let text = {
+        let Some(mut stored) = world.get_mut::<StationBankAccount>(station) else {
+            return;
+        };
+        stored.revenue_distribution.clear();
+        for (account, percent) in &message.percents {
+            stored
+                .revenue_distribution
+                .insert(account.clone(), f64::from(*percent) / 100.0);
+        }
+        if !allow_primary {
+            let primary = stored.primary_account.clone();
+            stored.revenue_distribution.insert(primary, 0.0);
+        }
+        if adjust_primary && (0.0..=1.0).contains(&message.primary_cut) {
+            stored.primary_cut = message.primary_cut;
+        }
+        if lockbox && (0.0..=1.0).contains(&message.lockbox_cut) {
+            stored.lockbox_cut = message.lockbox_cut;
+        }
+        let distribution: Vec<String> = stored
+            .revenue_distribution
+            .iter()
+            .map(|(k, v)| format!("{k}: {v}"))
+            .collect();
+        format!(
+            "fund distribution: {}, primary cut: {}, lockbox cut: {}",
+            distribution.join(","),
+            stored.primary_cut,
+            stored.lockbox_cut
+        )
+    };
+    if let Some(sound) = world
+        .get::<FundingAllocationConsole>(console)
+        .map(|c| c.set_distribution_sound.clone())
+    {
+        world.play_entity(&sound, console, None);
+    }
+    let text = format!(
+        "{} set station {} {text}",
+        world.entity_name(actor),
+        world.entity_name(station)
+    );
+    crate::admin_logs::add_admin_log(
+        world,
+        crate::admin_logs::LogType::Action,
+        crate::admin_logs::LogImpact::Medium,
+        &text,
+        &[],
+        &[],
+    );
+    update_funding_consoles(world, station);
+}
+
 pub fn install(world: &mut World, side: Side) {
     world.register_data_component::<StationBankAccount>();
     world.register_data_component::<PriceGun>();
+    world.register_data_component::<FundingAllocationConsole>();
+    world.register_ui_message::<SetFundingAllocation>();
+    world.register_cvar(&ALLOW_PRIMARY_ACCOUNT_ALLOCATION);
+    world.register_cvar(&ALLOW_PRIMARY_CUT_ADJUSTMENT);
+    world.register_cvar(&LOCKBOX_CUT_ENABLED);
     if !side.is_server() {
         return;
     }
+    world.subscribe::<FundingAllocationConsole, BoundUiOpened>(|world, console, _| {
+        update_funding_console(world, console);
+    });
+    world.subscribe::<FundingAllocationConsole, BoundUiMessage<SetFundingAllocation>>(
+        |world, console, event| {
+            let message = event.message.clone();
+            set_funding_allocation(world, console, event.actor, &message);
+        },
+    );
+    // Балансы в окне — живые (в SS14 окно читает компонент каждый кадр).
+    world.subscribe_broadcast::<BankBalanceUpdated>(|world, event| {
+        let station = event.station;
+        update_funding_consoles(world, station);
+    });
     world.subscribe::<StationBankAccount, MapInit>(|world, station, _| {
         let time = now(world);
         if let Some(mut bank) = world.get_mut::<StationBankAccount>(station) {
