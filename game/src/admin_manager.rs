@@ -255,7 +255,9 @@ pub fn command_flags(command: &str) -> Option<&'static [u32]> {
         | "faxui"
         | "pulseanomaly"
         | "supercriticalanomaly"
-        | "addcurrency" => &[FUN],
+        | "addcurrency"
+        | "nukearm"
+        | "nukecodes" => &[FUN],
         "addgas" | "echo" | "appraisegrid" => &[DEBUG],
         "ban" | "pardon" | "banlist" => &[BAN],
         "adminlogs" => &[LOGS],

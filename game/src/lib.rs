@@ -181,6 +181,7 @@ pub mod name_modifier;
 pub mod network_configurator;
 pub mod ninja;
 pub mod node_container;
+pub mod nuke;
 pub mod objective_conditions;
 pub mod objectives;
 pub mod openable;
@@ -411,6 +412,8 @@ pub mod mob_visuals;
 pub mod mouse_rotator_view;
 #[cfg(feature = "client")]
 pub mod network_configurator_ui;
+#[cfg(feature = "client")]
+pub mod nuke_ui;
 #[cfg(feature = "client")]
 pub mod overlays;
 #[cfg(feature = "client")]
@@ -659,6 +662,7 @@ pub fn install_content(world: &mut World, side: Side) {
     traitor::install(world, side);
     ghost::install(world, side);
     global_sound::install(world, side);
+    nuke::install(world, side);
     ghost_roles::install(world, side);
     respawn::install(world, side);
     chat::install(world, side);
