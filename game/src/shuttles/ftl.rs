@@ -581,7 +581,7 @@ fn arrive(world: &mut World, shuttle: Entity) {
         world.set_map_paused(map, false);
     }
     ftl_effects::smimsh(world, shuttle);
-    world.raise(shuttle, &mut FtlCompleted { map });
+    world.raise_and_broadcast(shuttle, &mut FtlCompleted { map });
 }
 
 /// Такт прыжков (`UpdateHyperspace`).

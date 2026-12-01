@@ -192,6 +192,7 @@ pub mod ordered;
 pub mod paper;
 pub mod particle_accelerator;
 pub mod pda;
+pub mod pinpointer;
 pub mod pipes;
 pub mod placeable;
 pub mod placement;
@@ -424,6 +425,8 @@ pub mod overlays;
 pub mod paper_ui;
 #[cfg(feature = "client")]
 pub mod pda_ui;
+#[cfg(feature = "client")]
+pub mod pinpointer_view;
 #[cfg(feature = "client")]
 pub mod plant_view;
 #[cfg(feature = "client")]
@@ -675,6 +678,7 @@ pub fn install_content(world: &mut World, side: Side) {
     global_sound::install(world, side);
     nuke::install(world, side);
     nukeops::install(world, side);
+    pinpointer::install(world, side);
     ghost_roles::install(world, side);
     respawn::install(world, side);
     chat::install(world, side);
