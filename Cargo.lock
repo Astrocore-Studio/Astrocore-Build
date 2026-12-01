@@ -645,6 +645,7 @@ dependencies = [
  "astrocore-net",
  "astrocore-physics",
  "bevy_ecs",
+ "postcard",
  "serde",
 ]
 
