@@ -187,6 +187,7 @@ pub mod multipart;
 pub mod name_identifier;
 pub mod name_modifier;
 pub mod network_configurator;
+pub mod news;
 pub mod ninja;
 pub mod node_container;
 pub mod npc_faction;
@@ -425,6 +426,8 @@ pub mod mouse_rotator_view;
 #[cfg(feature = "client")]
 pub mod network_configurator_ui;
 #[cfg(feature = "client")]
+pub mod news_writer_ui;
+#[cfg(feature = "client")]
 pub mod nuke_ui;
 #[cfg(feature = "client")]
 pub mod overlays;
@@ -660,6 +663,7 @@ pub fn install_content(world: &mut World, side: Side) {
     implants::install(world, side);
     cartridge_loader::install(world, side);
     cartridges::install(world, side);
+    news::install(world, side);
     crew_manifest::install(world, side);
     pda::install(world, side);
     uplink::install(world, side);

@@ -59,6 +59,11 @@ pub fn take_text(world: &mut GameWorld, kind: &'static str) -> String {
     std::mem::take(&mut field.text)
 }
 
+/// Поставить текст поля (черновик из состояния окна).
+pub fn set_text(world: &mut GameWorld, kind: &'static str, text: &str) {
+    field_mut(world, kind).text = text.to_owned();
+}
+
 /// Поле в окне вида `kind` (поле зовётся так же, как вид окна).
 pub fn spawn_text_field(
     commands: &mut Commands,

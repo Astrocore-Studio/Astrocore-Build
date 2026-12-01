@@ -1,11 +1,13 @@
 //! Фрагменты окон программ КПК на клиенте: заметки (список с «удалить», поле и «добавить»),
 //! манифест экипажа (станция, строки «имя — должность»), список разыскиваемых (каждый
-//! человек — сведения, статус и история). Образец — `NotekeeperUi`, `NotekeeperUiFragment`,
-//! `CrewManifestUi`, `CrewManifestUiFragment`, `WantedListUi`, `WantedListUiFragment`
-//! клиента SS14 @ 2f4a2aad.
+//! человек — сведения, статус и история), новости (заголовок, «◀ n/m ▶», переключатель
+//! уведомлений, текст, время и автор). Образец — `NotekeeperUi`, `NotekeeperUiFragment`,
+//! `CrewManifestUi`, `CrewManifestUiFragment`, `WantedListUi`, `WantedListUiFragment`,
+//! `NewsReaderUi`, `NewsReaderUiFragment` клиента SS14 @ 2f4a2aad.
 //!
 //! Отличия: манифест — простым списком, без разбивки по отделам и значков должностей;
-//! разыскиваемые — все сразу, без выбора человека из списка и без поиска.
+//! разыскиваемые — все сразу, без выбора человека из списка и без поиска; текст статьи —
+//! без разметки.
 
 use astrocore_client::{UiStyle, spawn_button, spawn_label};
 use bevy::prelude::*;
@@ -13,8 +15,8 @@ use bevy_ecs::world::World as GameWorld;
 
 use crate::cartridge_loader_ui::{FragmentContext, ProgramFragments};
 use crate::cartridges::{
-    CrewManifestUiState, NotekeeperUiAction, NotekeeperUiMessage, NotekeeperUiState,
-    WantedListUiState, WantedRecord,
+    CrewManifestUiState, NewsReaderUiAction, NewsReaderUiMessage, NewsReaderUiState,
+    NotekeeperUiAction, NotekeeperUiMessage, NotekeeperUiState, WantedListUiState, WantedRecord,
 };
 use crate::examine::loc;
 
@@ -212,6 +214,94 @@ fn wanted_list(
     }
 }
 
+/// Строки статьи (`UpdateState`, `UpdateEmptyState`): заголовок, номер, текст, время,
+/// автор; без статей — «статей нет».
+pub fn news_lines(world: &GameWorld, state: &NewsReaderUiState) -> Vec<String> {
+    let NewsReaderUiState::Article {
+        article,
+        target_num,
+        total_num,
+        ..
+    } = state
+    else {
+        return vec![loc(world, "news-read-ui-not-found-text", &[])];
+    };
+    let author = article
+        .author
+        .clone()
+        .unwrap_or_else(|| loc(world, "news-read-ui-no-author", &[]));
+    vec![
+        article.title.clone(),
+        format!("{target_num}/{total_num}"),
+        crate::examine::strip_markup(&article.content),
+        format!(
+            "{} {}",
+            loc(world, "news-read-ui-time-prefix-text", &[]),
+            crate::news_writer_ui::share_time_text(article.share_time)
+        ),
+        crate::examine::strip_markup(&format!(
+            "{} {author}",
+            loc(world, "news-read-ui-author-prefix", &[])
+        )),
+    ]
+}
+
+fn news_reader(
+    commands: &mut Commands,
+    parent: Entity,
+    context: &FragmentContext,
+    world: &GameWorld,
+    style: &UiStyle,
+) {
+    let Some(state) = context.state::<NewsReaderUiState>() else {
+        return;
+    };
+    let notification_on = match &state {
+        NewsReaderUiState::Article {
+            notification_on, ..
+        }
+        | NewsReaderUiState::Empty { notification_on } => *notification_on,
+    };
+    let row = commands
+        .spawn((
+            ChildOf(parent),
+            Node {
+                column_gap: Val::Px(6.0),
+                ..default()
+            },
+        ))
+        .id();
+    let button = |key: &str| loc(world, key, &[]);
+    spawn_button(
+        commands,
+        row,
+        style,
+        &button("news-read-ui-prev-text"),
+        context.send(NewsReaderUiMessage(NewsReaderUiAction::Prev)),
+    );
+    spawn_button(
+        commands,
+        row,
+        style,
+        &button("news-read-ui-next-text"),
+        context.send(NewsReaderUiMessage(NewsReaderUiAction::Next)),
+    );
+    spawn_button(
+        commands,
+        row,
+        style,
+        &button(if notification_on {
+            "news-read-ui-notification-on"
+        } else {
+            "news-read-ui-notification-off"
+        }),
+        context.send(NewsReaderUiMessage(NewsReaderUiAction::NotificationSwitch)),
+    );
+    for line in news_lines(world, &state) {
+        spawn_label(commands, parent, style, &line);
+    }
+}
+
 /// Фрагменты программ КПК.
 pub struct CartridgesUiPlugin;
 
@@ -223,6 +313,7 @@ impl Plugin for CartridgesUiPlugin {
         fragments.register("NotekeeperUi", notekeeper);
         fragments.register("CrewManifestUi", crew_manifest);
         fragments.register("WantedListUi", wanted_list);
+        fragments.register("NewsReaderUi", news_reader);
     }
 }
 
@@ -268,5 +359,32 @@ mod tests {
         assert_eq!(lines.len(), 9);
         assert_eq!(lines[0], "Bob");
         assert_eq!(lines[8], "01:02:05 — theft — Sec");
+    }
+
+    #[test]
+    fn a_news_article_shows_number_time_and_author() {
+        let world = GameWorld::new();
+        let state = NewsReaderUiState::Article {
+            article: crate::news::NewsArticle {
+                title: "Hi".into(),
+                content: "[bold]Text[/bold]".into(),
+                author: None,
+                share_time: std::time::Duration::from_secs(61),
+            },
+            target_num: 1,
+            total_num: 2,
+            notification_on: true,
+        };
+        let lines = news_lines(&world, &state);
+        assert_eq!(lines[1], "1/2");
+        assert_eq!(lines[2], "Text");
+        assert_eq!(lines[3], "news-read-ui-time-prefix-text 00:01:01");
+        let empty = NewsReaderUiState::Empty {
+            notification_on: false,
+        };
+        assert_eq!(
+            news_lines(&world, &empty),
+            vec!["news-read-ui-not-found-text"]
+        );
     }
 }
