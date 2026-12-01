@@ -157,6 +157,7 @@ pub mod metabolism;
 pub mod microwave;
 pub mod mime;
 pub mod mind;
+pub mod mindshield;
 pub mod mobs;
 pub mod mouse_rotator;
 pub mod movement_mod;
@@ -202,6 +203,7 @@ pub mod research_disk;
 pub mod respawn;
 pub mod respiration;
 pub mod return_to_body;
+pub mod revolution;
 pub mod roles;
 pub mod round_end;
 pub mod salvage_jobs;
@@ -407,6 +409,8 @@ pub mod research_ui;
 #[cfg(feature = "client")]
 pub mod return_to_body_ui;
 #[cfg(feature = "client")]
+pub mod revolution_ui;
+#[cfg(feature = "client")]
 pub mod signal_timer_ui;
 #[cfg(feature = "client")]
 pub mod smoke_view;
@@ -598,6 +602,8 @@ pub fn install_content(world: &mut World, side: Side) {
     implants::install(world, side);
     pda::install(world, side);
     uplink::install(world, side);
+    mindshield::install(world, side);
+    revolution::install(world, side);
     traitor::install(world, side);
     ghost::install(world, side);
     ghost_roles::install(world, side);

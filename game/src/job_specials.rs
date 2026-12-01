@@ -3,10 +3,10 @@
 //! Образец — `JobSpecial`, `AddComponentSpecial`, `RemoveComponentSpecial`,
 //! `ApplyStatusEffectSpecial`, `StationSpawningSystem.DoJobSpecials` SS14 @ 2f4a2aad.
 //!
-//! `CommandStaffComponent` здесь же — метка командного состава для будущей революции.
+//! `CommandStaffComponent` здесь же — метка командного состава для революции; импланты
+//! (`AddImplantSpecial`) вживляются через `implants.rs`.
 //!
-//! Нет пока: имплантов (`AddImplantSpecial`) — вместе с имплантами; подарков по праздникам
-//! (`GiveItemOnHolidaySpecial`) — вместе с праздниками.
+//! Нет пока: подарков по праздникам (`GiveItemOnHolidaySpecial`) — вместе с праздниками.
 
 use astrocore_data::DataNode;
 use astrocore_ecs::{ComponentInfo, ComponentRegistry, LifecycleWorldExt};

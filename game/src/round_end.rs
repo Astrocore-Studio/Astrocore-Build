@@ -228,6 +228,52 @@ pub fn request_round_end(
     changed(world);
 }
 
+/// Что сделать, когда режим решил закончить раунд (`RoundEndBehavior`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RoundEndBehavior {
+    InstantEnd,
+    ShuttleCall,
+    Nothing,
+}
+
+/// Закончить раунд по поведению (`DoRoundEndBehavior`): шаттл уже вызван — только
+/// объявление, иначе вызвать без перерыва.
+pub fn do_round_end_behavior(world: &mut World, behavior: RoundEndBehavior, time: Duration) {
+    const SENDER: &str = "comms-console-announcement-title-centcom";
+    match behavior {
+        RoundEndBehavior::InstantEnd => end_round(world, None),
+        RoundEndBehavior::ShuttleCall => {
+            if is_round_end_requested(world) {
+                let text = loc(
+                    world,
+                    "round-end-system-shuttle-already-called-announcement",
+                    &[],
+                );
+                let sender = loc(world, SENDER, &[]);
+                crate::chat::dispatch_global_announcement(
+                    world,
+                    &text,
+                    Some(&sender),
+                    true,
+                    Some(GOLD.into()),
+                );
+            } else {
+                request_round_end(
+                    world,
+                    Some(time),
+                    None,
+                    None,
+                    false,
+                    "round-end-system-shuttle-called-announcement",
+                    SENDER,
+                    false,
+                );
+            }
+        }
+        RoundEndBehavior::Nothing => {}
+    }
+}
+
 /// Отозвать шаттл (`CancelRoundEndCountdown`); `force` — несмотря на запрет и перерыв.
 pub fn cancel_round_end_countdown(
     world: &mut World,
