@@ -52,6 +52,12 @@ const PROTOTYPES: &str = r#"
     programName: log-probe-program-name
   - type: LogProbeCartridge
 - type: entity
+  id: AstroNavCartridge
+  components:
+  - type: Cartridge
+    programName: astro-nav-program-name
+  - type: AstroNavCartridge
+- type: entity
   id: PaperAccessLogs
   components:
   - type: Paper
@@ -388,4 +394,19 @@ fn the_log_probe_pulls_newest_first_and_prints() {
         crate::labels::label_text(&world, papers[0]).as_deref(),
         Some("device")
     );
+}
+
+#[test]
+fn astro_nav_makes_the_pda_a_gps_while_installed() {
+    let (Scene { mut world, .. }, pda) = setup();
+    assert!(install_program(&mut world, pda, "AstroNavCartridge", true));
+    assert!(world.get::<crate::gps::HandheldGps>(pda).is_some());
+    let text = crate::gps::coordinates_text(&world, pda);
+    assert_eq!(text, "handheld-gps-coordinates-title");
+    let program = program_with::<AstroNavCartridge>(&world, pda).unwrap();
+    assert!(crate::cartridge_loader::uninstall_program(
+        &mut world, pda, program
+    ));
+    astrocore_ecs::LifecycleWorldExt::flush_deletions(&mut world);
+    assert!(world.get::<crate::gps::HandheldGps>(pda).is_none());
 }

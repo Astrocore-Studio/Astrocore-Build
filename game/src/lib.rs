@@ -134,6 +134,7 @@ pub mod ghost;
 pub mod ghost_roles;
 pub mod gibbing;
 pub mod global_sound;
+pub mod gps;
 pub mod gravity;
 pub mod grid_spawn;
 pub mod gun_ammo;
@@ -400,6 +401,8 @@ pub mod inhands;
 #[cfg(feature = "client")]
 pub mod inventory_hud;
 #[cfg(feature = "client")]
+pub mod item_status;
+#[cfg(feature = "client")]
 pub mod jitter_view;
 #[cfg(feature = "client")]
 pub mod lathe_ui;
@@ -664,6 +667,7 @@ pub fn install_content(world: &mut World, side: Side) {
     cartridge_loader::install(world, side);
     cartridges::install(world, side);
     news::install(world, side);
+    gps::install(world);
     crew_manifest::install(world, side);
     pda::install(world, side);
     uplink::install(world, side);
