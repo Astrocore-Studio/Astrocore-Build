@@ -229,20 +229,7 @@ pub struct KillPersonCondition {
     pub require_maroon: bool,
 }
 
-macro_rules! markers {
-    ($($(#[$doc:meta])* $name:ident),* $(,)?) => {
-        $(
-            $(#[$doc])*
-            #[derive(Component, Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
-            pub struct $name {}
-        )*
-        fn register_markers(world: &mut World) {
-            $(world.register_data_component::<$name>();)*
-        }
-    };
-}
-
-markers! {
+crate::marker_components! {
     /// Цель должна быть жива (`KeepAliveConditionComponent`).
     KeepAliveCondition,
     /// Сбежать на шаттле эвакуации (`EscapeShuttleConditionComponent`).

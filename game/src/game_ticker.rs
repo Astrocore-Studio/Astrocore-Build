@@ -1147,7 +1147,7 @@ fn increment_round_number(world: &mut World) {
 }
 
 /// Профиль игрока для раунда: выбранный или случайный (`StartRound`, `GetPlayerProfile`).
-fn player_profile(world: &mut World, user: NetUserId) -> HumanoidCharacterProfile {
+pub(crate) fn player_profile(world: &mut World, user: NetUserId) -> HumanoidCharacterProfile {
     let selected = world
         .get_resource::<PreferencesCache>()
         .and_then(|c| c.selected_profile(user).cloned());
@@ -1282,12 +1282,15 @@ fn spawn_players(
     mut profiles: BTreeMap<NetUserId, HumanoidCharacterProfile>,
     force: bool,
 ) {
-    world.raise_broadcast(&mut RulePlayerSpawning {
+    // Правила могут сами создать игроков (оперативники): те уходят из пула.
+    let mut spawning = RulePlayerSpawning {
         players: ready.to_vec(),
         profiles: profiles.clone(),
         forced: force,
-    });
-    let users: Vec<NetUserId> = ready
+    };
+    world.raise_broadcast(&mut spawning);
+    let users: Vec<NetUserId> = spawning
+        .players
         .iter()
         .filter_map(|s| session_user(world, *s))
         .collect();
@@ -1305,6 +1308,10 @@ fn spawn_players(
     for (user, (job, station)) in &assigned {
         let Some(job) = job else {
             if let Some(session) = session_by_user(world, *user) {
+                // Правила снимают предвыбор антагониста.
+                world.raise_broadcast(&mut crate::antag_selection::NoJobsAvailableSpawning {
+                    player: session,
+                });
                 server_message_to(world, session, "job-not-available-wait-in-lobby", &[]);
             }
             continue;
@@ -1315,8 +1322,12 @@ fn spawn_players(
         let profile = profiles[user].clone();
         spawn_player_with(world, session, profile, *station, Some(job.clone()), false);
     }
+    let assigned_sessions: Vec<Entity> = assigned
+        .keys()
+        .filter_map(|user| session_by_user(world, *user))
+        .collect();
     world.raise_broadcast(&mut RulePlayerJobsAssigned {
-        players: ready.to_vec(),
+        players: assigned_sessions,
         forced: force,
     });
 }
@@ -1377,6 +1388,9 @@ fn spawn_player_with(
         if !lobby_enabled(world) {
             join_as_observer(world, session);
         }
+        world.raise_broadcast(&mut crate::antag_selection::NoJobsAvailableSpawning {
+            player: session,
+        });
         server_message_to(
             world,
             session,

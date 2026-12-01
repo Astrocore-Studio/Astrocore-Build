@@ -561,17 +561,34 @@ fn primary_department_jobs(prototypes: &Prototypes, job: &str) -> Option<Vec<Str
 }
 
 type JobCandidates = BTreeMap<String, BTreeMap<JobPriority, BTreeSet<NetUserId>>>;
+
+/// Ограничения должностей предвыбранных антагонистов (`GetAntagJobs`): игрок → (белый
+/// список, чёрный список).
+pub type AntagJobs = BTreeMap<NetUserId, (Option<BTreeSet<String>>, Option<BTreeSet<String>>)>;
+
+/// Можно ли игроку должность при ограничениях антагониста.
+fn antag_allows(antag_jobs: &AntagJobs, player: NetUserId, job: &str) -> bool {
+    let Some((whitelist, blacklist)) = antag_jobs.get(&player) else {
+        return true;
+    };
+    whitelist.as_ref().is_none_or(|w| w.contains(job))
+        && blacklist.as_ref().is_none_or(|b| !b.contains(job))
+}
 type PlayerCandidates = BTreeMap<NetUserId, BTreeMap<JobPriority, Vec<String>>>;
 
 /// Кандидаты по должностям и приоритетам (`GetJobCandidates`).
 fn job_candidates(
     prototypes: &Prototypes,
     profiles: &BTreeMap<NetUserId, HumanoidCharacterProfile>,
+    antag_jobs: &AntagJobs,
 ) -> JobCandidates {
     let mut output = JobCandidates::new();
     for (player, profile) in profiles {
         for (job, priority) in &profile.job_priorities {
             if *priority == JobPriority::Never || prototypes.resolved_node("job", job).is_none() {
+                continue;
+            }
+            if !antag_allows(antag_jobs, *player, job) {
                 continue;
             }
             output
@@ -612,6 +629,7 @@ struct Assigner<'a> {
     player_candidates: PlayerCandidates,
     profiles: BTreeMap<NetUserId, HumanoidCharacterProfile>,
     assigned: BTreeMap<NetUserId, Assignment>,
+    antag_jobs: AntagJobs,
 }
 
 impl Assigner<'_> {
@@ -651,8 +669,13 @@ impl Assigner<'_> {
     }
 
     /// Кандидат без учёта желаний (`TryPickCandidateIgnoringPreferences`).
-    fn pick_ignoring_preferences(&mut self, players: &[NetUserId]) -> Option<NetUserId> {
-        pick(self.random, players)
+    fn pick_ignoring_preferences(&mut self, job: &str, players: &[NetUserId]) -> Option<NetUserId> {
+        let allowed: Vec<NetUserId> = players
+            .iter()
+            .copied()
+            .filter(|p| antag_allows(&self.antag_jobs, *p, job))
+            .collect();
+        pick(self.random, &allowed)
     }
 
     /// Запасной кандидат на обязательную должность (`TryPickMinimumJobFallbackCandidate`).
@@ -678,12 +701,12 @@ impl Assigner<'_> {
                     .collect()
             })
             .unwrap_or_default();
-        if let Some(player) = self.pick_ignoring_preferences(&same_department) {
+        if let Some(player) = self.pick_ignoring_preferences(job, &same_department) {
             return Some(player);
         }
         if fallback >= 2 {
             let everyone: Vec<NetUserId> = self.profiles.keys().copied().collect();
-            return self.pick_ignoring_preferences(&everyone);
+            return self.pick_ignoring_preferences(job, &everyone);
         }
         None
     }
@@ -755,9 +778,10 @@ pub fn assign_jobs(
             )
         })
         .collect();
+    let antag_jobs = crate::antag_selection::antag_jobs(world);
     world.resource_scope(|world, prototypes: bevy_ecs::world::Mut<Prototypes>| {
         let mut random = crate::random::random(world);
-        let job_candidates = job_candidates(&prototypes, profiles);
+        let job_candidates = job_candidates(&prototypes, profiles, &antag_jobs);
         let mut assigner = Assigner {
             random: &mut random,
             player_candidates: player_candidates(&job_candidates),
@@ -765,6 +789,7 @@ pub fn assign_jobs(
             station_jobs,
             profiles: profiles.clone(),
             assigned: BTreeMap::new(),
+            antag_jobs,
         };
         for &station in stations {
             let mut required: Vec<(String, i32)> = minimums[&station]

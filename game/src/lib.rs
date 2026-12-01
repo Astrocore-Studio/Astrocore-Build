@@ -25,6 +25,7 @@ pub mod anchorable;
 pub mod anomaly;
 pub mod anomaly_effects;
 pub mod anomaly_equipment;
+pub mod antag_selection;
 pub mod atmos;
 pub mod atmos_alarms;
 pub mod atmos_devices;
@@ -579,6 +580,7 @@ pub fn install_content(world: &mut World, side: Side) {
     mind::install(world, side);
     roles::install(world, side);
     objectives::install(world, side);
+    antag_selection::install(world, side);
     ghost::install(world, side);
     ghost_roles::install(world, side);
     respawn::install(world, side);

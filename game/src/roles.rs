@@ -53,7 +53,9 @@ pub struct MindRole {
     pub sort_weight: i32,
 }
 
-macro_rules! markers {
+/// Компоненты-метки без полей и функция их регистрации `register_markers`.
+#[macro_export]
+macro_rules! marker_components {
     ($($(#[$doc:meta])* $name:ident),* $(,)?) => {
         $(
             $(#[$doc])*
@@ -66,7 +68,7 @@ macro_rules! markers {
     };
 }
 
-markers! {
+crate::marker_components! {
     /// Должность (`JobRoleComponent`).
     JobRole,
     /// Наблюдатель (`ObserverRoleComponent`).
