@@ -224,7 +224,7 @@ SS14). Оттуда переносятся устройство движка, с
 | ~~Виды реакций на тайле (`SpillTileReaction`, `CleanTileReaction`, `FlammableTileReaction`, `ExtinguishTileReaction`, `CreateEntityTileReaction`, `CleanDecalsReaction`, `PryTileReaction`)~~ — сделано в 7.4; вспышка цвета лужи при разливе, растворение пены (`FoamVisuals`) | 7.11 (вместе с клиентскими эффектами) |
 | Запрет пацифистам бросать открытые ёмкости с жидкостью (`AttemptPacifiedThrowEvent` у `Spillable`) | 7.11 (вместе с пацифизмом) |
 | Полоса состава швабры в строке предмета на клиенте (`AbsorbentComponent.Progress`, `AbsorbentItemStatus`) | 7.9 (вместе со строкой предмета) |
-| Отдача распылителя гриду, на котором стоят (`ApplyLinearImpulse` гриду), действие «брызнуть» у надетого распылителя (`SprayLiquidEvent`) | 7.8 (отдача, вместе с полётом гридов), 7.11 (действие) |
+| ~~Отдача распылителя гриду, на котором стоят (`ApplyLinearImpulse` гриду)~~ — сделано в 7.8, действие «брызнуть» у надетого распылителя (`SprayLiquidEvent`) | 7.11 (действие) |
 | Заплетающаяся речь и неуклюжесть пьяного (`SlurredAccent`, `StatusEffectClumsyDrunk`) | 7.11 (вместе с акцентами речи и неуклюжестью) |
 | Следы ног по лужам (`FootstepSystem`, `PuddleFootPrints`), ~~растекание через стыковочные шлюзы~~ — сделано в 7.8 | 7.11 (следы) |
 | Головокружение от потери крови: эффект `StatusEffectBloodloss` ставится и снимается (сделано в 7.3); его проявления: ~~пьяное размытие (`DrunkStatusEffect`)~~ — сделано в 7.4; заикание (`StutteringAccent`) | 7.11 (вместе с акцентами речи) |

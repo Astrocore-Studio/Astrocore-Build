@@ -117,3 +117,35 @@ fn extinguisher_safety_blocks_spraying_until_toggled() {
     spray(&mut world, extinguisher, target, None);
     assert_eq!(volume(&world, extinguisher), FixedPoint2::new(20));
 }
+
+#[test]
+fn spraying_with_gravity_pushes_the_grid_underfoot() {
+    use astrocore_movement::GravityAffected;
+    use astrocore_physics::BodyType;
+    let mut world = world_with(&format!("{SOLUTIONS}{EXTRA}"));
+    let grid = station(&mut world);
+    let bottle = spawn_at(&mut world, "SprayBottle", grid, 3, 3);
+    world.entity_mut(bottle).insert((
+        Physics {
+            body_type: BodyType::Dynamic,
+            ..Physics::default()
+        },
+        GravityAffected::default(),
+    ));
+    world.get_mut::<GravityAffected>(bottle).unwrap().weightless = false;
+    let target = world
+        .to_map_coordinates(astrocore_map::EntityCoordinates::new(
+            grid,
+            Vec2::new(6.5, 3.5),
+        ))
+        .unwrap();
+    spray(&mut world, bottle, target, None);
+    // На восток — грид толкает на запад и вращает: бутылка ниже и левее центра масс.
+    let body = world.get::<Physics>(grid).unwrap();
+    assert!(body.linear_velocity.x < 0.0, "{:?}", body.linear_velocity);
+    assert!(body.angular_velocity < 0.0, "{}", body.angular_velocity);
+    assert_eq!(
+        world.get::<Physics>(bottle).unwrap().linear_velocity,
+        Vec2::ZERO
+    );
+}

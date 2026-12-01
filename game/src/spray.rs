@@ -1,18 +1,24 @@
 //! Распылители: спрей, огнетушитель, опрыскиватель — щелчок выпускает облачка «пара» веером
 //! к точке (не дальше дальности), каждое с долей порции раствора; в невесомости распылитель
-//! толкает назад того, кто его держит; пауза использования, звук. Предохранитель огнетушителя
+//! толкает назад того, кто его держит, иначе — грид, на котором тот стоит прямо (импульс в
+//! точке стоящего × `shuttle.grid_impulse_multiplier`); пауза использования, звук. Предохранитель огнетушителя
 //! (включённый переключатель) не даёт распылять и заправлять. Надетый распылитель брызгает
 //! глаголом вперёд. Образец — `SpraySystem` сервера, `SharedSpraySystem`, `SprayComponent`,
 //! `SprayAttemptEvent`, `SpraySafetySystem`, `SpraySafetyComponent`, `EquipSprayComponent`
 //! SS14 @ 2f4a2aad.
 //!
-//! Нет пока: отдачи гриду, на котором стоят (полёта гридов ещё нет), действия «брызнуть» у
-//! надетого распылителя (`SprayLiquidEvent`) — только глагол.
+//! Как в SS14: направление импульса — в осях карты, а точка — местное положение стоящего
+//! на гриде.
+//! Нет пока: действия «брызнуть» у надетого распылителя (`SprayLiquidEvent`) — только
+//! глагол.
 
 use astrocore_audio::{AudioParams, AudioWorldExt, SoundSpecifier};
+use astrocore_console::{CVarDef, CVarFlags, ConfigWorldExt};
 use astrocore_ecs::{EventWorldExt, RegistryWorldExt};
 use astrocore_loc::{EntityNameWorldExt, LocArg};
-use astrocore_map::{ContainerWorldExt, MapCoordinates, SpawnWorldExt, TransformWorldExt};
+use astrocore_map::{
+    ContainerWorldExt, MapCoordinates, SpawnWorldExt, Transform, TransformWorldExt,
+};
 use astrocore_math::{Angle, Vec2};
 use astrocore_physics::{Physics, PhysicsWorldExt};
 use bevy_ecs::component::Component;
@@ -120,6 +126,14 @@ pub struct SprayAttempt {
 fn angle_vec(angle: f32) -> Vec2 {
     Vec2::new(angle.cos(), angle.sin())
 }
+
+/// Множитель отдачи гриду: масса грида мала рядом с прочими (`GridImpulseMultiplier`).
+pub const GRID_IMPULSE_MULTIPLIER: CVarDef<f32> = CVarDef::new(
+    "shuttle.grid_impulse_multiplier",
+    16.0,
+    CVarFlags::SERVERONLY,
+    "Во сколько раз усилить отдачу распылителя гриду, на котором стоят.",
+);
 
 /// Кого толкает отдача: внешний держатель распылителя или он сам.
 fn thing_getting_pushed(world: &World, entity: Entity) -> Entity {
@@ -250,9 +264,24 @@ pub fn spray(world: &mut World, entity: Entity, target: MapCoordinates, user: Op
             time,
             user,
         );
-        // В невесомости отдача толкает держащего.
-        if world.get::<Physics>(pushed).is_some() && crate::gravity::is_weightless(world, pushed) {
+        if world.get::<Physics>(pushed).is_none() {
+            continue;
+        }
+        if crate::gravity::is_weightless(world, pushed) {
+            // В невесомости отдача толкает держащего.
             world.apply_linear_impulse(pushed, -impulse_direction * component.pushback_amount);
+        } else if let Some(transform) = world.get::<Transform>(pushed)
+            && let Some(grid) = transform.grid()
+            && world.parent(pushed) == Some(grid)
+        {
+            // Иначе — грид, на котором стоят: импульс в их точке толкает и вращает.
+            let point = transform.local_position();
+            let multiplier = world.cvar(&GRID_IMPULSE_MULTIPLIER);
+            world.apply_linear_impulse_at(
+                grid,
+                -impulse_direction * multiplier * component.pushback_amount,
+                point,
+            );
         }
     }
     let mut sound = component.spray_sound.clone();
@@ -269,6 +298,7 @@ pub fn install(world: &mut World, side: Side) {
     world.register_data_component::<Spray>();
     world.register_data_component::<SpraySafety>();
     world.register_data_component::<EquipSpray>();
+    world.register_cvar(&GRID_IMPULSE_MULTIPLIER);
     if !side.is_server() {
         return;
     }
