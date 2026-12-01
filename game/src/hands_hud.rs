@@ -63,11 +63,24 @@ pub(crate) fn icon(
     images: &mut Assets<Image>,
     layouts: &mut Assets<TextureAtlasLayout>,
 ) -> Option<ImageNode> {
-    let layer = world
-        .get::<GameSprite>(entity)?
-        .resolved_layers()
-        .into_iter()
-        .next()?;
+    sprite_image(
+        world.get::<GameSprite>(entity)?,
+        resources,
+        textures,
+        images,
+        layouts,
+    )
+}
+
+/// Картинка спрайта: первый слой, первое направление и кадр.
+pub(crate) fn sprite_image(
+    sprite: &GameSprite,
+    resources: &GameResources,
+    textures: &mut Textures,
+    images: &mut Assets<Image>,
+    layouts: &mut Assets<TextureAtlasLayout>,
+) -> Option<ImageNode> {
+    let layer = sprite.resolved_layers().into_iter().next()?;
     match layer.source {
         LayerSource::Rsi { rsi, state } => {
             let texture = textures.state(&resources.0, images, layouts, &rsi, &state)?;

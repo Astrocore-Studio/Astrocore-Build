@@ -416,6 +416,8 @@ pub mod storage_hud;
 #[cfg(feature = "client")]
 pub mod storage_visuals;
 #[cfg(feature = "client")]
+pub mod store_ui;
+#[cfg(feature = "client")]
 pub mod stun_visuals;
 #[cfg(feature = "client")]
 pub mod text_screen_view;
