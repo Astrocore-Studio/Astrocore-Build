@@ -145,23 +145,30 @@ fn read_map_file(world: &World, path: &str) -> Result<String, String> {
         .map_err(|error| error.to_string())
 }
 
-/// Загружает файл карты под номером `id` без инициализации.
-fn load_map_file(world: &mut World, id: MapId, path: &str) -> Result<usize, String> {
+/// Загружает файл карты (`TryLoadMap`): карты, гриды и сущности файла.
+pub fn load_map_path(
+    world: &mut World,
+    path: &str,
+    options: MapLoadOptions,
+) -> Result<astrocore_map::MapLoadReport, String> {
     let text = read_map_file(world, path)?;
     let node = parse_yaml(&text).map_err(|error| format!("{path}: {error}"))?;
     let report = world
-        .load_map_with(
-            &node,
-            MapLoadOptions {
-                initialize: false,
-                map_id: Some(id),
-            },
-        )
+        .load_map_with(&node, options)
         .map_err(|error| format!("{path}: {error}"))?;
-    if world.map_entity(id).is_none() {
+    if report.maps.is_empty() {
         return Err(format!("{path}: в файле нет карты"));
     }
-    Ok(report.entities)
+    Ok(report)
+}
+
+/// Загружает файл карты под номером `id` без инициализации.
+fn load_map_file(world: &mut World, id: MapId, path: &str) -> Result<usize, String> {
+    let options = MapLoadOptions {
+        initialize: false,
+        map_id: Some(id),
+    };
+    Ok(load_map_path(world, path, options)?.entities)
 }
 
 /// Файл — грид (`meta.category: Grid`), а не карта.

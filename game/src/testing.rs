@@ -106,3 +106,38 @@ where
         })
         .collect()
 }
+
+/// Временный каталог ресурсов с подкаталогом `Maps`; удаляется вместе с тестом.
+pub struct TempDir(std::path::PathBuf);
+
+impl TempDir {
+    pub fn new() -> Self {
+        let path =
+            std::env::temp_dir().join(format!("astrocore-test-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(path.join("Maps")).unwrap();
+        Self(path)
+    }
+
+    pub fn path(&self) -> &std::path::Path {
+        &self.0
+    }
+
+    /// Подключить каталог как ресурсы мира.
+    pub fn mount(&self, world: &mut World) {
+        let mut resources = astrocore_resources::Resources::default();
+        resources.mount(self.path());
+        world.insert_resource(resources);
+    }
+}
+
+impl Default for TempDir {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}

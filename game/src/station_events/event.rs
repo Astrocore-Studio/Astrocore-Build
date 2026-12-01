@@ -93,7 +93,8 @@ fn announce(
 
 /// Правило добавлено (`Added`): объявление о начале.
 fn added(world: &mut World, rule: Entity) {
-    if !is_event_kind(world, rule) {
+    // Правило закончило себя при добавлении (`ForceEndSelf` до `base.Added`).
+    if !is_event_kind(world, rule) || world.get::<GameRule>(rule).is_none() {
         return;
     }
     let Some(event) = world.get::<StationEvent>(rule).cloned() else {

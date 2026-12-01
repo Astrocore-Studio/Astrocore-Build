@@ -3,26 +3,7 @@ use astrocore_map::{MapGrid, MapSaveOptions, MapSaveWorldExt, SpawnWorldExt, Tra
 use astrocore_resources::Resources;
 
 use super::*;
-use crate::testing::{station, world_with};
-
-struct TempDir(std::path::PathBuf);
-
-impl TempDir {
-    fn new() -> Self {
-        let path = std::env::temp_dir().join(format!(
-            "astrocore-gridspawn-{}",
-            uuid::Uuid::new_v4().simple()
-        ));
-        std::fs::create_dir_all(path.join("Maps")).unwrap();
-        Self(path)
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
+use crate::testing::{TempDir, station, world_with};
 
 const PROTOTYPES: &str = r#"
 - type: entity
@@ -64,7 +45,7 @@ fn save_outpost(world: &mut World, dir: &TempDir) {
     });
     let saved = world.save_grid(outpost, MapSaveOptions::default()).unwrap();
     std::fs::write(
-        dir.0.join("Maps/outpost.yml"),
+        dir.path().join("Maps/outpost.yml"),
         astrocore_data::to_yaml_string(&saved.document),
     )
     .unwrap();
@@ -81,7 +62,7 @@ fn trade_outpost_is_loaded_next_to_the_station() {
     let dir = TempDir::new();
     save_outpost(&mut world, &dir);
     let mut resources = Resources::default();
-    resources.mount(&dir.0);
+    resources.mount(dir.path());
     world.insert_resource(resources);
 
     let home = station(&mut world);
@@ -152,13 +133,13 @@ fn grid_fill_docks_a_pod_to_its_airlock() {
     crate::docking::tests::dock_at(&mut world, "TestDock", pod, 1, 0, FRAC_PI_2);
     let saved = world.save_grid(pod, MapSaveOptions::default()).unwrap();
     std::fs::write(
-        dir.0.join("Maps/pod.yml"),
+        dir.path().join("Maps/pod.yml"),
         astrocore_data::to_yaml_string(&saved.document),
     )
     .unwrap();
     world.delete_entity(map);
     let mut resources = Resources::default();
-    resources.mount(&dir.0);
+    resources.mount(dir.path());
     world.insert_resource(resources);
 
     let home = station(&mut world);

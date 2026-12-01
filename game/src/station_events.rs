@@ -28,9 +28,11 @@ pub fn install(world: &mut World, side: Side) {
     if !side.is_server() {
         return;
     }
-    event::install(world);
     scheduler::install(world);
     space_spawn::install(world);
+    // Объявление — после работы правил при добавлении (`base.Added` в конце их `Added`):
+    // закончившее себя правило не объявляется.
+    event::install(world);
 }
 
 #[cfg(test)]

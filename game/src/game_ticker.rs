@@ -22,15 +22,12 @@ use astrocore_ecs::{
     EventWorldExt, GameTime, GameWorldExt, LifecycleWorldExt, MetaData, RegistryWorldExt, Update,
 };
 use astrocore_loc::{EntityNameWorldExt, LocArg};
-use astrocore_map::{
-    EntityCoordinates, Map, MapGrid, MapId, MapLoadWorldExt, MapWorldExt, TransformWorldExt,
-};
+use astrocore_map::{EntityCoordinates, Map, MapGrid, MapId, MapWorldExt, TransformWorldExt};
 use astrocore_net::{
     NetEvent, NetEventWorldExt, NetTarget, NetUserId, PlayerConnected, PlayerDisconnected, Session,
     SessionWorldExt,
 };
 use astrocore_prototypes::{PrototypeWorldExt, Prototypes};
-use astrocore_resources::Resources;
 use bevy_ecs::component::Component;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::resource::Resource;
@@ -43,7 +40,7 @@ use crate::preferences::{PreferencesCache, PreferencesLoaded};
 use crate::profiles::{HumanoidCharacterProfile, random_profile};
 use crate::station_spawning::{SpawnPoint, SpawnPointType};
 use crate::stations::{
-    StationJobs, StationSpawning, assign_jobs, assign_overflow_jobs, calc_extended_access,
+    GameMap, StationJobs, StationSpawning, assign_jobs, assign_overflow_jobs, calc_extended_access,
     entity_name, pick_best_available_job, setup_stations, station_from_bits,
 };
 
@@ -1088,42 +1085,60 @@ pub fn load_maps(world: &mut World) {
         }
         crate::game_maps::selected_map(world)
     };
-    let path = game_map
-        .as_ref()
-        .map_or(setting, |m| crate::stations::resource_path(&m.map_path));
-    if path.is_empty() {
+    if let Some(game_map) = &game_map {
+        if let Some((map_id, _)) = load_game_map(world, game_map, false) {
+            ticker(world).default_map = Some(map_id);
+        }
+        return;
+    }
+    if setting.is_empty() {
         eprintln!("карта раунда не выбрана");
         return;
     }
-    let Some(resources) = world.get_resource::<Resources>().cloned() else {
-        eprintln!("карта {path}: нет ресурсов");
-        return;
+    if let Some((_, map_id)) =
+        load_map_report(world, &setting, false).and_then(|report| report.maps.first().copied())
+    {
+        ticker(world).default_map = Some(map_id);
+    }
+}
+
+/// Загрузить файл карты и вывести ошибки загрузки.
+fn load_map_report(
+    world: &mut World,
+    path: &str,
+    initialize: bool,
+) -> Option<astrocore_map::MapLoadReport> {
+    let options = astrocore_map::MapLoadOptions {
+        initialize,
+        map_id: None,
     };
-    let loaded = resources
-        .read_to_string(&path)
-        .map_err(|e| e.to_string())
-        .and_then(|text| astrocore_data::parse_yaml(&text).map_err(|e| e.to_string()))
-        .and_then(|node| world.load_map(&node, false).map_err(|e| e.to_string()));
-    let report = match loaded {
+    let report = match crate::map_commands::load_map_path(world, path, options) {
         Ok(report) => report,
         Err(error) => {
             eprintln!("карта {path}: {error}");
-            return;
+            return None;
         }
     };
     for error in report.errors.iter().take(20) {
         eprintln!("карта: {error}");
     }
-    let Some((map_entity, map_id)) = report.maps.first().copied() else {
-        return;
-    };
-    ticker(world).default_map = Some(map_id);
-    if let Some(game_map) = &game_map {
-        if let Some(mut meta) = world.get_mut::<MetaData>(map_entity) {
-            meta.name = Some(game_map.map_name.clone());
-        }
-        setup_stations(world, game_map, &report.grids, None);
+    Some(report)
+}
+
+/// Загрузить карту прототипа `gameMap` (`LoadGameMap`): имя карты и станции из её гридов.
+pub fn load_game_map(
+    world: &mut World,
+    game_map: &GameMap,
+    initialize: bool,
+) -> Option<(MapId, Vec<Entity>)> {
+    let path = crate::stations::resource_path(&game_map.map_path);
+    let report = load_map_report(world, &path, initialize)?;
+    let (map_entity, map_id) = report.maps.first().copied()?;
+    if let Some(mut meta) = world.get_mut::<MetaData>(map_entity) {
+        meta.name = Some(game_map.map_name.clone());
     }
+    setup_stations(world, game_map, &report.grids, None);
+    Some((map_id, report.grids))
 }
 
 // Раунд.

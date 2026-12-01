@@ -159,6 +159,7 @@ pub mod lathe;
 pub mod library;
 pub mod lights;
 pub mod limited_charges;
+pub mod load_map_rule;
 pub mod lock;
 pub mod map_commands;
 pub mod mapping_autosave;
@@ -222,6 +223,7 @@ pub mod return_to_body;
 pub mod revolution;
 pub mod roles;
 pub mod round_end;
+pub mod rule_grids;
 pub mod salvage_jobs;
 pub mod salvage_magnet;
 #[cfg(feature = "client")]
@@ -644,6 +646,8 @@ pub fn install_content(world: &mut World, side: Side) {
     mindshield::install(world, side);
     revolution::install(world, side);
     zombies::install(world, side);
+    rule_grids::install(world, side);
+    load_map_rule::install(world, side);
     station_events::install(world, side);
     devour::install(world, side);
     dragon::install(world, side);

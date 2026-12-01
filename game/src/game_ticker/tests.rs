@@ -1,12 +1,13 @@
 use astrocore_ecs::{GameTick, GameWorldExt};
 use astrocore_map::{MapSaveOptions, MapSaveWorldExt, Transform};
+use astrocore_resources::Resources;
 
 use astrocore_net::NetUserId;
 
 use super::*;
 use crate::profiles::JobPriority;
 use crate::stations::BecomesStation;
-use crate::testing::{spawn_at, world_with};
+use crate::testing::{TempDir, spawn_at, world_with};
 
 const RULES: &str = r#"
 - type: entity
@@ -59,30 +60,6 @@ const RULES: &str = r#"
   - type: MindRole
 "#;
 
-/// Временный каталог ресурсов; удаляется вместе с тестом.
-struct TempDir(std::path::PathBuf);
-
-impl TempDir {
-    fn new() -> Self {
-        let path = std::env::temp_dir().join(format!(
-            "astrocore-ticker-{}",
-            uuid::Uuid::new_v4().simple()
-        ));
-        std::fs::create_dir_all(&path).unwrap();
-        Self(path)
-    }
-
-    fn path(&self) -> &std::path::Path {
-        &self.0
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
 fn prototypes() -> String {
     format!(
         "{}{}{RULES}",
@@ -117,7 +94,6 @@ fn server(lobby: bool) -> (World, TempDir) {
     let map = world.get::<Transform>(grid).unwrap().map().unwrap();
     let saved = world.save_map(map, MapSaveOptions::default()).unwrap();
     let dir = TempDir::new();
-    std::fs::create_dir_all(dir.path().join("Maps")).unwrap();
     std::fs::write(
         dir.path().join("Maps/test.yml"),
         astrocore_data::to_yaml_string(&saved.document),
