@@ -54,6 +54,13 @@ const PROTOTYPES: &str = r#"
   - type: ChangelingIdentity
     maxStoredDisguises: 2
   - type: ChangelingDevour
+  - type: ChangelingTransform
+- type: entity
+  id: ActionChangelingTransform
+  components:
+  - type: Action
+  - type: InstantAction
+    event: !type:ChangelingTransformActionEvent
 "#;
 
 fn setup() -> (World, Entity, Entity) {
@@ -182,4 +189,60 @@ fn dropped_identity_frees_slot_but_keeps_last_safe_one() {
         .unwrap();
     drop_stored_identity(&mut world, ling, own);
     assert!(has_identity(&world, ling, ling));
+}
+
+#[test]
+fn transform_takes_name_and_drop_frees_slot() {
+    use super::components::{ChangelingTransformIdentityDrop, TransformDoAfter};
+    use super::transform::{transform_into_now, ui_state};
+    let (mut world, ling, victim) = setup();
+    world.change_mob_state(victim, MobState::Dead, None);
+    devour(&mut world, ling, victim);
+    let clone = super::identity::data_from_original(&world, ling, victim)
+        .unwrap()
+        .identity
+        .unwrap();
+    let state = ui_state(&mut world, ling);
+    assert_eq!(state.identities.len(), 2);
+    assert!(state.can_drop);
+    assert!(state.identities.iter().any(|e| e.current && !e.droppable));
+    // Превращение после задержки: имя жертвы.
+    let mut done = DoAfterDone {
+        event: TransformDoAfter,
+        user: ling,
+        target: Some(clone),
+        used: None,
+        cancelled: false,
+        handled: false,
+        repeat: false,
+        delay: 4.0,
+    };
+    world.raise(ling, &mut done);
+    assert_eq!(
+        astrocore_loc::EntityNameWorldExt::entity_name(&world, ling),
+        "Joe Doe"
+    );
+    assert_eq!(
+        world
+            .get::<ChangelingIdentity>(ling)
+            .unwrap()
+            .current_identity,
+        Some(clone)
+    );
+    // Своя личность теперь не текущая — её можно выбросить из окна.
+    let own = super::identity::data_from_original(&world, ling, ling)
+        .unwrap()
+        .identity
+        .unwrap();
+    transform_into_now(&mut world, ling, own);
+    let mut drop = astrocore_ui::BoundUiMessage {
+        entity: ling,
+        key: super::components::TRANSFORM_UI_KEY.to_owned(),
+        actor: ling,
+        message: ChangelingTransformIdentityDrop {
+            identity: clone.to_bits(),
+        },
+    };
+    world.raise(ling, &mut drop);
+    assert!(!has_identity(&world, ling, victim));
 }

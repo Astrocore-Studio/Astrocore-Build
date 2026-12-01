@@ -243,8 +243,119 @@ pub struct DevourWindupDoAfter;
 #[derive(Debug, Clone, Copy)]
 pub struct DevourConsumeDoAfter;
 
+/// Действие превращения (`ChangelingTransformActionEvent`).
+pub const TRANSFORM_EVENT: &str = "ChangelingTransformActionEvent";
+/// Окно выбора облика (`ChangelingTransformUiKey.Key`).
+pub const TRANSFORM_UI_KEY: &str = "enum.ChangelingTransformUiKey.Key";
+/// Вид окна (`ChangelingTransformBoundUserInterface`).
+pub const TRANSFORM_UI_KIND: &str = "ChangelingTransformBoundUserInterface";
+
+fn transform_action() -> Option<String> {
+    Some("ActionChangelingTransform".into())
+}
+fn four() -> f64 {
+    4.0
+}
+fn transform_noise() -> Option<SoundSpecifier> {
+    sound("ChangelingTransformAttempt")
+}
+fn yes() -> bool {
+    true
+}
+fn transform_examine() -> Option<String> {
+    Some("changeling-transform-doafter".into())
+}
+
+/// Превращение (`ChangelingTransformComponent`). Время — секунды.
+#[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangelingTransform {
+    #[serde(default = "transform_action")]
+    pub changeling_transform_action: Option<String>,
+    #[serde(skip)]
+    pub changeling_transform_action_entity: Option<Entity>,
+    #[serde(default = "four")]
+    pub transform_windup: f64,
+    #[serde(default = "transform_noise")]
+    pub transform_attempt_noise: Option<SoundSpecifier>,
+    /// Как в SS14: настройки клонирования не читаются из записи.
+    #[serde(skip, default = "cloning_settings")]
+    pub transform_cloning_settings: String,
+    #[serde(default = "yes")]
+    pub manual_drop: bool,
+    #[serde(default = "transform_examine")]
+    pub transform_examine: Option<String>,
+}
+
+/// Превращение начинается (`BeforeChangelingTransformEvent`). На генокраде.
+#[derive(Debug, Clone, Copy)]
+pub struct BeforeChangelingTransform {
+    pub stored_identity: Entity,
+}
+
+/// Превращение закончено (`AfterChangelingTransformEvent`). На генокраде.
+#[derive(Debug, Clone, Copy)]
+pub struct AfterChangelingTransform {
+    pub stored_identity: Entity,
+    pub previous_identity: Option<Entity>,
+}
+
+/// Можно ли превращаться (`ChangelingAttemptTransformEvent`). На генокраде.
+#[derive(Debug, Clone)]
+pub struct ChangelingAttemptTransform {
+    pub cancelled: bool,
+    pub reason: Option<String>,
+    pub identity: Entity,
+}
+
+/// Можно ли превратиться в личность (`ChangelingAttemptTransformIntoEvent`). На копии.
+#[derive(Debug, Clone)]
+pub struct ChangelingAttemptTransformInto {
+    pub cancelled: bool,
+    pub reason: Option<String>,
+    pub changeling: Entity,
+}
+
+/// Превращение с задержкой (`ChangelingTransformDoAfterEvent`).
+#[derive(Debug, Clone, Copy)]
+pub struct TransformDoAfter;
+
+/// Личность в окне выбора облика.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct TransformIdentityEntry {
+    /// Копия (`Entity::to_bits`).
+    pub identity: u64,
+    pub name: String,
+    pub job: Option<String>,
+    pub current: bool,
+    pub droppable: bool,
+}
+
+/// Состояние окна выбора облика.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ChangelingTransformUiState {
+    pub identities: Vec<TransformIdentityEntry>,
+    /// Показывать выброс (`hasDropOption`).
+    pub can_drop: bool,
+}
+
+/// Превратиться (`ChangelingTransformIdentitySelectMessage`).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct ChangelingTransformIdentitySelect {
+    pub identity: u64,
+}
+
+/// Выбросить личность (`ChangelingTransformIdentityDropMessage`).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct ChangelingTransformIdentityDrop {
+    pub identity: u64,
+}
+
 pub(super) fn register(world: &mut World) {
     world.register_data_component::<ChangelingIdentity>();
     world.register_data_component::<ChangelingDevour>();
+    world.register_data_component::<ChangelingTransform>();
+    astrocore_ui::UiWorldExt::register_ui_message::<ChangelingTransformIdentitySelect>(world);
+    astrocore_ui::UiWorldExt::register_ui_message::<ChangelingTransformIdentityDrop>(world);
     register_markers(world);
 }

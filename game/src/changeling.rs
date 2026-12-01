@@ -1,13 +1,15 @@
 //! Генокрад: хранит личности поглощённых (копии тел на карте-хранилище), поглощает мёртвых
-//! гуманоидов ради личности и ДНК. Образец — `Content.Shared/Changeling`,
-//! `Content.Server/Changeling` SS14 @ 2f4a2aad; подмодули повторяют их части.
+//! гуманоидов ради личности и ДНК, превращается в них (окно — `crate::changeling_ui`).
+//! Образец — `Content.Shared/Changeling`, `Content.Server/Changeling` SS14 @ 2f4a2aad;
+//! подмодули повторяют их части.
 //!
-//! Нет пока: превращения и окна выбора облика, способностей (форма ужаса, последний шанс,
-//! плоть-одежда, растворение, регенеративный стазис, клонер), целей и правила.
+//! Нет пока: способностей (форма ужаса, последний шанс, плоть-одежда, растворение,
+//! регенеративный стазис, клонер), целей и правила.
 
 pub mod components;
 pub mod devour;
 pub mod identity;
+pub mod transform;
 
 pub use components::{
     ChangelingDevour, ChangelingDevoured, ChangelingDevouredEvent, ChangelingGotDevoured,
@@ -25,6 +27,7 @@ pub fn install(world: &mut World, side: Side) {
     }
     identity::install(world);
     devour::install(world);
+    transform::install(world);
 }
 
 #[cfg(test)]

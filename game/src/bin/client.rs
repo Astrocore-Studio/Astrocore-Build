@@ -948,6 +948,7 @@ fn run() -> Result<(), String> {
     .add_plugins(astrocore_game::store_ui::StoreUiPlugin)
     .add_plugins(astrocore_game::pda_ui::PdaUiPlugin)
     .add_plugins(astrocore_game::implants_ui::ImplantsUiPlugin)
+    .add_plugins(astrocore_game::changeling_ui::ChangelingUiPlugin)
     .add_plugins(astrocore_game::revolution_ui::RevolutionUiPlugin)
     .add_plugins(astrocore_game::cargo_ui::CargoUiPlugin)
     .add_plugins(astrocore_game::cargo_funding_ui::FundingUiPlugin)

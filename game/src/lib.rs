@@ -308,6 +308,8 @@ pub mod botany_ui;
 #[cfg(feature = "client")]
 pub mod cable_visuals;
 #[cfg(feature = "client")]
+pub mod changeling_ui;
+#[cfg(feature = "client")]
 pub mod character_ui;
 #[cfg(feature = "client")]
 pub mod chat_ui;
