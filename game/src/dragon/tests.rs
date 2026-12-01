@@ -124,7 +124,7 @@ fn rift_charges_announces_spawns_carps_and_counts_objective() {
     );
     assert!(
         world
-            .get::<crate::ghost::NavMapBeacon>(rift)
+            .get::<crate::nav_map::NavMapBeacon>(rift)
             .unwrap()
             .enabled
     );

@@ -262,7 +262,7 @@ fn an_armed_bomb_sings_wails_and_explodes() {
     assert!(world.get::<PointLight>(bomb).unwrap().enabled);
     assert!(
         world
-            .get::<crate::ghost::NavMapBeacon>(bomb)
+            .get::<crate::nav_map::NavMapBeacon>(bomb)
             .unwrap()
             .enabled
     );

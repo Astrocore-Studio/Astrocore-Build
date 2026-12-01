@@ -187,6 +187,7 @@ pub mod movement_speed;
 pub mod multipart;
 pub mod name_identifier;
 pub mod name_modifier;
+pub mod nav_map;
 pub mod network_configurator;
 pub mod news;
 pub mod ninja;
@@ -668,6 +669,7 @@ pub fn install_content(world: &mut World, side: Side) {
     cartridges::install(world, side);
     news::install(world, side);
     gps::install(world);
+    nav_map::install(world, side);
     crew_manifest::install(world, side);
     pda::install(world, side);
     uplink::install(world, side);

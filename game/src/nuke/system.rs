@@ -441,9 +441,7 @@ fn set_light(world: &mut World, entity: Entity, enabled: bool) {
 }
 
 fn set_beacon(world: &mut World, entity: Entity, enabled: bool) {
-    if let Some(mut beacon) = world.get_mut::<crate::ghost::NavMapBeacon>(entity) {
-        beacon.enabled = enabled;
-    }
+    crate::nav_map::set_beacon_enabled(world, entity, enabled);
 }
 
 /// Взвести (`ArmBomb`): тревога станции карты, объявление, звук, песня, огонь, маяк.
@@ -480,7 +478,7 @@ pub fn arm_bomb(world: &mut World, entity: Entity) {
         });
     let location = world
         .map_coordinates(entity)
-        .map(|at| crate::ghost::nearest_beacon_string(world, at))
+        .map(|at| crate::nav_map::nearest_beacon_string(world, at))
         .unwrap_or_default();
     let announcement = loc(
         world,

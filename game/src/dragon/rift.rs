@@ -36,7 +36,7 @@ fn set_state(world: &mut World, rift: Entity, state: DragonRiftState) {
 fn announce(world: &mut World, rift: Entity) {
     let location = world
         .map_coordinates(rift)
-        .map(|at| crate::ghost::nearest_beacon_string(world, at))
+        .map(|at| crate::nav_map::nearest_beacon_string(world, at))
         .map(|s| crate::examine::strip_markup(&s))
         .unwrap_or_default();
     let message = loc(
@@ -52,9 +52,7 @@ fn announce(world: &mut World, rift: Entity) {
         Some(Color::rgba(1.0, 0.0, 0.0, 1.0).to_hex()),
     );
     world.play_global(&SoundSpecifier::path(NOTICE_SOUND), NetTarget::All);
-    if let Some(mut beacon) = world.get_mut::<crate::ghost::NavMapBeacon>(rift) {
-        beacon.enabled = true;
-    }
+    crate::nav_map::set_beacon_enabled(world, rift, true);
 }
 
 /// Карпы из разлома.

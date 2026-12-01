@@ -618,7 +618,7 @@ pub fn announce_shuttle_dock(world: &mut World, result: &ShuttleDockResult, exte
     let direction = crate::examine::format_direction(world, angle.direction());
     let location = world
         .map_coordinates(shuttle)
-        .map(|coordinates| crate::ghost::nearest_beacon_string(world, coordinates))
+        .map(|coordinates| crate::nav_map::nearest_beacon_string(world, coordinates))
         .map(|text| crate::examine::strip_markup(&text))
         .unwrap_or_default();
     let extended_text = if extended {

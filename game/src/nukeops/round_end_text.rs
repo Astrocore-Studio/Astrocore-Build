@@ -94,7 +94,7 @@ fn disk_location(world: &mut World, disk: Entity) -> String {
     }
     let location = world
         .map_coordinates(disk)
-        .map(|at| strip_markup(&crate::ghost::nearest_beacon_string(world, at)))
+        .map(|at| strip_markup(&crate::nav_map::nearest_beacon_string(world, at)))
         .unwrap_or_default();
     if carried_by_mob {
         let (name, job, user) = disk_carrier_data(world, parent);

@@ -7,8 +7,8 @@
 //! их видят все. Образец — `GhostSystem` (с `Boo`), `SharedGhostSystem`, `GhostCommand`,
 //! `GhostComponent`, `GhostHearingComponent`, `GhostOnMoveComponent`,
 //! `SpookySpeakerComponent`, `SpookyExtinguishableComponent`, `WarpPointComponent`,
-//! `CCVars.GhostKillCrit`, название точки по маяку навигационной карты
-//! (`ServerNavMapSystem.OnNavMapBeaconMapInit`, `OnConfigurableMapInit`) SS14 @ 2f4a2aad.
+//! `CCVars.GhostKillCrit` SS14 @ 2f4a2aad. Название точки по маяку навигационной карты —
+//! `nav_map/beacons.rs`.
 //!
 //! Нет пока: следования за целью (`FollowerSystem`, «призрачный торнадо»), мигания ламп от
 //! «Бу!» (`SpookyPoweredLight`), спрайта призрака по урону, показа призраков по кнопке
@@ -122,103 +122,6 @@ pub struct WarpPoint {
     /// Ключ перевода названия; без него — имя сущности.
     pub location: Option<String>,
     pub follow: bool,
-}
-
-/// Маяк навигационной карты (`NavMapBeaconComponent`): пока только текст — им называется
-/// точка телепорта. Сама карта станции — фаза 7.
-#[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct NavMapBeacon {
-    pub text: Option<String>,
-    pub default_text: Option<String>,
-    pub color: String,
-    pub enabled: bool,
-}
-
-impl Default for NavMapBeacon {
-    fn default() -> Self {
-        Self {
-            text: None,
-            default_text: None,
-            color: "orange".into(),
-            enabled: true,
-        }
-    }
-}
-
-/// Маяк, текст которого настраивают (`ConfigurableNavMapBeaconComponent`).
-#[derive(Component, Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct ConfigurableNavMapBeacon {}
-
-/// Ближе этого к маяку — «у маяка» (`CloseDistance`).
-const BEACON_CLOSE_DISTANCE: f32 = 15.0;
-/// Дальше этого — «далеко» (`FarDistance`).
-const BEACON_FAR_DISTANCE: f32 = 30.0;
-
-/// Где точка относительно ближайшего включённого настраиваемого маяка
-/// (`NavMapSystem.GetNearestBeaconString`): «у мостика», «к северу от бара».
-pub fn nearest_beacon_string(
-    world: &mut World,
-    coordinates: astrocore_map::MapCoordinates,
-) -> String {
-    use astrocore_map::{MapWorldExt, Transform};
-    let beacons: Vec<(String, String, astrocore_math::Vec2)> = world
-        .query_filtered::<(Entity, &NavMapBeacon), bevy_ecs::query::With<ConfigurableNavMapBeacon>>(
-        )
-        .iter(world)
-        .filter(|(_, beacon)| beacon.enabled)
-        .filter_map(|(entity, beacon)| {
-            let text = beacon.text.clone()?;
-            let position = world.map_coordinates(entity)?;
-            (position.map == coordinates.map)
-                .then(|| (text, beacon.color.clone(), position.position))
-        })
-        .collect();
-    let nearest = beacons.into_iter().min_by(|a, b| {
-        a.2.distance_squared(coordinates.position)
-            .total_cmp(&b.2.distance_squared(coordinates.position))
-    });
-    let Some((text, color, position)) = nearest else {
-        return loc(world, "nav-beacon-pos-no-beacons", &[]);
-    };
-    // Направление — с поправкой на поворот грида под маяком.
-    let grid_rotation = world
-        .find_grid_at(astrocore_map::MapCoordinates::new(
-            coordinates.map,
-            position,
-        ))
-        .and_then(|grid| world.get::<Transform>(grid))
-        .map_or(astrocore_math::Angle::ZERO, Transform::local_rotation);
-    let offset = coordinates.position - position;
-    let direction = (astrocore_math::Angle::from_world_vec(offset) - grid_rotation).direction();
-    let length = offset.length();
-    if length < BEACON_CLOSE_DISTANCE {
-        return loc(
-            world,
-            "nav-beacon-pos-format",
-            &[
-                ("color", LocArg::from(color)),
-                ("marker", LocArg::from(text)),
-            ],
-        );
-    }
-    let modifier = if length > BEACON_FAR_DISTANCE {
-        loc(world, "nav-beacon-pos-format-direction-mod-far", &[])
-    } else {
-        String::new()
-    };
-    let direction = crate::examine::format_direction(world, direction).to_lowercase();
-    loc(
-        world,
-        "nav-beacon-pos-format-direction",
-        &[
-            ("modifier", LocArg::from(modifier)),
-            ("direction", LocArg::from(direction)),
-            ("color", LocArg::from(color)),
-            ("marker", LocArg::from(text)),
-        ],
-    )
 }
 
 /// Сила «Бу!» (`GhostBooIntensity`).
@@ -984,8 +887,6 @@ pub fn install(world: &mut World, side: Side) {
     world.register_data_component::<GhostHearing>();
     world.register_data_component::<GhostOnMove>();
     world.register_data_component::<WarpPoint>();
-    world.register_data_component::<NavMapBeacon>();
-    world.register_data_component::<ConfigurableNavMapBeacon>();
     world.register_data_component::<SpookySpeaker>();
     world.register_data_component::<SpookyExtinguishable>();
     world.register_net_event::<GhostMessage>();
@@ -1017,25 +918,6 @@ pub fn install(world: &mut World, side: Side) {
         complete: None,
     });
     world.subscribe_net_event::<GhostMessage>(receive);
-    // Текст маяка по умолчанию — и название точки телепорта.
-    world.subscribe::<NavMapBeacon, MapInit>(|world, entity, _| {
-        let Some(beacon) = world.get::<NavMapBeacon>(entity).cloned() else {
-            return;
-        };
-        let text = match (beacon.text, beacon.default_text) {
-            (Some(text), _) => Some(text),
-            (None, Some(key)) => Some(loc(world, &key, &[])),
-            (None, None) => None,
-        };
-        if let Some(mut stored) = world.get_mut::<NavMapBeacon>(entity) {
-            stored.text.clone_from(&text);
-        }
-        if world.get::<ConfigurableNavMapBeacon>(entity).is_some()
-            && let Some(mut warp) = world.get_mut::<WarpPoint>(entity)
-        {
-            warp.location = text;
-        }
-    });
     // Действия призрака (`OnMapInit`): освещение, поле зрения и показ призраков — клиентские.
     world.subscribe::<Ghost, MapInit>(|world, entity, _| {
         let Some(ghost) = world.get::<Ghost>(entity).cloned() else {

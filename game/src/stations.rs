@@ -260,6 +260,12 @@ fn component_overrides(components: &[DataNode]) -> Vec<(String, DataNode)> {
         .collect()
 }
 
+/// Грид добавлен станции (`StationGridAddedEvent`). Широковещательно.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StationGridAdded {
+    pub grid: Entity,
+}
+
 /// Добавить грид станции (`AddGridToStation`): грид получает имя станции.
 pub fn add_grid_to_station(world: &mut World, station: Entity, grid: Entity, name: Option<&str>) {
     if let Some(name) = name.filter(|n| !n.is_empty()) {
@@ -269,6 +275,7 @@ pub fn add_grid_to_station(world: &mut World, station: Entity, grid: Entity, nam
     if let Some(mut data) = world.get_mut::<StationData>(station) {
         data.grids.push(grid);
     }
+    world.raise_and_broadcast(station, &mut StationGridAdded { grid });
 }
 
 /// Новая станция (`InitializeNewStation`): сущность из прототипа с компонентами настройки,

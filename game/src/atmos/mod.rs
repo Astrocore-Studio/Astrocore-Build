@@ -190,12 +190,18 @@ fn rotate_directions(directions: u8, rotation: f32) -> u8 {
 
 /// Перекрытые сущностью направления с учётом её поворота; 0 — не перекрывает.
 pub fn entity_blocked_directions(world: &World, entity: Entity) -> u8 {
+    if !world.get::<Airtight>(entity).is_some_and(|a| a.air_blocked) {
+        return 0;
+    }
+    airtight_directions(world, entity)
+}
+
+/// Направления непроницаемости сущности с учётом поворота, перекрыта ли она сейчас или
+/// нет (`AirtightComponent.AirBlockedDirection`).
+pub fn airtight_directions(world: &World, entity: Entity) -> u8 {
     let Some(airtight) = world.get::<Airtight>(entity) else {
         return 0;
     };
-    if !airtight.air_blocked {
-        return 0;
-    }
     let rotation = if airtight.rotate_air_blocked {
         world
             .get::<Transform>(entity)
