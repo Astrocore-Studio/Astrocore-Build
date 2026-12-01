@@ -4,14 +4,19 @@
 //! к самому большому гриду станции (`TryFTLProximity`), прочее исчезает вместе с картой — как в
 //! SS14. Настройка `shuttle.grid_fill`. Образец — `ShuttleSystem.GridFill` (`GridSpawns`,
 //! `TryGridSpawn`, `CargoSpawn`), `GridSpawnComponent`, `GridSpawnGroup`,
-//! `StationCargoShuttleComponent` SS14 @ 2f4a2aad.
+//! `StationCargoShuttleComponent`, `GridFillComponent` SS14 @ 2f4a2aad.
 //!
 //! Как в SS14: «по кругу без повторов» на деле — случайный файл каждый раз (список собирается
 //! заново).
 //!
+//! Шлюз с `GridFill` при появлении карты пристыковывает к себе грид из файла (капсулу):
+//! грид грузится на временную карту, стыкуется по своему первому шлюзу, становится гридом
+//! станции и получает добавленные компоненты (`OnGridFillMapInit`, `GetSingleDock`).
+//!
+//! Как в SS14: компоненты `GridFill` добавляются, только если их ещё нет, даже если
+//! пристыковать не удалось.
 //! Нет пока: подземелий (`DungeonSpawnGroup`) — вместе с утилем; скрытия метки на радаре
-//! (`Hide`, `IFFComponent`) — вместе с радаром; стыковки грида к порту при появлении
-//! (`GridFillComponent`) — вместе с полётом шаттлов.
+//! (`Hide`, `IFFComponent`) — вместе с радаром.
 
 use astrocore_console::{CVarDef, CVarFlags, ConfigWorldExt};
 use astrocore_data::DataNode;
@@ -49,6 +54,24 @@ pub struct GridSpawnGroup {
     pub hide: bool,
     pub name_grid: bool,
     pub station_grid: bool,
+}
+
+/// Шлюз, к которому при появлении карты пристыковывается грид из файла
+/// (`GridFillComponent`), — например, спасательная капсула.
+#[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct GridFill {
+    pub path: String,
+    pub add_components: Vec<DataNode>,
+}
+
+impl Default for GridFill {
+    fn default() -> Self {
+        Self {
+            path: "/Maps/Shuttles/escape_pod_small.yml".into(),
+            add_components: Vec::new(),
+        }
+    }
 }
 
 /// Шаттл карго станции (`StationCargoShuttleComponent`).
@@ -211,7 +234,70 @@ pub fn cargo_spawn(world: &mut World, station: Entity) {
     world.delete_entity(map);
 }
 
+/// Первый шлюз прямо на гриде (`GetSingleDock`).
+fn single_dock(world: &World, grid: Entity) -> Option<Entity> {
+    let mut docks: Vec<Entity> = world
+        .get::<bevy_ecs::hierarchy::Children>(grid)
+        .map(|children| children.iter().copied().collect())
+        .unwrap_or_default();
+    docks.sort();
+    docks
+        .into_iter()
+        .find(|child| world.get::<crate::docking::Docking>(*child).is_some())
+}
+
+/// Пристыковать грид из файла к шлюзу (`OnGridFillMapInit`).
+pub fn grid_fill(world: &mut World, dock: Entity) {
+    if !world.cvar(&GRID_FILL) {
+        return;
+    }
+    let Some(fill) = world.get::<GridFill>(dock).cloned() else {
+        return;
+    };
+    if world.get::<crate::docking::Docking>(dock).is_none() {
+        return;
+    }
+    let Some(target) = world
+        .get::<astrocore_map::Transform>(dock)
+        .and_then(astrocore_map::Transform::grid)
+    else {
+        return;
+    };
+    let (map, map_id) = world.create_map(true);
+    let mut valid = false;
+    let resource = crate::stations::resource_path(&fill.path);
+    match crate::map_commands::load_grid_file(world, map_id, &resource, Vec2::ZERO, Angle::ZERO) {
+        Ok((grid, _)) => {
+            if let Some(escape) = single_dock(world, grid)
+                && let Some(config) =
+                    crate::docking::get_docking_config_for(world, grid, target, escape, dock)
+            {
+                crate::shuttles::ftl_dock(world, grid, &config);
+                if let Some(station) = world
+                    .get::<crate::stations::StationMember>(target)
+                    .map(|member| member.station)
+                {
+                    crate::stations::add_grid_to_station(world, station, grid, None);
+                }
+                valid = true;
+            }
+            for node in &fill.add_components {
+                crate::job_specials::add_component_from_node(world, grid, node, false);
+            }
+        }
+        Err(error) => eprintln!("загрузка грида {}: {error}", fill.path),
+    }
+    if !valid {
+        eprintln!(
+            "не удалось пристыковать грид {} к шлюзу {dock:?}",
+            fill.path
+        );
+    }
+    world.delete_entity(map);
+}
+
 pub fn install(world: &mut World, side: Side) {
+    world.register_data_component::<GridFill>();
     world.register_data_component::<GridSpawn>();
     world.register_data_component::<StationCargoShuttle>();
     if !side.is_server() {
@@ -222,6 +308,9 @@ pub fn install(world: &mut World, side: Side) {
         let station = event.station;
         grid_spawns(world, station);
         cargo_spawn(world, station);
+    });
+    world.subscribe::<GridFill, astrocore_ecs::MapInit>(|world, dock, _| {
+        grid_fill(world, dock);
     });
 }
 

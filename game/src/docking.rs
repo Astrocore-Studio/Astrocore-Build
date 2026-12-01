@@ -355,7 +355,37 @@ pub fn get_docking_config(
 ) -> Option<DockingConfig> {
     let shuttle_docks = get_docks(world, shuttle);
     let grid_docks = get_docks(world, target);
-    let mut configs = get_docking_configs(world, shuttle, target, &shuttle_docks, &grid_docks);
+    get_docking_config_private(
+        world,
+        shuttle,
+        target,
+        &shuttle_docks,
+        &grid_docks,
+        priority_tag,
+    )
+}
+
+/// Положение шаттла по одной паре шлюзов (`GetDockingConfig` со шлюзами).
+pub fn get_docking_config_for(
+    world: &mut World,
+    shuttle: Entity,
+    target: Entity,
+    shuttle_dock: Entity,
+    grid_dock: Entity,
+) -> Option<DockingConfig> {
+    get_docking_config_private(world, shuttle, target, &[shuttle_dock], &[grid_dock], None)
+}
+
+/// Выбор лучшего из положений (`GetDockingConfigPrivate`).
+fn get_docking_config_private(
+    world: &mut World,
+    shuttle: Entity,
+    target: Entity,
+    shuttle_docks: &[Entity],
+    grid_docks: &[Entity],
+    priority_tag: Option<&str>,
+) -> Option<DockingConfig> {
+    let mut configs = get_docking_configs(world, shuttle, target, shuttle_docks, grid_docks);
     let target_angle = world.world_transform(target)?.rotation.reduced();
     let keys: Vec<(bool, usize, f32)> = configs
         .iter()

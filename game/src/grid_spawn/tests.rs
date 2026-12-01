@@ -115,3 +115,84 @@ fn trade_outpost_is_loaded_next_to_the_station() {
 fn file_stem_drops_folders_and_extension() {
     assert_eq!(file_stem("/Maps/Ruins/derelict.yml"), "derelict");
 }
+
+const FILL: &str = r#"
+- type: entity
+  id: TestDock
+  components:
+  - type: Docking
+- type: entity
+  id: TestFillDock
+  components:
+  - type: Docking
+  - type: GridFill
+    path: /Maps/pod.yml
+    addComponents:
+    - type: StaticPrice
+      price: 7
+"#;
+
+#[test]
+fn grid_fill_docks_a_pod_to_its_airlock() {
+    use std::f32::consts::FRAC_PI_2;
+    let mut world = world_with(&format!("{PROTOTYPES}{FILL}"));
+    crate::content::register_cvars(&mut world);
+    world
+        .resource_mut::<astrocore_map::TileDefinitions>()
+        .register("Plating", None, 1);
+    let dir = TempDir::new();
+    // Капсула 2×2 со шлюзом на восточном краю, смотрящим на восток.
+    let (map, _) = world.create_map(false);
+    let pod = world.create_grid(map);
+    let tile = world_tile(&world);
+    world.set_tiles(
+        pod,
+        (0..2).flat_map(|x| (0..2).map(move |y| (astrocore_map::TileCoord::new(x, y, 0), tile))),
+    );
+    crate::docking::tests::dock_at(&mut world, "TestDock", pod, 1, 0, FRAC_PI_2);
+    let saved = world.save_grid(pod, MapSaveOptions::default()).unwrap();
+    std::fs::write(
+        dir.0.join("Maps/pod.yml"),
+        astrocore_data::to_yaml_string(&saved.document),
+    )
+    .unwrap();
+    world.delete_entity(map);
+    let mut resources = Resources::default();
+    resources.mount(&dir.0);
+    world.insert_resource(resources);
+
+    let home = station(&mut world);
+    let station_entity = world
+        .spawn_attached(
+            "Station",
+            astrocore_map::EntityCoordinates::new(home, Vec2::ZERO),
+        )
+        .unwrap();
+    crate::stations::add_grid_to_station(&mut world, station_entity, home, None);
+    // Шлюз станции на западном краю смотрит на запад.
+    let airlock =
+        crate::docking::tests::dock_at(&mut world, "TestFillDock", home, 0, 8, -FRAC_PI_2);
+    grid_fill(&mut world, airlock);
+    let docked = world
+        .get::<crate::docking::Docking>(airlock)
+        .unwrap()
+        .docked_with
+        .expect("капсула пристыкована");
+    let pod = world
+        .get::<Transform>(docked)
+        .and_then(Transform::grid)
+        .unwrap();
+    assert_ne!(pod, home);
+    assert_eq!(
+        world.get::<Transform>(pod).unwrap().map(),
+        world.get::<Transform>(home).unwrap().map()
+    );
+    assert!(
+        world
+            .get::<crate::stations::StationData>(station_entity)
+            .unwrap()
+            .grids
+            .contains(&pod)
+    );
+    assert!(world.get::<crate::pricing::StaticPrice>(pod).is_some());
+}
