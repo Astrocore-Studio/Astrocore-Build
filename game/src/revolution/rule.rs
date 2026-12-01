@@ -23,7 +23,7 @@ use super::components::{
 };
 use crate::admin_logs::{LogImpact, LogType, add_admin_log};
 use crate::examine::loc;
-use crate::game_ticker::{ActiveGameRule, GameRuleEvent, GameTicker, RoundEndTextAppend};
+use crate::game_ticker::{ActiveGameRule, GameRuleEvent, RoundEndTextAppend};
 use crate::mind::{Mind, MindContainer};
 use crate::mobs::{MobState, MobStateChanged, MobStateComponent};
 use crate::popups::{PopupType, PopupWorldExt};
@@ -205,11 +205,7 @@ fn append_round_end_text(world: &mut World, rule: Entity, event: &mut RoundEndTe
         let count = crate::roles::mind_has_role::<RevolutionaryRole>(world, mind)
             .and_then(|r| world.get::<RevolutionaryRole>(r))
             .map_or(0, |r| r.converted_count);
-        let username = world
-            .get::<Mind>(mind)
-            .and_then(|m| m.original_owner_user_id)
-            .and_then(|u| world.resource::<GameTicker>().player_names.get(&u).cloned())
-            .unwrap_or_default();
+        let username = crate::antag_selection::antag_username(world, mind);
         event.add_line(&loc(
             world,
             "rev-headrev-name-user",

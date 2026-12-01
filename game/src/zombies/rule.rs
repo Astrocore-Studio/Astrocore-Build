@@ -22,7 +22,7 @@ use super::transform::zombify_entity;
 use crate::actions::ActionEvent;
 use crate::body::HumanoidProfile;
 use crate::examine::loc;
-use crate::game_ticker::{ActiveGameRule, GameRuleEvent, GameTicker, RoundEndTextAppend};
+use crate::game_ticker::{ActiveGameRule, GameRuleEvent, RoundEndTextAppend};
 use crate::mind::Mind;
 use crate::mobs::{MobState, MobStateComponent, MobStateWorldExt};
 use crate::popups::{PopupType, PopupWorldExt};
@@ -146,11 +146,7 @@ fn append_round_end_text(world: &mut World, rule: Entity, event: &mut RoundEndTe
         &[("initialCount", LocArg::from(antags.len()))],
     ));
     for (mind, name) in &antags {
-        let username = world
-            .get::<Mind>(*mind)
-            .and_then(|m| m.original_owner_user_id)
-            .and_then(|u| world.resource::<GameTicker>().player_names.get(&u).cloned())
-            .unwrap_or_default();
+        let username = crate::antag_selection::antag_username(world, *mind);
         event.add_line(&loc(
             world,
             "zombie-round-end-user-was-initial",

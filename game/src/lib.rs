@@ -184,6 +184,7 @@ pub mod ninja;
 pub mod node_container;
 pub mod npc_faction;
 pub mod nuke;
+pub mod nukeops;
 pub mod objective_conditions;
 pub mod objectives;
 pub mod openable;
@@ -669,6 +670,7 @@ pub fn install_content(world: &mut World, side: Side) {
     ghost::install(world, side);
     global_sound::install(world, side);
     nuke::install(world, side);
+    nukeops::install(world, side);
     ghost_roles::install(world, side);
     respawn::install(world, side);
     chat::install(world, side);

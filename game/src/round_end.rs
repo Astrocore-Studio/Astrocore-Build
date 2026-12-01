@@ -244,27 +244,50 @@ pub fn request_round_end(
 }
 
 /// Что сделать, когда режим решил закончить раунд (`RoundEndBehavior`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum RoundEndBehavior {
     InstantEnd,
     ShuttleCall,
     Nothing,
 }
 
+/// Тексты объявлений [`do_round_end_behavior_with`]: подпись, вызов шаттла, шаттл уже вызван.
+#[derive(Debug, Clone, Copy)]
+pub struct RoundEndTexts<'a> {
+    pub sender: &'a str,
+    pub call: &'a str,
+    pub announce: &'a str,
+}
+
+impl Default for RoundEndTexts<'_> {
+    fn default() -> Self {
+        Self {
+            sender: "comms-console-announcement-title-centcom",
+            call: "round-end-system-shuttle-called-announcement",
+            announce: "round-end-system-shuttle-already-called-announcement",
+        }
+    }
+}
+
 /// Закончить раунд по поведению (`DoRoundEndBehavior`): шаттл уже вызван — только
 /// объявление, иначе вызвать без перерыва.
 pub fn do_round_end_behavior(world: &mut World, behavior: RoundEndBehavior, time: Duration) {
-    const SENDER: &str = "comms-console-announcement-title-centcom";
+    do_round_end_behavior_with(world, behavior, time, RoundEndTexts::default());
+}
+
+/// То же со своими текстами объявлений.
+pub fn do_round_end_behavior_with(
+    world: &mut World,
+    behavior: RoundEndBehavior,
+    time: Duration,
+    texts: RoundEndTexts<'_>,
+) {
     match behavior {
         RoundEndBehavior::InstantEnd => end_round(world, None),
         RoundEndBehavior::ShuttleCall => {
             if is_round_end_requested(world) {
-                let text = loc(
-                    world,
-                    "round-end-system-shuttle-already-called-announcement",
-                    &[],
-                );
-                let sender = loc(world, SENDER, &[]);
+                let text = loc(world, texts.announce, &[]);
+                let sender = loc(world, texts.sender, &[]);
                 crate::chat::dispatch_global_announcement(
                     world,
                     &text,
@@ -279,8 +302,8 @@ pub fn do_round_end_behavior(world: &mut World, behavior: RoundEndBehavior, time
                     None,
                     None,
                     false,
-                    "round-end-system-shuttle-called-announcement",
-                    SENDER,
+                    texts.call,
+                    texts.sender,
                     false,
                 );
             }

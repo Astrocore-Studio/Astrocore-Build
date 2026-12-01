@@ -545,6 +545,22 @@ pub fn antag_identities(world: &World, rule: Entity) -> Vec<(Entity, String)> {
         .unwrap_or_default()
 }
 
+/// Имя игрока антагониста для итогов (`SessionData.UserName` из `GetAntagIdentifiers`):
+/// по первому владельцу разума.
+pub fn antag_username(world: &World, mind: Entity) -> String {
+    world
+        .get::<crate::mind::Mind>(mind)
+        .and_then(|m| m.original_owner_user_id)
+        .and_then(|u| {
+            world
+                .resource::<crate::game_ticker::GameTicker>()
+                .player_names
+                .get(&u)
+                .cloned()
+        })
+        .unwrap_or_default()
+}
+
 /// Разумы антагонистов с владельцем (`GetAntagMinds`).
 pub fn antag_minds(world: &World, rule: Entity) -> Vec<Entity> {
     antag_identities(world, rule)
