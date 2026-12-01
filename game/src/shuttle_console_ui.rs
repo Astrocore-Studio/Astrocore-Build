@@ -5,15 +5,16 @@
 //! `ShuttleConsoleBoundUserInterface`, `RadarConsoleBoundUserInterface`, `MapScreen`
 //! (`UpdateState`, `IsFTLBlocked`), `DockingScreen` SS14 @ 2f4a2aad.
 //!
-//! Шлюзы своего грида — кнопками «Undock» у состыкованных и «Dock» к чужим шлюзам, к
-//! которым можно пристыковаться (`DockingScreen`).
+//! Шлюзы своего грида — кнопками «View» (картинка 8 м вокруг шлюза, `shuttles/dock_view.rs`),
+//! «Undock» у состыкованных и «Dock» к чужим шлюзам, к которым можно пристыковаться
+//! (`DockingScreen`).
 //! Гриды, скрытые IFF совсем, в списке не видны, без метки — без имени (`GetIFFLabel`).
 //! Радар — картинка (`shuttles/radar.rs`), перерисовывается пять раз в секунду, метки
 //! гридов поверх; под ним — список гридов текстом.
 //! Экран карты с прыжком щелчком — `shuttle_map_ui.rs`; маяки ещё и кнопками быстрого
 //! прыжка с поворотом 0.
-//! Отличие: лёгкие гриды не отбрасываются (масса гридов считается на сервере); шлюзы — кнопками
-//! вместо выбора на рисунке стыковки (`ShuttleDockControl`).
+//! Отличие: лёгкие гриды не отбрасываются (масса гридов считается на сервере); кнопки
+//! стыковки — под картинкой, а не у шлюзов на ней (`ShuttleDockControl`).
 
 use astrocore_client::{Bindings, Game, UiAction, UiStyle, WindowKinds, spawn_button, spawn_label};
 use astrocore_map::{MapGrid, Transform, TransformWorldExt};
@@ -33,6 +34,7 @@ use crate::shuttles::console::{
 };
 use crate::shuttles::console_dock::{DockRequest, DockingPortState, DockingUiState, UndockRequest};
 use crate::shuttles::console_ftl::ShuttleConsoleFtlBeacon;
+use crate::shuttles::dock_view::render_dock_view;
 use crate::shuttles::iff::{Iff, flags as iff_flags, get_iff_label};
 use crate::shuttles::radar::render_radar;
 use astrocore_math::{Angle, Vec2};
@@ -287,10 +289,42 @@ fn dock_lines(
     spawn_label(commands, content, style, &label);
     let dock_text = loc(world, "shuttle-console-dock", &[]);
     let undock_text = loc(world, "shuttle-console-undock", &[]);
+    let view_text = loc(world, "shuttle-console-view", &[]);
+    let resolve = |net: NetEntity| world.get_resource::<NetEntities>()?.entity(net);
+    let own_grid_entity = resolve(own_grid);
+    let viewed = world
+        .get_resource::<DockScreen>()
+        .and_then(|screen| screen.viewed)
+        .filter(|dock| {
+            own.iter()
+                .any(|p| p.entity.and_then(resolve) == Some(*dock))
+        });
     for port in own {
         let Some(port_entity) = port.entity else {
             continue;
         };
+        // Посмотреть шлюз (`OnViewDock`).
+        if let Some(local) = resolve(port_entity) {
+            let button = spawn_button(
+                commands,
+                content,
+                style,
+                &format!("{view_text}: {}", port.name),
+                UiAction::new(move |world| {
+                    world
+                        .get_resource_or_insert_with(DockScreen::default)
+                        .viewed = Some(local);
+                    if let Some(mut open) = world.get_resource_mut::<astrocore_ui::OpenUis>() {
+                        open.revision += 1;
+                    }
+                }),
+            );
+            if viewed == Some(local) {
+                commands
+                    .entity(button)
+                    .insert(BackgroundColor(Color::srgba(0.20, 0.45, 0.25, 0.5)));
+            }
+        }
         if port.connected() {
             let message = UndockRequest {
                 dock_entity: port_entity,
@@ -345,6 +379,78 @@ fn dock_lines(
             }
         }
     }
+    if let (Some(grid), Some(dock)) = (own_grid_entity, viewed) {
+        dock_canvas(commands, content, grid, dock);
+    }
+}
+
+/// Выбранный шлюз экрана стыковки у клиента.
+#[derive(bevy_ecs::resource::Resource, Debug, Clone, Default)]
+pub struct DockScreen {
+    pub viewed: Option<GameEntity>,
+}
+
+/// Картинка экрана стыковки.
+#[derive(Component)]
+struct DockCanvas {
+    grid: GameEntity,
+    dock: GameEntity,
+}
+
+fn dock_canvas(commands: &mut Commands, content: Entity, grid: GameEntity, dock: GameEntity) {
+    commands.spawn((
+        ChildOf(content),
+        Node {
+            width: Val::Px(RADAR_SIZE as f32 / 1.6),
+            height: Val::Px(RADAR_SIZE as f32 / 1.6),
+            margin: UiRect::top(Val::Px(6.0)),
+            ..default()
+        },
+        BackgroundColor(Color::BLACK),
+        DockCanvas { grid, dock },
+    ));
+}
+
+/// Перерисовать экраны стыковки пять раз в секунду.
+fn draw_dock_views(
+    mut commands: Commands,
+    mut game: ResMut<Game>,
+    mut images: ResMut<Assets<Image>>,
+    canvases: Query<(Entity, &DockCanvas, Option<&ImageNode>)>,
+    time: Res<Time>,
+    mut since: Local<f32>,
+) {
+    use bevy::asset::RenderAssetUsages;
+    use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+    *since += time.delta_secs();
+    if *since < 0.2 {
+        return;
+    }
+    *since = 0.0;
+    for (entity, canvas, image) in &canvases {
+        let size = (RADAR_SIZE as f32 / 1.6) as u32;
+        let frame = render_dock_view(&mut game.0, canvas.grid, canvas.dock, size);
+        let picture = Image::new(
+            Extent3d {
+                width: frame.size,
+                height: frame.size,
+                depth_or_array_layers: 1,
+            },
+            TextureDimension::D2,
+            frame.pixels,
+            TextureFormat::Rgba8UnormSrgb,
+            RenderAssetUsages::default(),
+        );
+        match image.map(|node| node.image.clone()) {
+            Some(handle) if images.contains(&handle) => {
+                let _ = images.insert(&handle, picture);
+            }
+            _ => {
+                let handle = images.add(picture);
+                commands.entity(entity).insert(ImageNode::new(handle));
+            }
+        }
+    }
 }
 
 fn nav_lines(
@@ -375,7 +481,7 @@ impl Plugin for ShuttleConsoleUiPlugin {
         let mut kinds = app.world_mut().resource_mut::<WindowKinds>();
         kinds.register(SHUTTLE_CONSOLE_UI_KIND, console_window);
         kinds.register(RADAR_CONSOLE_UI_KIND, radar_window);
-        app.add_systems(Update, (switch_context, draw_radars));
+        app.add_systems(Update, (switch_context, draw_radars, draw_dock_views));
         crate::shuttle_map_ui::add_systems(app);
     }
 }

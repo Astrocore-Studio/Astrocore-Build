@@ -1135,3 +1135,50 @@ fn map_view_draws_grids_beacons_exclusions_and_maps_clicks() {
         None
     );
 }
+
+#[test]
+fn dock_view_draws_the_viewed_dock_and_alignment_lines() {
+    let mut world = world_with(PROTOTYPES);
+    let station_grid = station(&mut world);
+    let station_dock = dock_at(&mut world, "TestDock", station_grid, 0, 8, -FRAC_PI_2);
+    let grid = shuttle(&mut world);
+    let own_dock = dock_at(&mut world, "TestDock", grid, 3, 1, FRAC_PI_2);
+    let config = crate::docking::get_docking_config(&mut world, grid, station_grid, None).unwrap();
+    ftl_dock(&mut world, grid, &config);
+    crate::docking::undock(&mut world, own_dock);
+    // Отвести шаттл на 2 м к западу: шлюзы смотрят друг на друга, но не вплотную.
+    let at = world.world_transform(grid).unwrap();
+    world
+        .set_coordinates(
+            grid,
+            astrocore_map::EntityCoordinates::new(
+                map_of(&world, grid).unwrap(),
+                at.position - Vec2::new(2.0, 0.0),
+            ),
+            Some(at.rotation),
+        )
+        .unwrap();
+    let count = |frame: &radar::RadarFrame, test: &dyn Fn([u8; 4]) -> bool| {
+        (0..frame.size)
+            .flat_map(|y| (0..frame.size).map(move |x| (x, y)))
+            .filter(|(x, y)| test(frame.pixel(*x, *y)))
+            .count()
+    };
+    let green = |p: [u8; 4]| p[1] > 200 && p[0] < 60 && p[2] < 60;
+    let red = |p: [u8; 4]| p[0] > 200 && p[1] < 60 && p[2] < 60;
+    let frame = dock_view::render_dock_view(&mut world, grid, own_dock, 128);
+    // Выбранный шлюз в центре — пурпурный.
+    let center = frame.pixel(64, 64);
+    assert!(
+        center[0] > 40 && center[2] > 40 && center[1] < 40,
+        "{center:?}"
+    );
+    assert!(count(&frame, &green) > 0);
+    // Шлюз станции повёрнут в сторону — линия красная.
+    world
+        .set_local_rotation(station_dock, astrocore_math::Angle(0.0))
+        .unwrap();
+    let frame = dock_view::render_dock_view(&mut world, grid, own_dock, 128);
+    assert_eq!(count(&frame, &green), 0);
+    assert!(count(&frame, &red) > 0);
+}

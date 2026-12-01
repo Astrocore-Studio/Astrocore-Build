@@ -18,11 +18,13 @@
 //! - `impact` — удары гридов (`ShuttleSystem.Impact`);
 //! - `iff` — опознавание гридов на радаре и консоль IFF (`ShuttleSystem.IFF`);
 //! - `radar` — картинка радара консоли (`ShuttleNavControl`);
-//! - `map_view` — картинка экрана карты консоли (`ShuttleMapControl`).
+//! - `map_view` — картинка экрана карты консоли (`ShuttleMapControl`);
+//! - `dock_view` — картинка экрана стыковки (`ShuttleDockControl`).
 
 pub mod console;
 pub mod console_dock;
 pub mod console_ftl;
+pub mod dock_view;
 pub mod ftl;
 pub mod ftl_destinations;
 pub mod ftl_effects;

@@ -158,15 +158,15 @@ pub(super) fn bytes(hex: &str, alpha: f32) -> [u8; 4] {
 }
 
 /// Поворот и сдвиг вида: мир → пиксели.
-struct View {
-    center: Vec2,
-    rotation: Angle,
-    scale: f32,
-    mid: f32,
+pub(super) struct View {
+    pub(super) center: Vec2,
+    pub(super) rotation: Angle,
+    pub(super) scale: f32,
+    pub(super) mid: f32,
 }
 
 impl View {
-    fn to_view(&self, world_point: Vec2) -> Vec2 {
+    pub(super) fn to_view(&self, world_point: Vec2) -> Vec2 {
         let local = Angle(-self.rotation.0).rotate(world_point - self.center);
         Vec2::new(
             self.mid + local.x * self.scale,
@@ -207,7 +207,7 @@ fn grid_edges(grid: &MapGrid, level: i16) -> Vec<(Vec2, Vec2)> {
     edges
 }
 
-fn draw_circles(frame: &mut RadarFrame, view: &View, range: f32) {
+pub(super) fn draw_circles(frame: &mut RadarFrame, view: &View, range: f32) {
     let color = bytes("#d3d3d3", 0.05);
     let corner = (2.0 * range * range).sqrt();
     let mut radius = 2f32.powf(2.0 * 1.5);
@@ -255,7 +255,7 @@ fn draw_docks(world: &mut World, frame: &mut RadarFrame, view: &View, grid: Enti
     }
 }
 
-fn draw_grid(
+pub(super) fn draw_grid(
     world: &World,
     frame: &mut RadarFrame,
     view: &View,

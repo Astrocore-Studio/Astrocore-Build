@@ -603,18 +603,13 @@ pub fn can_undock(world: &World, dock: Entity) -> bool {
         .is_some_and(|docking| docking.docked_with.is_some())
 }
 
-/// Шлюзы стоят вплотную и смотрят друг на друга (`CanDock` по местам и углам).
-pub fn can_dock_at(
-    map_a: Entity,
+/// Шлюзы смотрят друг на друга с точностью 15° (`InAlignment`).
+pub fn in_alignment(
     position_a: Vec2,
     rotation_a: Angle,
-    map_b: Entity,
     position_b: Vec2,
     rotation_b: Angle,
 ) -> bool {
-    if map_a != map_b || (position_a - position_b).length() > DOCK_RANGE {
-        return false;
-    }
     let to_b = Angle::from_world_vec(position_b - position_a);
     let to_a = Angle::from_world_vec(position_a - position_b);
     let shortest = |angle: f32| {
@@ -627,6 +622,21 @@ pub fn can_dock_at(
     };
     shortest(rotation_a.0 - to_b.0).abs() <= ALIGNMENT_TOLERANCE
         && shortest(rotation_b.0 - to_a.0).abs() <= ALIGNMENT_TOLERANCE
+}
+
+/// Шлюзы стоят вплотную и смотрят друг на друга (`CanDock` по местам и углам).
+pub fn can_dock_at(
+    map_a: Entity,
+    position_a: Vec2,
+    rotation_a: Angle,
+    map_b: Entity,
+    position_b: Vec2,
+    rotation_b: Angle,
+) -> bool {
+    if map_a != map_b || (position_a - position_b).length() > DOCK_RANGE {
+        return false;
+    }
+    in_alignment(position_a, rotation_a, position_b, rotation_b)
 }
 
 /// Можно ли состыковать шлюзы (`CanDock`): оба свободны, на разных гридах, закреплены,
