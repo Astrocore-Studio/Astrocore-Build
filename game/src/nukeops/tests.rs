@@ -44,6 +44,21 @@ const PROTOTYPES: &str = r#"
   - type: NukeDisk
 - type: entity
   id: TestBag
+- type: entity
+  id: TestDeclarator
+  components:
+  - type: WarDeclarator
+- type: entity
+  id: TestUplink
+  components:
+  - type: Store
+    currencyWhitelist: [ Telecrystal ]
+  - type: Tag
+    tags: [ NukeOpsUplink ]
+- type: entity
+  id: TestOperativeMind
+  components:
+  - type: NukeopsRole
 "#;
 
 struct Setup {
@@ -261,4 +276,59 @@ fn after_war_is_declared_the_shuttles_wait() {
     world.raise_broadcast(&mut ftl);
     assert!(!ftl.cancelled);
     assert!(comp(&world, rule).left_outpost);
+}
+
+#[test]
+fn war_needs_four_operatives_two_presses_and_time() {
+    use super::war::{WarConditionStatus, WarDeclarator, on_activated};
+    let Setup {
+        mut world,
+        outpost,
+        rule,
+        ..
+    } = setup();
+    let declarator = spawn_at(&mut world, "TestDeclarator", outpost, 0, 0);
+    let uplink = spawn_at(&mut world, "TestUplink", outpost, 1, 0);
+    let status = |world: &World| {
+        world
+            .get::<WarDeclarator>(declarator)
+            .unwrap()
+            .current_status
+    };
+    // Мало оперативников.
+    for _ in 0..3 {
+        world.spawn((crate::roles::NukeopsRole::default(),));
+    }
+    on_activated(&mut world, declarator, declarator, "");
+    assert_eq!(status(&world), Some(WarConditionStatus::NoWarSmallCrew));
+    world.spawn((crate::roles::NukeopsRole::default(),));
+    on_activated(&mut world, declarator, declarator, "");
+    assert_eq!(status(&world), Some(WarConditionStatus::YesWar));
+    assert!(comp(&world, rule).war_declared_time.is_none());
+    on_activated(&mut world, declarator, declarator, "  Сдавайтесь!  ");
+    assert_eq!(status(&world), Some(WarConditionStatus::WarReady));
+    let declared = comp(&world, rule).war_declared_time.unwrap();
+    let comp_declarator = world.get::<WarDeclarator>(declarator).unwrap();
+    assert_eq!(comp_declarator.message, "Сдавайтесь!");
+    assert_eq!(comp_declarator.shuttle_disabled_time, declared + 900.0);
+    // Аплинк на аванпосте получил 40 телекристаллов.
+    let balance = world
+        .get::<crate::store::components::Store>(uplink)
+        .unwrap()
+        .balance
+        .get("Telecrystal")
+        .copied();
+    assert_eq!(balance, Some(crate::fixed_point::FixedPoint2::new(40)));
+
+    // Время вышло.
+    let Setup {
+        mut world, outpost, ..
+    } = setup();
+    let late = spawn_at(&mut world, "TestDeclarator", outpost, 0, 0);
+    world.get_mut::<WarDeclarator>(late).unwrap().disable_at = -1.0;
+    on_activated(&mut world, late, late, "");
+    assert_eq!(
+        world.get::<WarDeclarator>(late).unwrap().current_status,
+        Some(WarConditionStatus::NoWarTimeout)
+    );
 }

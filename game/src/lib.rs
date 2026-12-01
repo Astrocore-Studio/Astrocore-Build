@@ -473,6 +473,8 @@ pub mod store_ui;
 #[cfg(feature = "client")]
 pub mod stun_visuals;
 #[cfg(feature = "client")]
+pub mod text_field_ui;
+#[cfg(feature = "client")]
 pub mod text_screen_view;
 #[cfg(feature = "client")]
 pub mod vapor_view;
@@ -480,6 +482,8 @@ pub mod vapor_view;
 pub mod vending_ui;
 #[cfg(feature = "client")]
 pub mod vote_ui;
+#[cfg(feature = "client")]
+pub mod war_declarator_ui;
 #[cfg(feature = "client")]
 pub mod wires_ui;
 #[cfg(feature = "client")]

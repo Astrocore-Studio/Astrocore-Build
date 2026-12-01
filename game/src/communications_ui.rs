@@ -10,17 +10,12 @@
 
 use std::time::Duration;
 
-use astrocore_client::{
-    Game, KeyboardFocus, UiAction, UiStyle, WindowKinds, spawn_button, spawn_label,
-};
+use astrocore_client::{Game, UiAction, UiStyle, WindowKinds, spawn_button, spawn_label};
 use astrocore_console::ConfigWorldExt;
 use astrocore_ecs::GameTime;
 use astrocore_loc::LocArg;
 use astrocore_ui::{OpenUi, OpenUis, UiWorldExt};
-use bevy::input::ButtonState;
-use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
-use bevy::ui::DeprecatedInteraction as Interaction;
 use bevy_ecs::world::World as GameWorld;
 
 use crate::communications::{
@@ -32,8 +27,6 @@ use crate::emergency_shuttle::{
 use crate::examine::loc;
 use crate::lobby_ui::clock;
 
-const FIELD: Color = Color::srgba(0.05, 0.06, 0.08, 1.0);
-const FIELD_FOCUSED: Color = Color::srgba(0.10, 0.12, 0.18, 1.0);
 const DISABLED: Color = Color::srgba(0.12, 0.12, 0.14, 1.0);
 const LIME: Color = Color::srgb(0.2, 0.8, 0.2);
 const ORANGE: Color = Color::srgb(1.0, 0.65, 0.0);
@@ -43,18 +36,7 @@ const EMERGENCY_KIND: &str = "EmergencyConsoleBoundUserInterface";
 
 /// Набираемое объявление. Ресурс мира клиента.
 #[derive(bevy_ecs::resource::Resource, Debug, Clone, Default)]
-pub struct CommsInput {
-    pub text: String,
-    pub focused: bool,
-}
-
-/// Выбранный, но не подтверждённый уровень тревоги. Ресурс мира клиента.
-#[derive(bevy_ecs::resource::Resource, Debug, Clone, Default)]
 pub struct CommsAlertSelection(pub Option<String>);
-
-fn input(world: &mut GameWorld) -> bevy_ecs::world::Mut<'_, CommsInput> {
-    world.get_resource_or_insert_with(CommsInput::default)
-}
 
 fn redraw(world: &mut GameWorld) {
     if let Some(mut open) = world.get_resource_mut::<OpenUis>() {
@@ -142,10 +124,7 @@ fn comms_window(
     style: &UiStyle,
 ) {
     let state = ui.state::<CommunicationsConsoleState>().unwrap_or_default();
-    let typed = world
-        .get_resource::<CommsInput>()
-        .cloned()
-        .unwrap_or_default();
+    let typed = crate::text_field_ui::field(world, COMMS_KIND);
     let entity = ui.entity;
     spawn_label(
         commands,
@@ -154,30 +133,14 @@ fn comms_window(
         &loc(world, "comms-console-station-announcements-header", &[]),
     );
     // Поле ввода: щелчок — набор с клавиатуры.
-    let shown = if typed.focused {
-        format!("{}_", typed.text)
-    } else if typed.text.is_empty() {
-        loc(world, "comms-console-menu-announcement-placeholder", &[])
-    } else {
-        typed.text.clone()
-    };
-    commands.spawn((
-        ChildOf(content),
-        Interaction::default(),
-        Node {
-            min_width: Val::Px(400.0),
-            min_height: Val::Px(100.0),
-            padding: UiRect::all(Val::Px(6.0)),
-            margin: UiRect::top(Val::Px(6.0)),
-            ..default()
-        },
-        BackgroundColor(if typed.focused { FIELD_FOCUSED } else { FIELD }),
-        UiAction::new(|world| {
-            input(world).focused = true;
-            redraw(world);
-        }),
-        children![style.text(shown, 14.0)],
-    ));
+    crate::text_field_ui::spawn_text_field(
+        commands,
+        content,
+        world,
+        style,
+        COMMS_KIND,
+        &loc(world, "comms-console-menu-announcement-placeholder", &[]),
+    );
     let announce_row = row(commands, content);
     spawn_label(
         commands,
@@ -192,8 +155,7 @@ fn comms_window(
         &loc(world, "comms-console-menu-announcement-button", &[]),
         state.can_announce,
         UiAction::new(move |world| {
-            let text = std::mem::take(&mut input(world).text);
-            input(world).focused = false;
+            let text = crate::text_field_ui::take_text(world, COMMS_KIND);
             if !text.trim().is_empty() {
                 world.send_ui_message(
                     entity,
@@ -212,8 +174,7 @@ fn comms_window(
         &loc(world, "comms-console-menu-broadcast-button", &[]),
         true,
         UiAction::new(move |world| {
-            let text = std::mem::take(&mut input(world).text);
-            input(world).focused = false;
+            let text = crate::text_field_ui::take_text(world, COMMS_KIND);
             if !text.trim().is_empty() {
                 world.send_ui_message(
                     entity,
@@ -488,58 +449,6 @@ fn console_open(world: &GameWorld) -> (bool, bool) {
     )
 }
 
-/// Набор объявления: буквы, пробел, Backspace, Enter — новая строка, Escape — конец набора.
-fn keys(
-    mut events: MessageReader<KeyboardInput>,
-    mut game: ResMut<Game>,
-    mut focus: ResMut<KeyboardFocus>,
-) {
-    let world = &mut game.0;
-    let (comms_open, _) = console_open(world);
-    let was_focused = world
-        .get_resource::<CommsInput>()
-        .is_some_and(|i| i.focused);
-    if !comms_open {
-        if was_focused {
-            input(world).focused = false;
-            focus.0 = false;
-        }
-        events.read().for_each(drop);
-        return;
-    }
-    if !was_focused {
-        events.read().for_each(drop);
-        return;
-    }
-    let mut changed = false;
-    for event in events.read() {
-        if event.state != ButtonState::Pressed {
-            continue;
-        }
-        let mut typed = input(world);
-        match &event.logical_key {
-            Key::Escape => typed.focused = false,
-            Key::Enter => typed.text.push('\n'),
-            Key::Backspace => {
-                typed.text.pop();
-            }
-            Key::Space => typed.text.push(' '),
-            Key::Character(text) => typed
-                .text
-                .extend(text.chars().filter(|c| !c.is_control() && *c != '`')),
-            _ => continue,
-        }
-        changed = true;
-    }
-    let focused = world
-        .get_resource::<CommsInput>()
-        .is_some_and(|i| i.focused);
-    focus.0 = focused;
-    if changed {
-        redraw(world);
-    }
-}
-
 /// Отсчёты в окнах перерисовываются раз в секунду.
 fn tick_clock(mut game: ResMut<Game>, mut shown: Local<u64>) {
     let world = &mut game.0;
@@ -562,7 +471,6 @@ impl Plugin for CommunicationsUiPlugin {
         let mut kinds = app.world_mut().resource_mut::<WindowKinds>();
         kinds.register(COMMS_KIND, comms_window);
         kinds.register(EMERGENCY_KIND, emergency_window);
-        app.add_systems(PreUpdate, keys.after(bevy::input::InputSystems));
         app.add_systems(Update, tick_clock);
     }
 }

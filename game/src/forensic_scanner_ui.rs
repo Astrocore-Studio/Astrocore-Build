@@ -17,7 +17,8 @@ use crate::forensic_scanner::{
 const KIND: &str = "ForensicScannerBoundUserInterface";
 const DISABLED: Color = Color::srgb(0.45, 0.45, 0.5);
 
-fn server_now(world: &GameWorld) -> f64 {
+/// Время сервера на клиенте, с (по последнему применённому такту).
+pub(crate) fn server_now(world: &GameWorld) -> f64 {
     let Some(time) = world.get_resource::<GameTime>() else {
         return 0.0;
     };

@@ -6,14 +6,16 @@
 //!
 //! - [`components`] — правило, оперативник, точка появления, шаттл, исходы;
 //! - [`rule`] — цель, брифинг, исходы и конец раунда, шаттлы;
-//! - [`round_end_text`] — итоги раунда.
+//! - [`round_end_text`] — итоги раунда;
+//! - [`war`] — объявление войны. Окно декларатора — `war_declarator_ui.rs`.
 //!
-//! Нет пока: объявления войны (`WarDeclarator`), значков оперативников, карты станции-цели
-//! у оперативников (`NukeopsStationMap`).
+//! Нет пока: значков оперативников, карты станции-цели у оперативников
+//! (`NukeopsStationMap`).
 
 pub mod components;
 pub mod round_end_text;
 pub mod rule;
+pub mod war;
 
 use astrocore_ecs::{EventWorldExt, RegistryWorldExt};
 use bevy_ecs::entity::Entity;
@@ -30,6 +32,7 @@ pub fn install(world: &mut World, side: Side) {
     world.register_data_component::<NukeOperative>();
     world.register_data_component::<NukeOperativeSpawner>();
     world.register_data_component::<NukeOpsShuttle>();
+    war::install(world, side);
     if !side.is_server() {
         return;
     }
