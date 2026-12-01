@@ -10,10 +10,10 @@
 //! Гриды, скрытые IFF совсем, в списке не видны, без метки — без имени (`GetIFFLabel`).
 //! Радар — картинка (`shuttles/radar.rs`), перерисовывается пять раз в секунду, метки
 //! гридов поверх; под ним — список гридов текстом.
-//! Отличие: лёгкие гриды не отбрасываются (масса гридов считается на сервере); маяки —
-//! кнопками с поворотом 0 вместо выбора на карте (`ShuttleMapControl`); шлюзы — кнопками
+//! Экран карты с прыжком щелчком — `shuttle_map_ui.rs`; маяки ещё и кнопками быстрого
+//! прыжка с поворотом 0.
+//! Отличие: лёгкие гриды не отбрасываются (масса гридов считается на сервере); шлюзы — кнопками
 //! вместо выбора на рисунке стыковки (`ShuttleDockControl`).
-//! Нет пока: выбора точки и угла на карте, зон запрета на карте.
 
 use astrocore_client::{Bindings, Game, UiAction, UiStyle, WindowKinds, spawn_button, spawn_label};
 use astrocore_map::{MapGrid, Transform, TransformWorldExt};
@@ -219,6 +219,7 @@ fn console_window(
         &[],
     );
     spawn_label(commands, content, style, &format!("{label}: {ftl_state}"));
+    crate::shuttle_map_ui::map_screen(commands, content, ui, world, style, map);
     // Прыгать можно только из доступного состояния (`IsFTLBlocked`).
     if map.ftl_state != FtlState::Available {
         return;
@@ -375,5 +376,6 @@ impl Plugin for ShuttleConsoleUiPlugin {
         kinds.register(SHUTTLE_CONSOLE_UI_KIND, console_window);
         kinds.register(RADAR_CONSOLE_UI_KIND, radar_window);
         app.add_systems(Update, (switch_context, draw_radars));
+        crate::shuttle_map_ui::add_systems(app);
     }
 }

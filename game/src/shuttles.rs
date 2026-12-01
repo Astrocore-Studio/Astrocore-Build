@@ -17,7 +17,8 @@
 //! - `ftl_destinations` — назначения, маяки, зоны запрета, `CanFTL`;
 //! - `impact` — удары гридов (`ShuttleSystem.Impact`);
 //! - `iff` — опознавание гридов на радаре и консоль IFF (`ShuttleSystem.IFF`);
-//! - `radar` — картинка радара консоли (`ShuttleNavControl`).
+//! - `radar` — картинка радара консоли (`ShuttleNavControl`);
+//! - `map_view` — картинка экрана карты консоли (`ShuttleMapControl`).
 
 pub mod console;
 pub mod console_dock;
@@ -27,6 +28,7 @@ pub mod ftl_destinations;
 pub mod ftl_effects;
 pub mod iff;
 pub mod impact;
+pub mod map_view;
 pub mod mover;
 pub mod radar;
 pub mod shuttle;

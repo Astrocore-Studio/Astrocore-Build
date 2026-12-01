@@ -49,7 +49,7 @@ pub struct RadarFrame {
 }
 
 impl RadarFrame {
-    fn new(size: u32) -> Self {
+    pub(super) fn new(size: u32) -> Self {
         let pixels = [0, 0, 0, 255].repeat((size * size) as usize);
         Self {
             size,
@@ -69,7 +69,7 @@ impl RadarFrame {
         ]
     }
 
-    fn blend(&mut self, x: i32, y: i32, color: [u8; 4]) {
+    pub(super) fn blend(&mut self, x: i32, y: i32, color: [u8; 4]) {
         if x < 0 || y < 0 || x >= self.size as i32 || y >= self.size as i32 {
             return;
         }
@@ -81,7 +81,7 @@ impl RadarFrame {
         }
     }
 
-    fn line(&mut self, a: Vec2, b: Vec2, color: [u8; 4]) {
+    pub(super) fn line(&mut self, a: Vec2, b: Vec2, color: [u8; 4]) {
         let steps = (b - a).abs().max_element().ceil().max(1.0) as i32;
         for step in 0..=steps {
             let p = a.lerp(b, step as f32 / steps as f32);
@@ -90,7 +90,7 @@ impl RadarFrame {
     }
 
     /// Выпуклый четырёхугольник заливкой.
-    fn quad(&mut self, corners: [Vec2; 4], color: [u8; 4]) {
+    pub(super) fn quad(&mut self, corners: [Vec2; 4], color: [u8; 4]) {
         let min = corners.iter().fold(Vec2::splat(f32::MAX), |m, p| m.min(*p));
         let max = corners.iter().fold(Vec2::splat(f32::MIN), |m, p| m.max(*p));
         let inside = |p: Vec2| {
@@ -122,8 +122,36 @@ impl RadarFrame {
     }
 }
 
+impl RadarFrame {
+    /// Окружность по точкам; при `fill` — с заливкой.
+    pub(super) fn circle(
+        &mut self,
+        center: Vec2,
+        radius: f32,
+        color: [u8; 4],
+        fill: Option<[u8; 4]>,
+    ) {
+        if let Some(fill) = fill {
+            let r2 = radius * radius;
+            for y in (center.y - radius).floor() as i32..=(center.y + radius).ceil() as i32 {
+                for x in (center.x - radius).floor() as i32..=(center.x + radius).ceil() as i32 {
+                    if Vec2::new(x as f32, y as f32).distance_squared(center) <= r2 {
+                        self.blend(x, y, fill);
+                    }
+                }
+            }
+        }
+        let steps = (radius * 8.0).ceil().clamp(16.0, 4096.0) as i32;
+        for i in 0..steps {
+            let a = i as f32 / steps as f32 * std::f32::consts::TAU;
+            let p = center + Vec2::new(a.cos(), a.sin()) * radius;
+            self.blend(p.x.round() as i32, p.y.round() as i32, color);
+        }
+    }
+}
+
 /// Цвет `#rrggbb` в байты.
-fn bytes(hex: &str, alpha: f32) -> [u8; 4] {
+pub(super) fn bytes(hex: &str, alpha: f32) -> [u8; 4] {
     let mut color = Color::parse(hex).unwrap_or(Color::WHITE).to_bytes();
     color[3] = (alpha.clamp(0.0, 1.0) * 255.0).round() as u8;
     color
@@ -185,13 +213,7 @@ fn draw_circles(frame: &mut RadarFrame, view: &View, range: f32) {
     let mut radius = 2f32.powf(2.0 * 1.5);
     while radius <= 2f32.powf(2.0 * 6.0) {
         if radius <= corner {
-            let r = radius * view.scale;
-            let steps = (r * 8.0).ceil().max(16.0) as i32;
-            for i in 0..steps {
-                let a = i as f32 / steps as f32 * std::f32::consts::TAU;
-                let p = Vec2::new(view.mid + r * a.cos(), view.mid + r * a.sin());
-                frame.blend(p.x.round() as i32, p.y.round() as i32, color);
-            }
+            frame.circle(Vec2::splat(view.mid), radius * view.scale, color, None);
         }
         radius *= 2.0;
     }

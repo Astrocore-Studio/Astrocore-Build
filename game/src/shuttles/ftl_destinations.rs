@@ -296,6 +296,7 @@ pub fn first_destination_map(world: &mut World, shuttle: Entity) -> Option<Entit
 
 pub(super) fn register(world: &mut World) {
     world.register_data_component_as::<FtlDestination>("FTLDestination");
+    astrocore_net::NetRegistryWorldExt::register_net_serde::<FtlDestination>(world);
     world.register_data_component_as::<FtlBeacon>("FTLBeacon");
     world.register_data_component_as::<FtlExclusion>("FTLExclusion");
     world.register_data_component_as::<NoFtl>("NoFTL");

@@ -1057,3 +1057,81 @@ fn radar_draws_own_and_other_grids_docks_and_labels() {
     assert!(frame.pixel(94, 66)[1] < 40, "{:?}", frame.pixel(94, 66));
     assert!(frame.labels.is_empty());
 }
+
+#[test]
+fn map_view_draws_grids_beacons_exclusions_and_maps_clicks() {
+    use map_view::{MapView, beacon_at, render_map};
+    let mut world = world_with(&format!("{PROTOTYPES}{PILOTING}"));
+    let own = shuttle(&mut world);
+    let map = map_of(&world, own).unwrap();
+    crate::stations::set_name(&mut world, own, "Ship");
+    let map_net = net(&mut world, map);
+    let beacon = console_ftl::ShuttleBeaconObject {
+        entity: Some(map_net),
+        parent: Some(map_net),
+        position: Vec2::new(64.0, 0.0),
+        name: "Beacon".into(),
+    };
+    let exclusion = console_ftl::ShuttleExclusionObject {
+        parent: Some(map_net),
+        position: Vec2::new(-64.0, 0.0),
+        range: 32.0,
+        name: String::new(),
+    };
+    let view = MapView {
+        center: Vec2::ZERO,
+        range: 128.0,
+        size: 128,
+    };
+    let resolve = |world: &World, net: astrocore_net::NetEntity| {
+        world
+            .get_resource::<astrocore_net::NetEntities>()?
+            .entity(net)
+    };
+    let frame = render_map(
+        &mut world,
+        map,
+        view,
+        Some(own),
+        std::slice::from_ref(&beacon),
+        std::slice::from_ref(&exclusion),
+        true,
+        resolve,
+    );
+    // Свой грид у начала — зелёный ромб с именем; маяк справа — ромб с именем.
+    let ship = view.to_pixels(Vec2::new(2.0, 1.5));
+    assert_eq!(
+        frame.pixel(ship.x as u32, (ship.y - 8.0).round() as u32),
+        [0, 250, 154, 255]
+    );
+    let names: Vec<&str> = frame.labels.iter().map(|l| l.text.as_str()).collect();
+    assert!(
+        names.contains(&"Ship") && names.contains(&"Beacon"),
+        "{names:?}"
+    );
+    // Зона запрета — красная окружность радиуса 32 м (16 пикселей).
+    let zone = view.to_pixels(Vec2::new(-64.0, 0.0));
+    assert_eq!(frame.pixel((zone.x + 16.0) as u32, zone.y as u32)[0], 255);
+    // Щелчок в правой половине — справа от центра карты; маяк под курсором находится.
+    assert_eq!(
+        view.map_point(Vec2::new(0.25, -0.25)),
+        Vec2::new(64.0, 64.0)
+    );
+    let at = view.to_pixels(beacon.position);
+    assert_eq!(
+        beacon_at(
+            std::slice::from_ref(&beacon),
+            view,
+            at + Vec2::new(3.0, 0.0)
+        ),
+        Some(&beacon)
+    );
+    assert_eq!(
+        beacon_at(
+            std::slice::from_ref(&beacon),
+            view,
+            at + Vec2::new(40.0, 0.0)
+        ),
+        None
+    );
+}

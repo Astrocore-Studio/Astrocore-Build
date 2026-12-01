@@ -441,6 +441,8 @@ pub mod revolution_ui;
 #[cfg(feature = "client")]
 pub mod shuttle_console_ui;
 #[cfg(feature = "client")]
+pub mod shuttle_map_ui;
+#[cfg(feature = "client")]
 pub mod signal_timer_ui;
 #[cfg(feature = "client")]
 pub mod smoke_view;
