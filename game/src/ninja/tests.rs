@@ -137,6 +137,78 @@ const PROTOTYPES: &str = r#"
   parent: Person
   components:
   - type: SpaceNinja
+- type: technology
+  id: A
+  name: tech-A
+  discipline: Industrial
+  tier: 1
+  cost: 1
+- type: technology
+  id: B
+  name: tech-B
+  discipline: Industrial
+  tier: 1
+  cost: 1
+- type: technology
+  id: C
+  name: tech-C
+  discipline: Industrial
+  tier: 1
+  cost: 1
+- type: technology
+  id: D
+  name: tech-D
+  discipline: Industrial
+  tier: 1
+  cost: 1
+- type: technology
+  id: E
+  name: tech-E
+  discipline: Industrial
+  tier: 1
+  cost: 1
+- type: entity
+  id: MindRoleNinja
+  components:
+  - type: MindRole
+  - type: NinjaRole
+- type: entity
+  id: TerrorObjective
+  components:
+  - type: CodeCondition
+- type: entity
+  id: SpiderChargeObjective
+  components:
+  - type: CodeCondition
+  - type: SpiderChargeCondition
+- type: entity
+  id: DoorjackObjective
+  components:
+  - type: NumberObjective
+    target: 2
+  - type: CounterCondition
+  - type: DoorjackCondition
+- type: entity
+  id: StealResearchObjective
+  components:
+  - type: NumberObjective
+    target: 4
+  - type: StealResearchCondition
+- type: entity
+  id: SpiderChargeTest
+  components:
+  - type: Item
+  - type: Sticky
+  - type: SpiderCharge
+- type: entity
+  id: DoorTest
+  components:
+  - type: Door
+- type: entity
+  id: ResearchServerTest
+  components:
+  - type: TechnologyDatabase
+    unlockedTechnologies: [ A, B, C, D, E ]
 - type: entity
   id: Smes
   components:
@@ -359,4 +431,119 @@ fn ninja_cannot_shoot() {
     };
     world.raise(ninja, &mut shot);
     assert!(shot.cancelled);
+}
+
+/// Цель прототипа в разуме ниндзя.
+fn give_objective(world: &mut World, ninja: Entity, prototype: &str) -> Entity {
+    use astrocore_prototypes::PrototypeWorldExt;
+    let mind = crate::mind::mind_of(world, ninja).unwrap();
+    let objective = world.spawn_prototype(prototype).unwrap();
+    world
+        .get_mut::<crate::mind::Mind>(mind)
+        .unwrap()
+        .objectives
+        .push(objective);
+    objective
+}
+
+#[test]
+fn hacks_complete_ninja_objectives() {
+    use super::conditions::{StealResearchCondition, steal_research_progress};
+    use super::hacking::{ResearchStealDoAfter, ResearchStealer, ThreatCalledIn};
+    use crate::do_after::DoAfterDone;
+    use crate::objective_conditions::{CodeCondition, CounterCondition};
+    let Scene {
+        mut world,
+        grid,
+        ninja,
+        ..
+    } = scene();
+    // Кража исследований: технологии уходят с сервера в цель.
+    let steal = give_objective(&mut world, ninja, "StealResearchObjective");
+    let server = spawn_at(&mut world, "ResearchServerTest", grid, 5, 4);
+    world.entity_mut(ninja).insert(ResearchStealer {
+        delay: 20.0,
+        min_to_steal: 4,
+        max_to_steal: 8,
+    });
+    let mut done = DoAfterDone {
+        event: ResearchStealDoAfter,
+        user: ninja,
+        target: Some(server),
+        used: Some(ninja),
+        cancelled: false,
+        handled: false,
+        repeat: false,
+        delay: 20.0,
+    };
+    world.raise(ninja, &mut done);
+    let left = world
+        .get::<crate::research::TechnologyDatabase>(server)
+        .unwrap()
+        .unlocked_technologies
+        .len();
+    assert!(left <= 1, "осталось {left}");
+    let downloaded = world
+        .get::<StealResearchCondition>(steal)
+        .unwrap()
+        .downloaded_nodes
+        .len();
+    assert_eq!(downloaded, 5 - left);
+    assert_eq!(steal_research_progress(downloaded, 4), 1.0);
+    // Угроза — «код» выполнен.
+    let terror = give_objective(&mut world, ninja, "TerrorObjective");
+    world.raise(
+        ninja,
+        &mut ThreatCalledIn {
+            used: ninja,
+            target: server,
+        },
+    );
+    assert!(world.get::<CodeCondition>(terror).unwrap().completed);
+    // Взломанные двери считаются.
+    let doorjack = give_objective(&mut world, ninja, "DoorjackObjective");
+    let door = spawn_at(&mut world, "DoorTest", grid, 6, 4);
+    world.raise(
+        ninja,
+        &mut super::components::EmaggedSomething { target: door },
+    );
+    world.raise(
+        ninja,
+        &mut super::components::EmaggedSomething { target: server },
+    );
+    assert_eq!(world.get::<CounterCondition>(doorjack).unwrap().count, 1);
+    assert_eq!(crate::objective_conditions::counter_progress(1, 2), 0.5);
+}
+
+#[test]
+fn spider_charge_sticks_only_for_ninja_and_counts_on_detonation() {
+    use crate::objective_conditions::CodeCondition;
+    use crate::sticky::{Sticky, start_sticking};
+    let Scene {
+        mut world,
+        grid,
+        ninja,
+        ..
+    } = scene();
+    let mind = crate::mind::mind_of(&world, ninja).unwrap();
+    let objective = give_objective(&mut world, ninja, "SpiderChargeObjective");
+    let charge = spawn_at(&mut world, "SpiderChargeTest", grid, 4, 4);
+    let wall = spawn_at(&mut world, "DoorTest", grid, 5, 4);
+    // Без роли ниндзя — нельзя.
+    assert!(!start_sticking(&mut world, charge, wall, ninja));
+    crate::roles::mind_add_role(&mut world, mind, "MindRoleNinja", true);
+    // Цель без места — лепится где угодно.
+    assert!(start_sticking(&mut world, charge, wall, ninja));
+    assert_eq!(world.get::<Sticky>(charge).unwrap().stuck_to, Some(wall));
+    let mut trigger = crate::trigger::Trigger {
+        user: Some(ninja),
+        key: Some("timer".into()),
+        handled: false,
+    };
+    world.raise(charge, &mut trigger);
+    assert!(world.get::<CodeCondition>(objective).unwrap().completed);
+    // Отлепить — в руку.
+    crate::sticky::unstick_from_entity(&mut world, charge, ninja);
+    assert!(world.get::<Sticky>(charge).unwrap().stuck_to.is_none());
+    assert_eq!(world.active_item(ninja), Some(charge));
 }

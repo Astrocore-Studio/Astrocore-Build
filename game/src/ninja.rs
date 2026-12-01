@@ -1,15 +1,19 @@
 //! Космический ниндзя: костюм с невидимостью, звёздами, импульсом и отзывом катаны, перчатки
-//! со способностями рукой (высасывание батарей, оглушение, взлом дверей), катана с рывком.
+//! со способностями рукой (высасывание батарей, оглушение, взлом дверей, кража
+//! исследований, угроза через консоль связи, массовый розыск), катана с рывком, заряд-паук
+//! и цели. Правило ниндзя — данные (`NinjaSpawn`: событие с появлением в космосе и выбором
+//! антагониста); своей системы правила в SS14 нет.
 //! Образец — `Content.Shared/Ninja`, `Content.Server/Ninja` SS14 @ 2f4a2aad; подмодули
 //! повторяют их части. Рывок — `crate::teleport_action`, действия катаны и привязка —
 //! `crate::action_grant`.
 //!
-//! Нет пока: целей и взломов (кража исследований, угроза через консоль связи, массовый
-//! арест, заряд-паук), правила и роли ниндзя.
+//! Нет пока: фракции NPC ниндзя (`NpcFactionMember`).
 
 pub mod abilities;
 pub mod components;
+pub mod conditions;
 pub mod gloves;
+pub mod hacking;
 pub mod space_ninja;
 pub mod suit;
 
@@ -26,6 +30,8 @@ use crate::Side;
 
 pub fn install(world: &mut World, side: Side) {
     components::register(world);
+    conditions::register(world);
+    hacking::register(world);
     if !side.is_server() {
         return;
     }
@@ -33,6 +39,8 @@ pub fn install(world: &mut World, side: Side) {
     suit::install(world);
     gloves::install(world);
     abilities::install(world);
+    hacking::install(world);
+    conditions::install(world);
     world.add_game_systems(Update, space_ninja::update);
 }
 
