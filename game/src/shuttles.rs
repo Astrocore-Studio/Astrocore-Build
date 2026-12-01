@@ -16,7 +16,8 @@
 //! - `ftl_effects` — сбивание с ног, оставленное на месте, раздавливание при прибытии;
 //! - `ftl_destinations` — назначения, маяки, зоны запрета, `CanFTL`;
 //! - `impact` — удары гридов (`ShuttleSystem.Impact`);
-//! - `iff` — опознавание гридов на радаре и консоль IFF (`ShuttleSystem.IFF`).
+//! - `iff` — опознавание гридов на радаре и консоль IFF (`ShuttleSystem.IFF`);
+//! - `radar` — картинка радара консоли (`ShuttleNavControl`).
 
 pub mod console;
 pub mod console_dock;
@@ -27,6 +28,7 @@ pub mod ftl_effects;
 pub mod iff;
 pub mod impact;
 pub mod mover;
+pub mod radar;
 pub mod shuttle;
 pub mod station_anchor;
 pub mod thruster;

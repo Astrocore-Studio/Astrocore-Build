@@ -1015,3 +1015,45 @@ fn iff_console_hides_and_shows_its_grid() {
         Some(flags::HIDE_LABEL)
     );
 }
+
+#[test]
+fn radar_draws_own_and_other_grids_docks_and_labels() {
+    let mut world = world_with(&format!("{PROTOTYPES}{PILOTING}"));
+    let own = shuttle(&mut world);
+    let console = crate::testing::spawn_at(&mut world, "TestConsole", own, 2, 1);
+    crate::docking::tests::dock_at(&mut world, "TestDock", own, 3, 1, FRAC_PI_2);
+    let map = map_of(&world, own).unwrap();
+    let other = astrocore_map::MapWorldExt::create_grid(&mut world, map);
+    astrocore_map::MapWorldExt::set_tiles(
+        &mut world,
+        other,
+        (0..4).flat_map(|x| {
+            (0..3).map(move |y| (TileCoord::new(x, y, 0), astrocore_map::Tile::new(1)))
+        }),
+    );
+    world
+        .set_coordinates(
+            other,
+            astrocore_map::EntityCoordinates::new(map, Vec2::new(10.0, 0.0)),
+            None,
+        )
+        .unwrap();
+    crate::stations::set_name(&mut world, other, "Outpost");
+    // 128 пикселей на 32 м: 4 пикселя на метр, консоль (2,5; 1,5) в середине.
+    let frame = radar::render_radar(&mut world, console, 16.0, true, 128);
+    let rgb = |p: [u8; 4]| [p[0], p[1], p[2]];
+    // Левый край своего грида (x = 0, y = 1) — свой цвет.
+    assert_eq!(rgb(frame.pixel(54, 66)), [0, 250, 154]);
+    // Левый край чужого (x = 10) — золотой.
+    assert_eq!(rgb(frame.pixel(94, 66)), [255, 215, 0]);
+    // Шлюз в (3,5; 1,5) — пурпурный квадрат (ромб консоли рисуется поверх его левой части).
+    let dock = frame.pixel(70, 64);
+    assert!(dock[0] > 150 && dock[1] < 40 && dock[2] > 150, "{dock:?}");
+    assert_eq!(frame.labels.len(), 1);
+    assert_eq!(frame.labels[0].color, [255, 215, 0, 255]);
+    // Скрытый совсем — не рисуется и без метки.
+    iff::add_iff_flag(&mut world, other, iff::flags::HIDE);
+    let frame = radar::render_radar(&mut world, console, 16.0, true, 128);
+    assert!(frame.pixel(94, 66)[1] < 40, "{:?}", frame.pixel(94, 66));
+    assert!(frame.labels.is_empty());
+}

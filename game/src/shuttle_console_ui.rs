@@ -8,11 +8,12 @@
 //! Шлюзы своего грида — кнопками «Undock» у состыкованных и «Dock» к чужим шлюзам, к
 //! которым можно пристыковаться (`DockingScreen`).
 //! Гриды, скрытые IFF совсем, в списке не видны, без метки — без имени (`GetIFFLabel`).
-//! Отличие: список гридов текстом вместо рисованного радара (`ShuttleNavControl`); лёгкие
-//! гриды не отбрасываются (масса гридов считается на сервере); маяки —
+//! Радар — картинка (`shuttles/radar.rs`), перерисовывается пять раз в секунду, метки
+//! гридов поверх; под ним — список гридов текстом.
+//! Отличие: лёгкие гриды не отбрасываются (масса гридов считается на сервере); маяки —
 //! кнопками с поворотом 0 вместо выбора на карте (`ShuttleMapControl`); шлюзы — кнопками
 //! вместо выбора на рисунке стыковки (`ShuttleDockControl`).
-//! Нет пока: радара, выбора точки и угла на карте, зон запрета на карте.
+//! Нет пока: выбора точки и угла на карте, зон запрета на карте.
 
 use astrocore_client::{Bindings, Game, UiAction, UiStyle, WindowKinds, spawn_button, spawn_label};
 use astrocore_map::{MapGrid, Transform, TransformWorldExt};
@@ -33,6 +34,7 @@ use crate::shuttles::console::{
 use crate::shuttles::console_dock::{DockRequest, DockingPortState, DockingUiState, UndockRequest};
 use crate::shuttles::console_ftl::ShuttleConsoleFtlBeacon;
 use crate::shuttles::iff::{Iff, flags as iff_flags, get_iff_label};
+use crate::shuttles::radar::render_radar;
 use astrocore_math::{Angle, Vec2};
 use astrocore_net::{NetEntities, NetEntity};
 
@@ -88,7 +90,114 @@ fn radar_window(
     style: &UiStyle,
 ) {
     let state = ui.state::<NavUiState>().unwrap_or_default();
+    radar_canvas(commands, content, ui, &state);
     nav_lines(commands, content, ui, world, style, &state);
+}
+
+/// Сторона картинки радара, пикселей.
+const RADAR_SIZE: u32 = 320;
+
+/// Место радара в окне (`ShuttleNavControl`): консоль, дальность (`WorldRange` 256 в
+/// пределах дальности консоли), вращение.
+#[derive(Component)]
+struct RadarCanvas {
+    console: GameEntity,
+    range: f32,
+    rotate: bool,
+}
+
+/// Метка грида поверх радара.
+#[derive(Component)]
+struct RadarLabelNode;
+
+fn radar_canvas(commands: &mut Commands, content: Entity, ui: &OpenUi, state: &NavUiState) {
+    let range = state.max_range.min(256.0);
+    commands.spawn((
+        ChildOf(content),
+        Node {
+            width: Val::Px(RADAR_SIZE as f32),
+            height: Val::Px(RADAR_SIZE as f32),
+            margin: UiRect::top(Val::Px(6.0)),
+            ..default()
+        },
+        BackgroundColor(Color::BLACK),
+        RadarCanvas {
+            console: ui.entity,
+            range,
+            rotate: state.rotate_with_entity,
+        },
+    ));
+}
+
+/// Перерисовать радары открытых окон пять раз в секунду.
+#[allow(clippy::too_many_arguments)]
+fn draw_radars(
+    mut commands: Commands,
+    mut game: ResMut<Game>,
+    mut images: ResMut<Assets<Image>>,
+    canvases: Query<(Entity, &RadarCanvas, Option<&ImageNode>, Option<&Children>)>,
+    labels: Query<(), With<RadarLabelNode>>,
+    style: Res<UiStyle>,
+    time: Res<Time>,
+    mut since: Local<f32>,
+) {
+    use bevy::asset::RenderAssetUsages;
+    use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+    *since += time.delta_secs();
+    if *since < 0.2 {
+        return;
+    }
+    *since = 0.0;
+    for (entity, canvas, image, children) in &canvases {
+        let frame = render_radar(
+            &mut game.0,
+            canvas.console,
+            canvas.range,
+            canvas.rotate,
+            RADAR_SIZE,
+        );
+        let picture = Image::new(
+            Extent3d {
+                width: frame.size,
+                height: frame.size,
+                depth_or_array_layers: 1,
+            },
+            TextureDimension::D2,
+            frame.pixels,
+            TextureFormat::Rgba8UnormSrgb,
+            RenderAssetUsages::default(),
+        );
+        let existing = image.map(|node| node.image.clone());
+        match existing {
+            Some(handle) if images.contains(&handle) => {
+                let _ = images.insert(&handle, picture);
+            }
+            _ => {
+                let handle = images.add(picture);
+                commands.entity(entity).insert(ImageNode::new(handle));
+            }
+        }
+        for child in children.into_iter().flatten() {
+            if labels.get(*child).is_ok() {
+                commands.entity(*child).despawn();
+            }
+        }
+        for label in frame.labels {
+            let [r, g, b, a] = label.color;
+            commands.spawn((
+                ChildOf(entity),
+                RadarLabelNode,
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Px(label.x),
+                    top: Val::Px(label.y),
+                    ..default()
+                },
+                style.text(label.text, 11.0),
+                TextColor(Color::srgba_u8(r, g, b, a)),
+            ));
+        }
+    }
 }
 
 fn console_window(
@@ -99,6 +208,7 @@ fn console_window(
     style: &UiStyle,
 ) {
     let state = ui.state::<ShuttleConsoleUiState>().unwrap_or_default();
+    radar_canvas(commands, content, ui, &state.nav);
     nav_lines(commands, content, ui, world, style, &state.nav);
     dock_lines(commands, content, ui, world, style, &state.dock);
     let map = &state.map;
@@ -264,6 +374,6 @@ impl Plugin for ShuttleConsoleUiPlugin {
         let mut kinds = app.world_mut().resource_mut::<WindowKinds>();
         kinds.register(SHUTTLE_CONSOLE_UI_KIND, console_window);
         kinds.register(RADAR_CONSOLE_UI_KIND, radar_window);
-        app.add_systems(Update, switch_context);
+        app.add_systems(Update, (switch_context, draw_radars));
     }
 }
