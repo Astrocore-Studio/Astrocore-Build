@@ -47,6 +47,7 @@ pub mod cargo_funding_ui;
 pub mod cargo_orders;
 #[cfg(feature = "client")]
 pub mod cargo_ui;
+pub mod changeling;
 pub mod character_editor;
 pub mod chat;
 pub mod chem_machines;
@@ -631,6 +632,7 @@ pub fn install_content(world: &mut World, side: Side) {
     objective_conditions::install(world, side);
     sticky::install(world, side);
     ninja::install(world, side);
+    changeling::install(world, side);
     traitor::install(world, side);
     ghost::install(world, side);
     ghost_roles::install(world, side);

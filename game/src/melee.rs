@@ -218,6 +218,20 @@ pub struct Armor {
     pub show_armor_on_examine: bool,
 }
 
+/// Множители брони надетых вещей по типам урона (`CoefficientQueryEvent`): перемножаются.
+pub fn armor_coefficients(
+    world: &World,
+    items: &[Entity],
+) -> std::collections::BTreeMap<String, f32> {
+    let mut coefficients = std::collections::BTreeMap::new();
+    for armor in items.iter().filter_map(|i| world.get::<Armor>(*i)) {
+        for (kind, value) in &armor.modifiers.coefficients {
+            *coefficients.entry(kind.clone()).or_insert(1.0) *= *value;
+        }
+    }
+    coefficients
+}
+
 /// Строки брони при осмотре (`ArmorExamineEvent`): системы дописывают свои.
 #[derive(Debug, Clone)]
 pub struct ArmorExamine {

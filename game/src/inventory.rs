@@ -44,6 +44,7 @@ impl SlotFlags {
     pub const EYES: SlotFlags = SlotFlags(1 << 2);
     pub const MASK: SlotFlags = SlotFlags(1 << 4);
     pub const GLOVES: SlotFlags = SlotFlags(1 << 10);
+    pub const OUTERCLOTHING: SlotFlags = SlotFlags(1 << 5);
 
     const NAMES: [(&'static str, u32); 18] = [
         ("NONE", 0),
@@ -286,6 +287,19 @@ pub struct UnequipAttempt {
     pub slot: String,
     pub cancelled: bool,
     pub reason: Option<String>,
+}
+
+/// Вещи, надетые в слотах с флагами (`InventorySystem.RelayEvent` по `SlotFlags`).
+pub fn worn_items(world: &World, entity: Entity, slots: SlotFlags) -> Vec<Entity> {
+    let Some(inventory) = world.get::<Inventory>(entity) else {
+        return Vec::new();
+    };
+    inventory
+        .slots
+        .iter()
+        .filter(|s| s.slot_flags.intersects(slots))
+        .filter_map(|s| world.slot_entity(entity, &s.name))
+        .collect()
 }
 
 /// Вещь надета (`DidEquipEvent` на носящем, `GotEquippedEvent` на вещи).

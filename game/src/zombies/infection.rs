@@ -24,8 +24,7 @@ use crate::combat::MeleeHit;
 use crate::damage::DamageableWorldExt;
 use crate::entity_effects::{EffectKind, EffectsWorldExt, flag};
 use crate::examine::loc;
-use crate::inventory::{Inventory, InventoryWorldExt, SlotFlags};
-use crate::melee::Armor;
+use crate::inventory::SlotFlags;
 use crate::mobs::{MobStateComponent, MobStateWorldExt};
 use crate::movement_speed::RefreshMovementSpeedModifiers;
 use crate::name_modifier::RefreshNameModifiers;
@@ -47,34 +46,11 @@ fn now(world: &World) -> f64 {
     world.resource::<GameTime>().cur_time().as_secs_f64()
 }
 
-/// Надетые в защитных слотах вещи.
-fn protective_items(world: &World, entity: Entity) -> Vec<Entity> {
-    let Some(inventory) = world.get::<Inventory>(entity) else {
-        return Vec::new();
-    };
-    inventory
-        .slots
-        .iter()
-        .filter(|s| s.slot_flags.intersects(PROTECTIVE_SLOTS))
-        .filter_map(|s| world.slot_entity(entity, &s.name))
-        .collect()
-}
-
 /// Шанс заражения укусом (`GetZombieInfectionChance`).
 pub fn infection_chance(world: &World, target: Entity, zombie: &Zombie) -> f32 {
     let mut chance = zombie.base_zombie_infection_chance;
-    // `CoefficientQueryEvent`: множители брони перемножаются по типам.
-    let mut coefficients: std::collections::BTreeMap<String, f32> = Default::default();
-    let items = protective_items(world, target);
-    for item in &items {
-        let Some(armor) = world.get::<Armor>(*item) else {
-            continue;
-        };
-        for (kind, value) in &armor.modifiers.coefficients {
-            let entry = coefficients.entry(kind.clone()).or_insert(1.0);
-            *entry *= *value;
-        }
-    }
+    let items = crate::inventory::worn_items(world, target, PROTECTIVE_SLOTS);
+    let coefficients = crate::melee::armor_coefficients(world, &items);
     for (kind, effectiveness) in resistance_effectiveness() {
         if let Some(coefficient) = coefficients.get(&kind) {
             chance *= 1.0 - (1.0 - coefficient) * effectiveness;

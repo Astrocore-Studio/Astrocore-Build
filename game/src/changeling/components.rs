@@ -1,0 +1,250 @@
+//! Компоненты и события генокрада: личности и поглощение. Образец —
+//! `ChangelingIdentityComponent` (`ChangelingIdentityData`), `ChangelingStoredIdentityComponent`,
+//! `ChangelingDevourComponent`, `ChangelingDevouredComponent`, `RecentlyDevouredComponent`,
+//! `ChangelingUncountedIdentityComponent`, `ChangelingUnremovableIdentityComponent`,
+//! `ChangelingDevourEvents` SS14 @ 2f4a2aad.
+
+use std::collections::BTreeSet;
+
+use astrocore_audio::SoundSpecifier;
+use astrocore_ecs::RegistryWorldExt;
+use bevy_ecs::component::Component;
+use bevy_ecs::entity::Entity;
+use bevy_ecs::world::World;
+use serde::{Deserialize, Serialize};
+
+use crate::damage::DamageSpecifier;
+use crate::fixed_point::FixedPoint2;
+use crate::solution::Solution;
+use crate::store::data::Currencies;
+use crate::whitelist::EntityWhitelist;
+
+/// Действие поглощения (`ChangelingDevourActionEvent`).
+pub const DEVOUR_EVENT: &str = "ChangelingDevourActionEvent";
+
+/// Личность в хранилище (`ChangelingIdentityData`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ChangelingIdentityData {
+    /// Копия тела на карте-хранилище.
+    #[serde(skip)]
+    pub identity: Option<Entity>,
+    #[serde(skip)]
+    pub original: Option<Entity>,
+    #[serde(skip)]
+    pub original_mind: Option<Entity>,
+    pub original_job: Option<String>,
+    pub original_name: String,
+    pub starting: bool,
+    pub granted_dna: bool,
+}
+
+impl Default for ChangelingIdentityData {
+    fn default() -> Self {
+        Self {
+            identity: None,
+            original: None,
+            original_mind: None,
+            original_job: None,
+            original_name: "Unnamed".into(),
+            starting: false,
+            granted_dna: false,
+        }
+    }
+}
+
+fn cloning_settings() -> String {
+    "ChangelingCloningSettings".into()
+}
+fn five() -> i32 {
+    5
+}
+
+/// Хранилище личностей генокрада (`ChangelingIdentityComponent`).
+#[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangelingIdentity {
+    #[serde(default)]
+    pub consumed_identities: Vec<ChangelingIdentityData>,
+    #[serde(skip)]
+    pub current_identity: Option<Entity>,
+    #[serde(default = "cloning_settings")]
+    pub identity_cloning_settings: String,
+    #[serde(default = "five")]
+    pub max_stored_disguises: i32,
+}
+
+impl Default for ChangelingIdentity {
+    fn default() -> Self {
+        Self {
+            consumed_identities: Vec::new(),
+            current_identity: None,
+            identity_cloning_settings: cloning_settings(),
+            max_stored_disguises: five(),
+        }
+    }
+}
+
+/// Копия тела в хранилище (`ChangelingStoredIdentityComponent`).
+#[derive(Component, Debug, Clone, Default, PartialEq)]
+pub struct ChangelingStoredIdentity {
+    pub original_entity: Option<Entity>,
+    pub original_session: Option<Entity>,
+}
+
+/// Кем поглощено тело (`ChangelingDevouredComponent`).
+#[derive(Component, Debug, Clone, Default, PartialEq)]
+pub struct ChangelingDevoured {
+    pub devoured_by: BTreeSet<Entity>,
+}
+
+crate::marker_components! {
+    /// Недавно поглощён — снова нельзя, пока не оживёт (`RecentlyDevouredComponent`).
+    RecentlyDevoured,
+    /// Личность не занимает место (`ChangelingUncountedIdentityComponent`).
+    ChangelingUncountedIdentity,
+    /// Личность нельзя выбросить (`ChangelingUnremovableIdentityComponent`).
+    ChangelingUnremovableIdentity,
+}
+
+fn devour_action() -> Option<String> {
+    Some("ActionChangelingDevour".into())
+}
+fn devour_whitelist() -> Option<EntityWhitelist> {
+    Some(EntityWhitelist {
+        components: Some(vec!["MobState".into(), "HumanoidProfile".into()]),
+        ..EntityWhitelist::default()
+    })
+}
+fn sound(collection: &str) -> Option<SoundSpecifier> {
+    let mut sound = SoundSpecifier::collection(collection);
+    if let SoundSpecifier::Collection { params, .. } = &mut sound {
+        params.max_distance = 6.0;
+    }
+    Some(sound)
+}
+fn consume_noise() -> Option<SoundSpecifier> {
+    sound("ChangelingDevourConsume")
+}
+fn windup_noise() -> Option<SoundSpecifier> {
+    sound("ChangelingDevourWindup")
+}
+fn two() -> f64 {
+    2.0
+}
+fn ten() -> f64 {
+    10.0
+}
+fn damage(pairs: &[(&str, i32)]) -> DamageSpecifier {
+    DamageSpecifier::new(pairs.iter().map(|(k, v)| (*k, FixedPoint2::new(*v))))
+}
+fn windup_damage() -> DamageSpecifier {
+    damage(&[("Slash", 15), ("Piercing", 15)])
+}
+fn devour_damage() -> DamageSpecifier {
+    damage(&[("Slash", 60), ("Piercing", 60), ("Caustic", 100)])
+}
+fn devour_spill() -> Option<Solution> {
+    Some(Solution::of("LivingTissue", FixedPoint2::new(10)))
+}
+fn protective_types() -> Vec<String> {
+    vec!["Slash".into(), "Piercing".into(), "Blunt".into()]
+}
+fn prevention_threshold() -> f32 {
+    0.1
+}
+fn dna_reward() -> Currencies {
+    [("ChangelingDNA".to_owned(), FixedPoint2::new(10))]
+        .into_iter()
+        .collect()
+}
+fn windup_examine() -> Option<String> {
+    Some("changeling-devour-doafter-windup".into())
+}
+fn devour_examine() -> Option<String> {
+    Some("changeling-devour-doafter".into())
+}
+
+/// Поглощение тел (`ChangelingDevourComponent`). Времена — секунды.
+#[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangelingDevour {
+    #[serde(default = "devour_action")]
+    pub changeling_devour_action: Option<String>,
+    #[serde(skip)]
+    pub changeling_devour_action_entity: Option<Entity>,
+    #[serde(default = "devour_whitelist")]
+    pub whitelist: Option<EntityWhitelist>,
+    #[serde(default = "consume_noise")]
+    pub consume_noise: Option<SoundSpecifier>,
+    #[serde(default = "windup_noise")]
+    pub devour_windup_noise: Option<SoundSpecifier>,
+    #[serde(default = "two")]
+    pub devour_windup_time: f64,
+    #[serde(default = "ten")]
+    pub devour_consume_time: f64,
+    #[serde(default = "windup_damage")]
+    pub windup_damage: DamageSpecifier,
+    #[serde(default = "devour_damage")]
+    pub devour_damage: DamageSpecifier,
+    #[serde(default = "devour_spill")]
+    pub devour_spill: Option<Solution>,
+    #[serde(default = "protective_types")]
+    pub protective_damage_types: Vec<String>,
+    #[serde(default = "prevention_threshold")]
+    pub devour_prevention_percentage_threshold: f32,
+    #[serde(default = "dna_reward")]
+    pub devour_dna_reward: Currencies,
+    #[serde(default = "windup_examine")]
+    pub windup_examine: Option<String>,
+    #[serde(default = "devour_examine")]
+    pub devour_examine: Option<String>,
+}
+
+/// Генокрад поглотил тело (`ChangelingDevouredEvent`). На генокраде и широковещательно.
+#[derive(Debug, Clone, Copy)]
+pub struct ChangelingDevouredEvent {
+    pub changeling: Entity,
+    pub devoured: Entity,
+    pub obtained_identity: bool,
+    pub unique: bool,
+    pub granted_dna: bool,
+}
+
+/// Тело поглощено (`ChangelingGotDevouredEvent`). На теле.
+#[derive(Debug, Clone, Copy)]
+pub struct ChangelingGotDevoured {
+    pub changeling: Entity,
+    pub devoured: Entity,
+    pub obtained_identity: bool,
+    pub unique: bool,
+    pub granted_dna: bool,
+}
+
+/// Личность получена или обновлена (`ChangelingGainedOrUpdatedIdentityEvent`). На генокраде
+/// и широковещательно.
+#[derive(Debug, Clone)]
+pub struct ChangelingGainedOrUpdatedIdentity {
+    pub changeling: Entity,
+    pub identity: ChangelingIdentityData,
+    pub new_identity: bool,
+}
+
+/// Безопасна ли личность для превращения (`IsIdentitySafeEvent`). На копии.
+#[derive(Debug, Clone, Copy)]
+pub struct IsIdentitySafe {
+    pub is_safe: bool,
+}
+
+/// Поглощение: замах (`ChangelingDevourWindupDoAfterEvent`).
+#[derive(Debug, Clone, Copy)]
+pub struct DevourWindupDoAfter;
+/// Поглощение: само (`ChangelingDevourConsumeDoAfterEvent`).
+#[derive(Debug, Clone, Copy)]
+pub struct DevourConsumeDoAfter;
+
+pub(super) fn register(world: &mut World) {
+    world.register_data_component::<ChangelingIdentity>();
+    world.register_data_component::<ChangelingDevour>();
+    register_markers(world);
+}
