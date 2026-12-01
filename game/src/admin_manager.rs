@@ -253,7 +253,8 @@ pub fn command_flags(command: &str) -> Option<&'static [u32]> {
         | "setalertlevel"
         | "faxui"
         | "pulseanomaly"
-        | "supercriticalanomaly" => &[FUN],
+        | "supercriticalanomaly"
+        | "addcurrency" => &[FUN],
         "addgas" | "echo" | "appraisegrid" => &[DEBUG],
         "ban" | "pardon" | "banlist" => &[BAN],
         "adminlogs" => &[LOGS],

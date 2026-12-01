@@ -236,6 +236,7 @@ pub mod status_effects;
 pub mod step_trigger;
 pub mod stethoscope;
 pub mod storage;
+pub mod store;
 pub mod stun;
 pub mod tag;
 pub mod temperature;
@@ -584,6 +585,7 @@ pub fn install_content(world: &mut World, side: Side) {
     objectives::install(world, side);
     antag_selection::install(world, side);
     codewords::install(world, side);
+    store::install(world, side);
     traitor::install(world, side);
     ghost::install(world, side);
     ghost_roles::install(world, side);
