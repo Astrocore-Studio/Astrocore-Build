@@ -167,3 +167,123 @@ fn angle_points_from_station_to_shuttle() {
     let angle = get_angle(&mut world, shuttle, station).unwrap();
     assert_eq!(angle.direction(), astrocore_math::Direction::West);
 }
+
+#[test]
+fn docking_welds_the_grids_and_undocking_releases_them() {
+    use astrocore_ecs::EventWorldExt;
+    use astrocore_physics::JointWorldExt;
+    #[derive(bevy_ecs::resource::Resource, Default)]
+    struct Log(Vec<&'static str>);
+    let mut world = world();
+    world.init_resource::<Log>();
+    world.subscribe_broadcast::<DockEvent>(|world, _| world.resource_mut::<Log>().0.push("dock"));
+    world.subscribe_broadcast::<UndockEvent>(|world, _| {
+        world.resource_mut::<Log>().0.push("undock")
+    });
+    let station = station(&mut world);
+    let station_dock = dock_at(&mut world, "TestDock", station, 0, 8, -FRAC_PI_2);
+    let shuttle = shuttle(&mut world);
+    let shuttle_dock = dock_at(&mut world, "TestDock", shuttle, 3, 1, FRAC_PI_2);
+    let config = get_docking_config(&mut world, shuttle, station, None).unwrap();
+    crate::shuttles::ftl_dock(&mut world, shuttle, &config);
+    // Первым считается шлюз с меньшим номером.
+    let first = station_dock.min(shuttle_dock);
+    let id = world
+        .get::<Docking>(shuttle_dock)
+        .unwrap()
+        .dock_joint_id
+        .clone()
+        .unwrap();
+    assert_eq!(id, format!("{DOCKING_JOINT}{}", first.to_bits()));
+    let joint = world.joint(shuttle, &id).unwrap().clone();
+    let (station_anchor, shuttle_anchor) = if first == station_dock {
+        assert_eq!((joint.body_a, joint.body_b), (station, shuttle));
+        (joint.anchor_a, joint.anchor_b)
+    } else {
+        assert_eq!((joint.body_a, joint.body_b), (shuttle, station));
+        (joint.anchor_b, joint.anchor_a)
+    };
+    assert!(joint.collide_connected);
+    // Крепление — на полтайла перед шлюзами: обе точки на стыке.
+    assert!(
+        station_anchor.distance(Vec2::new(0.0, 8.5)) < 1e-4,
+        "{station_anchor:?}"
+    );
+    assert!(
+        shuttle_anchor.distance(Vec2::new(4.0, 1.5)) < 1e-4,
+        "{shuttle_anchor:?}"
+    );
+    assert!(joint.weld().unwrap().stiffness > 0.0);
+    assert_eq!(world.resource::<Log>().0, ["dock"]);
+    // Состыкованная дверь не закрывается сама.
+    let mut auto_close = crate::doors::BeforeDoorAutoClose::default();
+    world.raise(shuttle_dock, &mut auto_close);
+    assert!(auto_close.cancelled);
+    // Открепили шлюз — расстыковка, сочленение снято.
+    assert!(can_undock(&world, shuttle_dock));
+    world.unanchor(shuttle_dock);
+    assert_eq!(
+        world.get::<Docking>(station_dock).unwrap().docked_with,
+        None
+    );
+    assert!(world.joint(station, &id).is_none());
+    assert!(world.joint(shuttle, &id).is_none());
+    assert_eq!(world.resource::<Log>().0, ["dock", "undock"]);
+    assert!(!can_undock(&world, shuttle_dock));
+}
+
+#[test]
+fn ports_dock_only_flush_and_face_to_face() {
+    let mut world = world();
+    let station = station(&mut world);
+    let station_dock = dock_at(&mut world, "TestDock", station, 0, 8, -FRAC_PI_2);
+    let shuttle = shuttle(&mut world);
+    let shuttle_dock = dock_at(&mut world, "TestDock", shuttle, 3, 1, FRAC_PI_2);
+    // Шаттл на другой карте — нельзя.
+    assert!(!can_dock_ports(&world, shuttle_dock, station_dock));
+    let config = get_docking_config(&mut world, shuttle, station, None).unwrap();
+    crate::shuttles::ftl_dock(&mut world, shuttle, &config);
+    // Состыкованные — заняты.
+    assert!(!can_dock_ports(&world, shuttle_dock, station_dock));
+    undock(&mut world, shuttle_dock);
+    assert!(can_dock_ports(&world, shuttle_dock, station_dock));
+    // Шлюз, повёрнутый в сторону, — нельзя.
+    world.set_local_rotation(shuttle_dock, Angle(0.0)).unwrap();
+    assert!(!can_dock_ports(&world, shuttle_dock, station_dock));
+    // По местам и углам: 1,2 м и 15°; восток — угол π/2.
+    let map = station;
+    let east = Angle(FRAC_PI_2);
+    let west = Angle(-FRAC_PI_2);
+    assert!(can_dock_at(
+        map,
+        Vec2::ZERO,
+        east,
+        map,
+        Vec2::new(1.0, 0.0),
+        west
+    ));
+    assert!(can_dock_at(
+        map,
+        Vec2::ZERO,
+        Angle(FRAC_PI_2 + 0.2),
+        map,
+        Vec2::new(1.0, 0.0),
+        west
+    ));
+    assert!(!can_dock_at(
+        map,
+        Vec2::ZERO,
+        Angle(FRAC_PI_2 + 0.3),
+        map,
+        Vec2::new(1.0, 0.0),
+        west
+    ));
+    assert!(!can_dock_at(
+        map,
+        Vec2::ZERO,
+        east,
+        map,
+        Vec2::new(1.3, 0.0),
+        west
+    ));
+}

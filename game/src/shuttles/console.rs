@@ -9,8 +9,8 @@
 //!
 //! Как в SS14: повторное открытие той же консоли пилотом ставит его, но не сажает снова.
 //! Отличие: ввод без долей такта (`subTick`): кнопка действует целый такт.
-//! Экран карты с прыжками — `console_ftl`.
-//! Нет пока: стыковочного экрана окна (док-порты — вместе со стыковкой), консоли дрона (`DroneConsole`), масштаба видимости (`PvsScale`).
+//! Экран карты с прыжками — `console_ftl`, экран стыковки — `console_dock`.
+//! Нет пока: консоли дрона (`DroneConsole`), масштаба видимости (`PvsScale`).
 
 use astrocore_ecs::{ComponentShutdown, EventWorldExt, MapInit, RegistryWorldExt};
 use astrocore_input::{BoundKeyState, InputWorldExt};
@@ -312,17 +312,23 @@ pub fn nav_state(world: &World, console: Entity) -> NavUiState {
 pub struct ShuttleConsoleUiState {
     pub nav: NavUiState,
     pub map: super::console_ftl::MapUiState,
+    pub dock: super::console_dock::DockingUiState,
 }
 
 /// Обновить окно консоли (`UpdateState`); вне грида — нулевая дальность и карта без прыжка.
 pub fn update_state(world: &mut World, console: Entity) {
     let grid = world.get::<Transform>(console).and_then(Transform::grid);
+    let dock = super::console_dock::get_dock_state(world);
     let state = match grid {
         Some(grid) => ShuttleConsoleUiState {
             nav: nav_state(world, console),
             map: super::console_ftl::get_map_state(world, grid),
+            dock,
         },
-        None => ShuttleConsoleUiState::default(),
+        None => ShuttleConsoleUiState {
+            dock,
+            ..ShuttleConsoleUiState::default()
+        },
     };
     world.set_ui_state(console, SHUTTLE_CONSOLE_UI_KEY, &state);
 }

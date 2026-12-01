@@ -717,3 +717,72 @@ fn position_jumps_need_an_open_map_without_beacons_only() {
         Some(target_map)
     );
 }
+
+#[test]
+fn console_undocks_and_docks_ports_by_request() {
+    use astrocore_ecs::EventWorldExt;
+    let mut world = world_with(&format!("{PROTOTYPES}{PILOTING}"));
+    let station = station(&mut world);
+    let station_dock = dock_at(&mut world, "TestDock", station, 0, 8, -FRAC_PI_2);
+    let grid = shuttle(&mut world);
+    let shuttle_dock = dock_at(&mut world, "TestDock", grid, 3, 1, FRAC_PI_2);
+    let console = crate::testing::spawn_at(&mut world, "TestConsole", grid, 2, 1);
+    let config = crate::docking::get_docking_config(&mut world, grid, station, None).unwrap();
+    ftl_dock(&mut world, grid, &config);
+    let docked = |world: &World| world.get::<Docking>(shuttle_dock).unwrap().docked_with;
+    assert_eq!(docked(&world), Some(station_dock));
+    // Экран стыковки: шлюзы по гридам, свой — состыкован со станцией.
+    let ours = net(&mut world, shuttle_dock);
+    let theirs = net(&mut world, station_dock);
+    let state = console_dock::get_dock_state(&mut world);
+    let own_ports = &state.docks[&net(&mut world, grid)];
+    assert_eq!(own_ports.len(), 1);
+    assert_eq!(
+        own_ports[0].grid_docked_with,
+        Some(net(&mut world, station))
+    );
+    let undock = |world: &mut World| {
+        let mut message = astrocore_ui::BoundUiMessage {
+            entity: console,
+            key: console::SHUTTLE_CONSOLE_UI_KEY.to_owned(),
+            actor: console,
+            message: console_dock::UndockRequest { dock_entity: ours },
+        };
+        world.raise(console, &mut message);
+    };
+    let dock = |world: &mut World| {
+        let mut message = astrocore_ui::BoundUiMessage {
+            entity: console,
+            key: console::SHUTTLE_CONSOLE_UI_KEY.to_owned(),
+            actor: console,
+            message: console_dock::DockRequest {
+                dock_entity: ours,
+                target_dock_entity: theirs,
+            },
+        };
+        world.raise(console, &mut message);
+    };
+    undock(&mut world);
+    assert_eq!(docked(&world), None);
+    assert!(!console_dock::get_dock_state(&mut world).docks[&net(&mut world, grid)][0].connected());
+    // Запрет пилотирования — не стыкуется.
+    world.entity_mut(grid).insert(PreventPilot {});
+    dock(&mut world);
+    assert_eq!(docked(&world), None);
+    world.entity_mut(grid).remove::<PreventPilot>();
+    dock(&mut world);
+    assert_eq!(docked(&world), Some(station_dock));
+    // Чужой шлюз как свой — нельзя.
+    undock(&mut world);
+    let mut message = astrocore_ui::BoundUiMessage {
+        entity: console,
+        key: console::SHUTTLE_CONSOLE_UI_KEY.to_owned(),
+        actor: console,
+        message: console_dock::DockRequest {
+            dock_entity: theirs,
+            target_dock_entity: ours,
+        },
+    };
+    world.raise(console, &mut message);
+    assert_eq!(docked(&world), None);
+}

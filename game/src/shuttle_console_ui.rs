@@ -3,12 +3,14 @@
 //! её пределах с расстоянием на момент открытия; у консоли ещё стадия прыжка и, пока прыжок
 //! доступен, кнопки прыжка к маякам. Образец — `ShuttleConsoleSystem` клиента,
 //! `ShuttleConsoleBoundUserInterface`, `RadarConsoleBoundUserInterface`, `MapScreen`
-//! (`UpdateState`, `IsFTLBlocked`) SS14 @ 2f4a2aad.
+//! (`UpdateState`, `IsFTLBlocked`), `DockingScreen` SS14 @ 2f4a2aad.
 //!
+//! Шлюзы своего грида — кнопками «Undock» у состыкованных и «Dock» к чужим шлюзам, к
+//! которым можно пристыковаться (`DockingScreen`).
 //! Отличие: список гридов текстом вместо рисованного радара (`ShuttleNavControl`); маяки —
-//! кнопками с поворотом 0 вместо выбора на карте (`ShuttleMapControl`).
-//! Нет пока: радара, выбора точки и угла на карте, зон запрета на карте, экрана стыковки
-//! (вместе со стыковкой).
+//! кнопками с поворотом 0 вместо выбора на карте (`ShuttleMapControl`); шлюзы — кнопками
+//! вместо выбора на рисунке стыковки (`ShuttleDockControl`).
+//! Нет пока: радара, выбора точки и угла на карте, зон запрета на карте.
 
 use astrocore_client::{Bindings, Game, UiAction, UiStyle, WindowKinds, spawn_button, spawn_label};
 use astrocore_loc::EntityNameWorldExt;
@@ -19,6 +21,7 @@ use bevy::prelude::*;
 use bevy_ecs::entity::Entity as GameEntity;
 use bevy_ecs::world::World as GameWorld;
 
+use crate::docking::can_dock_at;
 use crate::examine::loc;
 use crate::shuttles::FtlState;
 use crate::shuttles::Pilot;
@@ -26,7 +29,10 @@ use crate::shuttles::console::{
     NavUiState, RADAR_CONSOLE_UI_KIND, SHUTTLE_CONSOLE_UI_KEY, SHUTTLE_CONSOLE_UI_KIND,
     ShuttleConsoleUiState,
 };
+use crate::shuttles::console_dock::{DockRequest, DockingPortState, DockingUiState, UndockRequest};
 use crate::shuttles::console_ftl::ShuttleConsoleFtlBeacon;
+use astrocore_math::{Angle, Vec2};
+use astrocore_net::{NetEntities, NetEntity};
 
 /// Контекст ввода по пилоту (`OnHandleState`, `HandlePilotShutdown`).
 fn switch_context(game: Res<Game>, mut bindings: ResMut<Bindings>) {
@@ -85,6 +91,7 @@ fn console_window(
 ) {
     let state = ui.state::<ShuttleConsoleUiState>().unwrap_or_default();
     nav_lines(commands, content, ui, world, style, &state.nav);
+    dock_lines(commands, content, ui, world, style, &state.dock);
     let map = &state.map;
     let label = loc(world, "shuttle-console-ftl-label", &[]);
     let ftl_state = loc(
@@ -116,6 +123,107 @@ fn console_window(
                 world.send_ui_message(uid, SHUTTLE_CONSOLE_UI_KEY, &message);
             }),
         );
+    }
+}
+
+/// Место и поворот шлюза на карте по его записи (`DockingPortState`).
+fn port_placement(
+    world: &GameWorld,
+    grid: NetEntity,
+    port: &DockingPortState,
+) -> Option<(GameEntity, Vec2, Angle)> {
+    let grid = world.get_resource::<NetEntities>()?.entity(grid)?;
+    let map = world.get::<Transform>(grid)?.map()?;
+    let at = world.world_transform(grid)?;
+    Some((
+        map,
+        at.to_world(port.position),
+        Angle(at.rotation.0 + port.angle),
+    ))
+}
+
+/// Экран стыковки (`DockingScreen`): шлюзы своего грида, расстыковка, стыковка с чужими
+/// шлюзами, к которым можно пристыковаться (`CanDock`).
+fn dock_lines(
+    commands: &mut Commands,
+    content: Entity,
+    ui: &OpenUi,
+    world: &GameWorld,
+    style: &UiStyle,
+    state: &DockingUiState,
+) {
+    let uid = ui.entity;
+    let Some(own_grid) = world
+        .get::<Transform>(ui.entity)
+        .and_then(Transform::grid)
+        .and_then(|grid| world.get::<NetEntity>(grid).copied())
+    else {
+        return;
+    };
+    let Some(own) = state.docks.get(&own_grid) else {
+        return;
+    };
+    let label = loc(world, "shuttle-console-docks-label", &[]);
+    spawn_label(commands, content, style, &label);
+    let dock_text = loc(world, "shuttle-console-dock", &[]);
+    let undock_text = loc(world, "shuttle-console-undock", &[]);
+    for port in own {
+        let Some(port_entity) = port.entity else {
+            continue;
+        };
+        if port.connected() {
+            let message = UndockRequest {
+                dock_entity: port_entity,
+            };
+            spawn_button(
+                commands,
+                content,
+                style,
+                &format!("{undock_text}: {}", port.name),
+                UiAction::new(move |world| {
+                    world.send_ui_message(uid, SHUTTLE_CONSOLE_UI_KEY, &message);
+                }),
+            );
+            continue;
+        }
+        let Some((map, position, rotation)) = port_placement(world, own_grid, port) else {
+            continue;
+        };
+        for (grid, ports) in &state.docks {
+            if *grid == own_grid {
+                continue;
+            }
+            for other in ports.iter().filter(|other| !other.connected()) {
+                let (Some(target), Some((other_map, other_position, other_rotation))) =
+                    (other.entity, port_placement(world, *grid, other))
+                else {
+                    continue;
+                };
+                if !can_dock_at(
+                    map,
+                    position,
+                    rotation,
+                    other_map,
+                    other_position,
+                    other_rotation,
+                ) {
+                    continue;
+                }
+                let message = DockRequest {
+                    dock_entity: port_entity,
+                    target_dock_entity: target,
+                };
+                spawn_button(
+                    commands,
+                    content,
+                    style,
+                    &format!("{dock_text}: {} — {}", port.name, other.name),
+                    UiAction::new(move |world| {
+                        world.send_ui_message(uid, SHUTTLE_CONSOLE_UI_KEY, &message);
+                    }),
+                );
+            }
+        }
     }
 }
 

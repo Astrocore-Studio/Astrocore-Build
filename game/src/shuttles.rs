@@ -8,6 +8,7 @@
 //! - `shuttle` — шаттл как тело (`ShuttleSystem`: появление грида, включение, трение);
 //! - `console` — консоль шаттла, пилот, радар (`ShuttleConsoleSystem`, `RadarConsoleSystem`);
 //! - `console_ftl` — экран карты и прыжки с консоли (`ShuttleConsoleSystem.FTL`);
+//! - `console_dock` — экран стыковки и ручная стыковка (`DockingSystem`, `GetAllDocks`);
 //! - `mover` — полёт по вводу пилотов (`MoverController.HandleShuttleMovement`);
 //! - `station_anchor` — якорь станции (`StationAnchorSystem`);
 //! - `thruster` — двигатели и гироскопы (`ThrusterSystem`);
@@ -16,6 +17,7 @@
 //! - `ftl_destinations` — назначения, маяки, зоны запрета, `CanFTL`.
 
 pub mod console;
+pub mod console_dock;
 pub mod console_ftl;
 pub mod ftl;
 pub mod ftl_destinations;
@@ -44,6 +46,7 @@ pub fn install(world: &mut World, side: Side) {
     thruster::register(world);
     console::register(world);
     console_ftl::register(world);
+    console_dock::register(world);
     ftl_destinations::register(world);
     world.register_data_component::<PreventPilot>();
     if !side.is_server() {
@@ -54,6 +57,7 @@ pub fn install(world: &mut World, side: Side) {
     thruster::install(world);
     console::install(world);
     console_ftl::install(world);
+    console_dock::install(world);
     world.add_game_systems(Update, thruster::update);
     world.add_game_systems(Update, console::update);
     world.add_game_systems(Update, mover::handle_shuttle_movement);
