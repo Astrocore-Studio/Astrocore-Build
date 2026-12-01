@@ -1,28 +1,33 @@
 //! Взрывы (ADR-0008): очередь взрывов, заливка клеток от эпицентра с задержкой на
-//! непроницаемых преградах и обработка клеток по тактам — урон сущностям, отбрасывание,
-//! ломка пола. Образец — `ExplosionSystem` (`TileFill`, `Airtight`, `Processing`),
-//! `ExplosionTileFlood`, `ExplosionGridTileFlood`, `ExplosionPrototype`,
+//! непроницаемых преградах — по каждому гриду и по космосу между ними — и обработка клеток
+//! по тактам: урон сущностям, отбрасывание, ломка пола. Образец — `ExplosionSystem`
+//! (`TileFill`, `GridMap`, `Airtight`, `Processing`, `Visuals`), `ExplosionTileFlood`,
+//! `ExplosionGridTileFlood`, `ExplosionSpaceTileFlood`, `ExplosionPrototype`,
 //! `ExplosiveComponent` и `ExplosionResistanceComponent` SS14 @ 2f4a2aad.
 //!
-//! Отличия (ADR-0008): одна система координат на взрыв — клетки грида эпицентра вместе с
-//! пустыми клетками, либо клетки карты в открытом космосе; переход на другие гриды не
-//! переносится; стойкость преград считается при взрыве; пол ломается сразу при обработке
-//! клетки (`explosion.incremental_tile`).
+//! Отличия (ADR-0008): взрыв идёт по этажу эпицентра; стойкость преград и края гридов
+//! считаются при взрыве; пол ломается сразу при обработке клетки
+//! (`explosion.incremental_tile`).
 //!
 //! Подмодули: `prototype` — вид взрыва, взрывчатка, защита, сила и радиус, стойкость;
-//! `queue` — очередь и взрывчатка; `flood` — заливка клеток; `processing` — обработка по
-//! тактам; `visuals` — вид для клиента.
+//! `queue` — очередь и взрывчатка; `flood` — заливка клеток грида; `space_flood` — заливка
+//! космоса; `grid_map` — края гридов; `tile_fill` — сборка заливок по волнам;
+//! `processing` — обработка по тактам; `visuals` — вид для клиента.
 
 mod flood;
+mod grid_map;
 mod processing;
 mod prototype;
 mod queue;
+mod space_flood;
+mod tile_fill;
 mod visuals;
 
-pub use flood::explosion_tiles;
-pub use processing::ActiveExplosion;
+pub use flood::{SpaceFrame, Tile, TileLists};
+pub use processing::{ActiveExplosion, ExplosionData};
 pub use prototype::*;
 pub use queue::*;
+pub use tile_fill::{ExplosionTiles, explosion_tiles, get_local_grids};
 pub use visuals::*;
 
 use astrocore_console::{CVarDef, CVarFlags, ConfigWorldExt};

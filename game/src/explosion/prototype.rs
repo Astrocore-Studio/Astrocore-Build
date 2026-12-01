@@ -51,6 +51,13 @@ pub struct ExplosionPrototype {
     pub fire_states: u32,
     #[serde(default)]
     pub fire_color: Option<astrocore_math::Color>,
+    /// Цвет света вспышки (`LightColor`, оранжевый).
+    #[serde(default = "orange")]
+    pub light_color: astrocore_math::Color,
+}
+
+fn orange() -> astrocore_math::Color {
+    astrocore_math::Color::from_bytes([255, 165, 0, 255])
 }
 
 fn break_chance() -> Vec<f32> {

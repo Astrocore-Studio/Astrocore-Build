@@ -1,28 +1,52 @@
-//! Заливка клеток взрыва: волны от эпицентра, задержка на преградах по их стойкости.
-//! Образец — `ExplosionTileFlood`, `ExplosionGridTileFlood`, `ExplosionSystem.TileFill`
-//! (`GetExplosionTiles`) SS14 @ 2f4a2aad.
+//! Заливка клеток взрыва на гриде: волны от эпицентра, задержка на преградах по их
+//! стойкости; клетки у пустоты передаются заливке космоса, а клетки края, до которых взрыв
+//! дошёл из космоса, принимаются обратно. Образец — `ExplosionTileFlood`
+//! (`AddNewDiagonalTiles`, `CleanUp`), `ExplosionGridTileFlood` SS14 @ 2f4a2aad.
+//!
+//! Как в SS14: клетка, ушедшая в космос с чужого грида, переводится в оси опорного грида
+//! четырьмя точками вокруг центра.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use astrocore_console::ConfigWorldExt;
-use astrocore_map::{Map, MapCoordinates, MapGrid, MapWorldExt, TileCoord, TransformWorldExt};
-use astrocore_math::IVec2;
+use astrocore_map::{MapGrid, TileCoord, TransformWorldExt, WorldTransform};
+use astrocore_math::{Angle, Vec2};
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 
+use super::grid_map::{NEIGHBOUR_VECTORS, any_neighbor_blocked, edge_flags, is_filled};
 use super::*;
 use crate::atmos::grid::{EAST, NORTH, SOUTH, WEST};
 
+/// Клетка: номер по осям грида или опорного грида.
+pub type Tile = (i32, i32);
+/// Клетки по волнам.
+pub type TileLists = BTreeMap<usize, Vec<Tile>>;
+
+/// Оси клеток космоса (`spaceMatrix`): мировые положение и поворот опорного грида.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct SpaceFrame {
+    pub position: Vec2,
+    pub rotation: Angle,
+}
+
+impl SpaceFrame {
+    pub fn to_world(&self, local: Vec2) -> Vec2 {
+        self.rotation.rotate(local) + self.position
+    }
+
+    pub fn to_local(&self, world: Vec2) -> Vec2 {
+        Angle(-self.rotation.0).rotate(world - self.position)
+    }
+}
+
 /// Преграды клетки: перекрытые направления и стойкость (`TileData`).
 #[derive(Debug, Clone, Copy, Default)]
-struct TileData {
+pub(super) struct TileData {
     blocked: u8,
     tolerance: f32,
 }
 
-// Заливка.
-
-fn offset(tile: (i32, i32), direction: u8) -> (i32, i32) {
+pub(super) fn offset(tile: Tile, direction: u8) -> Tile {
     match direction {
         NORTH => (tile.0, tile.1 + 1),
         SOUTH => (tile.0, tile.1 - 1),
@@ -31,7 +55,7 @@ fn offset(tile: (i32, i32), direction: u8) -> (i32, i32) {
     }
 }
 
-fn opposite(direction: u8) -> u8 {
+pub(super) fn opposite(direction: u8) -> u8 {
     match direction {
         NORTH => SOUTH,
         SOUTH => NORTH,
@@ -40,37 +64,169 @@ fn opposite(direction: u8) -> u8 {
     }
 }
 
-/// Клетка, ждущая разрушения преграды, и направление входа в неё.
-type DelayedTile = ((i32, i32), u8);
+/// Общее у заливок грида и космоса (`ExplosionTileFlood`).
+pub(super) trait TileFlood {
+    fn unblocked_or_all(&mut self, tile: Tile) -> u8;
+    fn process_new_tile(&mut self, iteration: usize, tile: Tile, entry: u8);
+}
 
-/// Заливка клеток (`ExplosionGridTileFlood`).
-struct Flood<'a> {
+/// Соседи по диагонали (`AddNewDiagonalTiles`).
+pub(super) fn add_diagonal(
+    flood: &mut impl TileFlood,
+    iteration: usize,
+    tiles: &[Tile],
+    ignore_local: bool,
+) {
+    let set = |flags: u8, bits: u8| flags & bits == bits;
+    for &tile in tiles {
+        let free = if ignore_local {
+            u8::MAX
+        } else {
+            flood.unblocked_or_all(tile)
+        };
+        let n = flood.unblocked_or_all(offset(tile, NORTH));
+        let e = flood.unblocked_or_all(offset(tile, EAST));
+        let s = flood.unblocked_or_all(offset(tile, SOUTH));
+        let w = flood.unblocked_or_all(offset(tile, WEST));
+        let mut entry = 0;
+        // Северо-восток.
+        if set(free, NORTH) && set(n, SOUTH | EAST) {
+            entry |= WEST;
+        }
+        if set(free, EAST) && set(e, NORTH | WEST) {
+            entry |= SOUTH;
+        }
+        if entry != 0 {
+            flood.process_new_tile(iteration, (tile.0 + 1, tile.1 + 1), entry);
+            entry = 0;
+        }
+        // Северо-запад (как в SS14: второе условие тоже даёт запад).
+        if set(free, NORTH) && set(n, SOUTH | WEST) {
+            entry |= EAST;
+        }
+        if set(free, WEST) && set(w, NORTH | EAST) {
+            entry |= WEST;
+        }
+        if entry != 0 {
+            flood.process_new_tile(iteration, (tile.0 - 1, tile.1 + 1), entry);
+            entry = 0;
+        }
+        // Юго-восток.
+        if set(free, SOUTH) && set(s, NORTH | EAST) {
+            entry |= WEST;
+        }
+        if set(free, EAST) && set(e, SOUTH | WEST) {
+            entry |= NORTH;
+        }
+        if entry != 0 {
+            flood.process_new_tile(iteration, (tile.0 + 1, tile.1 - 1), entry);
+            entry = 0;
+        }
+        // Юго-запад.
+        if set(free, SOUTH) && set(s, NORTH | WEST) {
+            entry |= WEST;
+        }
+        if set(free, WEST) && set(w, SOUTH | EAST) {
+            entry |= NORTH;
+        }
+        if entry != 0 {
+            flood.process_new_tile(iteration, (tile.0 - 1, tile.1 - 1), entry);
+        }
+    }
+}
+
+/// Задержанные клетки — в общие списки (`CleanUp`).
+pub(super) fn clean_up(
+    mut tile_lists: HashMap<usize, Vec<Tile>>,
+    blocked_lists: HashMap<usize, Vec<Tile>>,
+) -> TileLists {
+    for (iteration, blocked) in blocked_lists {
+        tile_lists.entry(iteration).or_default().extend(blocked);
+    }
+    tile_lists.into_iter().collect()
+}
+
+/// Клетка, ждущая разрушения преграды, и направление входа в неё.
+type DelayedTile = (Tile, u8);
+
+/// Заливка клеток грида (`ExplosionGridTileFlood`).
+pub(super) struct GridFlood<'a> {
     world: &'a World,
-    root: Entity,
+    pub grid: Entity,
     level: i16,
     prototype_id: &'a str,
     prototype: &'a ExplosionPrototype,
     max_intensity: f32,
     step: f32,
-    tile_lists: HashMap<usize, Vec<(i32, i32)>>,
-    blocked_lists: HashMap<usize, Vec<(i32, i32)>>,
-    freed_lists: HashMap<usize, HashSet<(i32, i32)>>,
+    /// Грид не опорный: клетки космоса переводятся в оси опорного.
+    transform: Option<(WorldTransform, SpaceFrame)>,
+    tile_lists: HashMap<usize, Vec<Tile>>,
+    blocked_lists: HashMap<usize, Vec<Tile>>,
+    freed_lists: HashMap<usize, HashSet<Tile>>,
     delayed: HashMap<usize, Vec<DelayedTile>>,
-    processed: HashSet<(i32, i32)>,
-    unentered_blocked: HashSet<(i32, i32)>,
-    entered_blocked: HashSet<(i32, i32)>,
-    airtight: HashMap<(i32, i32), Option<TileData>>,
-    new_tiles: Vec<(i32, i32)>,
-    new_blocked: Vec<(i32, i32)>,
-    new_freed: HashSet<(i32, i32)>,
+    processed: HashSet<Tile>,
+    unentered_blocked: HashSet<Tile>,
+    entered_blocked: HashSet<Tile>,
+    airtight: HashMap<Tile, Option<TileData>>,
+    processed_space: HashSet<Tile>,
+    /// Клетки космоса, куда взрыв ушёл с грида на этой волне (`SpaceJump`).
+    pub space_jump: HashSet<Tile>,
+    new_tiles: Vec<Tile>,
+    new_blocked: Vec<Tile>,
+    new_freed: HashSet<Tile>,
 }
 
-impl Flood<'_> {
-    fn tile_data(&mut self, tile: (i32, i32)) -> Option<TileData> {
+impl<'a> GridFlood<'a> {
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        world: &'a World,
+        grid: Entity,
+        level: i16,
+        prototype_id: &'a str,
+        prototype: &'a ExplosionPrototype,
+        max_intensity: f32,
+        step: f32,
+        reference: Option<Entity>,
+        frame: SpaceFrame,
+    ) -> Self {
+        let transform = (reference != Some(grid))
+            .then(|| world.world_transform(grid))
+            .flatten()
+            .map(|placement| (placement, frame));
+        Self {
+            world,
+            grid,
+            level,
+            prototype_id,
+            prototype,
+            max_intensity,
+            step,
+            transform,
+            tile_lists: HashMap::new(),
+            blocked_lists: HashMap::new(),
+            freed_lists: HashMap::new(),
+            delayed: HashMap::new(),
+            processed: HashSet::new(),
+            unentered_blocked: HashSet::new(),
+            entered_blocked: HashSet::new(),
+            airtight: HashMap::new(),
+            processed_space: HashSet::new(),
+            space_jump: HashSet::new(),
+            new_tiles: Vec::new(),
+            new_blocked: Vec::new(),
+            new_freed: HashSet::new(),
+        }
+    }
+
+    fn map_grid(&self) -> Option<&'a MapGrid> {
+        self.world.get::<MapGrid>(self.grid)
+    }
+
+    fn tile_data(&mut self, tile: Tile) -> Option<TileData> {
         if let Some(data) = self.airtight.get(&tile) {
             return *data;
         }
-        let data = self.world.get::<MapGrid>(self.root).and_then(|grid| {
+        let data = self.map_grid().and_then(|grid| {
             let mut data = TileData::default();
             for entity in grid.anchored_at(TileCoord::new(tile.0, tile.1, self.level)) {
                 let blocked = crate::atmos::entity_blocked_directions(self.world, *entity);
@@ -92,11 +248,18 @@ impl Flood<'_> {
         data
     }
 
-    fn unblocked_or_all(&mut self, tile: (i32, i32)) -> u8 {
-        !self.tile_data(tile).map_or(0, |d| d.blocked)
+    /// Клетка космоса у края грида (`_spaceTiles`): пустая рядом с тайлом.
+    fn is_space_tile(&self, tile: Tile) -> bool {
+        let Some(grid) = self.map_grid() else {
+            return false;
+        };
+        !is_filled(grid, tile, self.level)
+            && NEIGHBOUR_VECTORS
+                .iter()
+                .any(|(dx, dy)| is_filled(grid, (tile.0 + dx, tile.1 + dy), self.level))
     }
 
-    fn init_tile(&mut self, tile: (i32, i32)) {
+    pub fn init_tile(&mut self, tile: Tile) {
         self.tile_lists.insert(0, vec![tile]);
         if self.tile_data(tile).is_some() {
             self.entered_blocked.insert(tile);
@@ -109,37 +272,29 @@ impl Flood<'_> {
         iteration + (required / self.step).ceil() as usize
     }
 
-    fn process_new_tile(&mut self, iteration: usize, tile: (i32, i32), entry: u8) {
-        let Some(data) = self.tile_data(tile) else {
-            if self.processed.insert(tile) {
-                self.new_tiles.push(tile);
-            }
+    /// Взрыв уходит с грида в космос (`JumpToSpace`).
+    fn jump_to_space(&mut self, tile: Tile) {
+        if !self.processed_space.insert(tile) {
+            return;
+        }
+        let Some((placement, frame)) = self.transform else {
+            self.space_jump.insert(tile);
             return;
         };
-        let blocked = data.blocked & entry == entry;
-        if blocked {
-            if self.entered_blocked.contains(&tile) || !self.unentered_blocked.insert(tile) {
-                return;
-            }
-            self.new_blocked.push(tile);
-            if data.tolerance > self.max_intensity {
-                return;
-            }
-            let clear = self.clear_iteration(iteration, data.tolerance);
-            self.freed_lists.entry(clear).or_default().insert(tile);
-            return;
+        let center =
+            frame.to_local(placement.to_world(Vec2::new(tile.0 as f32 + 0.5, tile.1 as f32 + 0.5)));
+        let quarter = Angle(placement.rotation.0 - frame.rotation.0).rotate(Vec2::splat(0.25));
+        for (x, y) in [
+            (center.x + quarter.x, center.y + quarter.y),
+            (center.x - quarter.y, center.y + quarter.x),
+            (center.x - quarter.x, center.y - quarter.y),
+            (center.x + quarter.y, center.y - quarter.x),
+        ] {
+            self.space_jump.insert((x.floor() as i32, y.floor() as i32));
         }
-        if !self.entered_blocked.insert(tile) {
-            return;
-        }
-        if self.unentered_blocked.contains(&tile) {
-            self.new_freed.insert(tile);
-            return;
-        }
-        self.new_tiles.push(tile);
     }
 
-    fn add_adjacent(&mut self, iteration: usize, tiles: &[(i32, i32)], ignore_blockers: bool) {
+    fn add_adjacent(&mut self, iteration: usize, tiles: &[Tile], ignore_blockers: bool) {
         for &tile in tiles {
             let data = self.tile_data(tile);
             let blocked = data.map_or(0, |d| d.blocked);
@@ -162,67 +317,10 @@ impl Flood<'_> {
         }
     }
 
-    fn add_diagonal(&mut self, iteration: usize, tiles: &[(i32, i32)], ignore_local: bool) {
-        let set = |flags: u8, bits: u8| flags & bits == bits;
-        for &tile in tiles {
-            let free = if ignore_local {
-                u8::MAX
-            } else {
-                self.unblocked_or_all(tile)
-            };
-            let n = self.unblocked_or_all(offset(tile, NORTH));
-            let e = self.unblocked_or_all(offset(tile, EAST));
-            let s = self.unblocked_or_all(offset(tile, SOUTH));
-            let w = self.unblocked_or_all(offset(tile, WEST));
-            let mut entry = 0;
-            // Северо-восток.
-            if set(free, NORTH) && set(n, SOUTH | EAST) {
-                entry |= WEST;
-            }
-            if set(free, EAST) && set(e, NORTH | WEST) {
-                entry |= SOUTH;
-            }
-            if entry != 0 {
-                self.process_new_tile(iteration, (tile.0 + 1, tile.1 + 1), entry);
-                entry = 0;
-            }
-            // Северо-запад (как в SS14: второе условие тоже даёт запад).
-            if set(free, NORTH) && set(n, SOUTH | WEST) {
-                entry |= EAST;
-            }
-            if set(free, WEST) && set(w, NORTH | EAST) {
-                entry |= WEST;
-            }
-            if entry != 0 {
-                self.process_new_tile(iteration, (tile.0 - 1, tile.1 + 1), entry);
-                entry = 0;
-            }
-            // Юго-восток.
-            if set(free, SOUTH) && set(s, NORTH | EAST) {
-                entry |= WEST;
-            }
-            if set(free, EAST) && set(e, SOUTH | WEST) {
-                entry |= NORTH;
-            }
-            if entry != 0 {
-                self.process_new_tile(iteration, (tile.0 + 1, tile.1 - 1), entry);
-                entry = 0;
-            }
-            // Юго-запад.
-            if set(free, SOUTH) && set(s, NORTH | WEST) {
-                entry |= WEST;
-            }
-            if set(free, WEST) && set(w, SOUTH | EAST) {
-                entry |= NORTH;
-            }
-            if entry != 0 {
-                self.process_new_tile(iteration, (tile.0 - 1, tile.1 - 1), entry);
-            }
-        }
-    }
-
-    /// Новые клетки волны (`AddNewTiles`).
-    fn add_new_tiles(&mut self, iteration: usize) -> usize {
+    /// Новые клетки волны (`AddNewTiles`); `grid_jump` — клетки края, до которых взрыв дошёл
+    /// из космоса.
+    pub fn add_new_tiles(&mut self, iteration: usize, grid_jump: Option<&HashSet<Tile>>) -> usize {
+        self.space_jump = HashSet::new();
         self.new_tiles = Vec::new();
         self.new_blocked = Vec::new();
         if let Some(mut freed) = self.freed_lists.remove(&iteration) {
@@ -242,16 +340,23 @@ impl Flood<'_> {
         }
         if iteration >= 3 {
             if let Some(diagonal) = self.tile_lists.get(&(iteration - 3)).cloned() {
-                self.add_diagonal(iteration, &diagonal, false);
+                add_diagonal(self, iteration, &diagonal, false);
             }
             if let Some(freed) = self.freed_lists.get(&(iteration - 3)).cloned() {
                 let freed: Vec<_> = freed.into_iter().collect();
-                self.add_diagonal(iteration, &freed, true);
+                add_diagonal(self, iteration, &freed, true);
             }
         }
         if let Some(delayed) = self.delayed.remove(&iteration) {
             for (tile, direction) in delayed {
                 self.process_new_tile(iteration, tile, direction);
+            }
+        }
+        if let Some(jump) = grid_jump {
+            let mut jump: Vec<Tile> = jump.iter().copied().collect();
+            jump.sort_unstable();
+            for tile in jump {
+                self.process_new_tile(iteration, tile, 0);
             }
         }
         let freed = std::mem::take(&mut self.new_freed);
@@ -268,138 +373,54 @@ impl Flood<'_> {
         count
     }
 
-    /// Задержанные клетки — в общие списки (`CleanUp`).
-    fn clean_up(mut self) -> BTreeMap<usize, Vec<(i32, i32)>> {
-        for (iteration, blocked) in std::mem::take(&mut self.blocked_lists) {
-            self.tile_lists
-                .entry(iteration)
-                .or_default()
-                .extend(blocked);
-        }
-        self.tile_lists.into_iter().collect()
+    /// Клетки по волнам вместе с задержанными (`CleanUp`).
+    pub fn clean_up(self) -> TileLists {
+        clean_up(self.tile_lists, self.blocked_lists)
     }
 }
 
-/// Клетки и сила волн взрыва (`GetExplosionTiles`).
-#[allow(clippy::type_complexity)]
-pub fn explosion_tiles(
-    world: &World,
-    epicenter: MapCoordinates,
-    prototype_id: &str,
-    prototype: &ExplosionPrototype,
-    total_intensity: f32,
-    slope: f32,
-    max_intensity: f32,
-) -> Option<(
-    Entity,
-    i16,
-    usize,
-    Vec<f32>,
-    BTreeMap<usize, Vec<(i32, i32)>>,
-)> {
-    if total_intensity <= 0.0 || slope <= 0.0 {
-        return None;
+impl TileFlood for GridFlood<'_> {
+    fn unblocked_or_all(&mut self, tile: Tile) -> u8 {
+        !self.tile_data(tile).map_or(0, |d| d.blocked)
     }
-    // Грид эпицентра или ближайший грид рядом, иначе клетки карты.
-    let radius = 0.5 + intensity_to_radius(total_intensity, slope, max_intensity);
-    let map = world.map_entity(epicenter.map)?;
-    let near_grid = world.find_grid_at(epicenter).or_else(|| {
-        world.get::<Map>(map)?.grids().iter().copied().find(|grid| {
-            world.world_transform(*grid).is_some_and(|p| {
-                let local = p.to_local(epicenter.position);
-                let cell = TileCoord::containing(local, epicenter.z - p.level);
-                let r = radius.ceil() as i32;
-                world.get::<MapGrid>(*grid).is_some_and(|g| {
-                    (-r..=r).any(|dx| {
-                        (-r..=r).any(|dy| !g.tile(cell.offset(IVec2::new(dx, dy))).is_empty())
-                    })
-                })
-            })
-        })
-    });
-    let (root, local, level) = match near_grid.and_then(|g| Some((g, world.world_transform(g)?))) {
-        Some((grid, placement)) => (
-            grid,
-            placement.to_local(epicenter.position),
-            epicenter.z - placement.level,
-        ),
-        None => (map, epicenter.position, epicenter.z),
-    };
-    let initial = (local.x.floor() as i32, local.y.floor() as i32);
-    let max_iterations = world.cvar(&MAX_ITERATIONS).max(1) as usize;
-    let max_area = world.cvar(&MAX_AREA).max(1) as usize;
-    let step = slope / 2.0;
-    let mut flood = Flood {
-        world,
-        root,
-        level,
-        prototype_id,
-        prototype,
-        max_intensity,
-        step,
-        tile_lists: HashMap::new(),
-        blocked_lists: HashMap::new(),
-        freed_lists: HashMap::new(),
-        delayed: HashMap::new(),
-        processed: HashSet::new(),
-        unentered_blocked: HashSet::new(),
-        entered_blocked: HashSet::new(),
-        airtight: HashMap::new(),
-        new_tiles: Vec::new(),
-        new_blocked: Vec::new(),
-        new_freed: HashSet::new(),
-    };
-    flood.init_tile(initial);
-    if total_intensity < step {
-        return Some((root, level, 1, vec![total_intensity], flood.clean_up()));
-    }
-    let mut tiles_in_iteration = vec![1usize];
-    let mut iteration_intensity = vec![step];
-    let mut total_tiles = 1usize;
-    let mut remaining = total_intensity - step;
-    let mut iteration = 1usize;
-    let mut max_index = 0usize;
-    let mut unchanged_last_loop = false;
-    while remaining > 0.0 && iteration <= max_iterations && total_tiles < max_area {
-        let previous = remaining;
-        // Начало берётся до цикла, как в `for (var i = maxIntensityIndex; …)` SS14.
-        let first = max_index;
-        for i in first..iteration {
-            let increase = step.min(max_intensity - iteration_intensity[i]);
-            if tiles_in_iteration[i] as f32 * increase >= remaining {
-                iteration_intensity[i] += remaining / tiles_in_iteration[i] as f32;
-                remaining = 0.0;
-                break;
+
+    fn process_new_tile(&mut self, iteration: usize, tile: Tile, entry: u8) {
+        let Some(data) = self.tile_data(tile) else {
+            if self.is_space_tile(tile) {
+                self.jump_to_space(tile);
+            } else if self.processed.insert(tile) {
+                self.new_tiles.push(tile);
             }
-            iteration_intensity[i] += increase;
-            remaining -= tiles_in_iteration[i] as f32 * increase;
-            if increase < step {
-                max_index += 1;
+            return;
+        };
+        // Из космоса — перекрыта ли хоть одна сторона к пустоте, иначе — все стороны входа.
+        let blocked = if entry == 0 {
+            let edges = self
+                .map_grid()
+                .map_or(0, |grid| edge_flags(grid, tile, self.level));
+            any_neighbor_blocked(edges, data.blocked)
+        } else {
+            data.blocked & entry == entry
+        };
+        if blocked {
+            if self.entered_blocked.contains(&tile) || !self.unentered_blocked.insert(tile) {
+                return;
             }
+            self.new_blocked.push(tile);
+            if data.tolerance > self.max_intensity {
+                return;
+            }
+            let clear = self.clear_iteration(iteration, data.tolerance);
+            self.freed_lists.entry(clear).or_default().insert(tile);
+            return;
         }
-        if remaining <= 0.0 {
-            break;
+        if !self.entered_blocked.insert(tile) {
+            return;
         }
-        let new_count = flood.add_new_tiles(iteration);
-        tiles_in_iteration.push(new_count);
-        if new_count as f32 * step >= remaining {
-            iteration_intensity.push(remaining / new_count as f32);
-            break;
+        if self.unentered_blocked.contains(&tile) {
+            self.new_freed.insert(tile);
+            return;
         }
-        remaining -= new_count as f32 * step;
-        iteration_intensity.push(step);
-        total_tiles += new_count;
-        if unchanged_last_loop && remaining == previous {
-            break;
-        }
-        unchanged_last_loop = remaining == previous;
-        iteration += 1;
+        self.new_tiles.push(tile);
     }
-    Some((
-        root,
-        level,
-        total_tiles,
-        iteration_intensity,
-        flood.clean_up(),
-    ))
 }

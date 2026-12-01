@@ -2,8 +2,14 @@
 //! клеток и времени за такт. Образец — `ExplosionSystem.Processing` (`Explosion`,
 //! `ExplodeTile`, `ExplodeSpace`, `ProcessEntity`, `DamageFloorTile`), `ExplosionSystem`
 //! (`Update`, `SpawnExplosion`) SS14 @ 2f4a2aad.
+//!
+//! Волна обходится по клеткам космоса, затем гридов в порядке, в каком взрыв до них дошёл;
+//! клетка грида без тайла и клетка космоса — `ExplodeSpace`: сущности в её квадрате в осях
+//! опорного грида.
+//! Как в SS14: опустевшая клетка грида тоже ищет сущности в рамке квадрата, переведённой в
+//! мир по осям космоса, но в широкой фазе самого грида.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashSet;
 use std::time::Instant;
 
 use astrocore_audio::AudioWorldExt;
@@ -21,27 +27,40 @@ use crate::damage::{DamageSpecifier, Damageable, DamageableWorldExt};
 use crate::destructible::is_destroyed;
 use crate::random::random;
 
+/// Клетки взрыва одного грида или космоса (`ExplosionData`).
+#[derive(Debug, Clone)]
+pub struct ExplosionData {
+    /// Грид или карта (космос).
+    pub root: Entity,
+    /// Грид: его клетки; иначе клетки космоса в осях опорного грида.
+    pub grid: bool,
+    /// Этаж клеток в осях корня.
+    pub level: i16,
+    pub tiles: TileLists,
+}
+
 /// Идущий взрыв (`Explosion`).
 #[derive(Debug)]
 pub struct ActiveExplosion {
     pub prototype: ExplosionPrototype,
     pub queued: QueuedExplosion,
-    /// Грид или карта, в клетках которого идёт взрыв.
-    pub root: Entity,
-    pub level: i16,
-    pub tiles: BTreeMap<usize, Vec<(i32, i32)>>,
+    /// Космос (первым, если есть), затем гриды.
+    pub data: Vec<ExplosionData>,
+    /// Оси клеток космоса.
+    pub frame: SpaceFrame,
     pub iteration_intensity: Vec<f32>,
     pub area: usize,
     iteration: usize,
+    data_index: usize,
     position: usize,
     processed: HashSet<Entity>,
-    /// Сущность вида взрыва.
-    pub visual: Option<Entity>,
+    /// Сущности вида взрыва.
+    pub visuals: Vec<Entity>,
 }
 
 fn spawn_explosion(world: &mut World, queued: QueuedExplosion) -> Option<ActiveExplosion> {
     let prototype = explosion_prototype(world, &queued.prototype_id)?;
-    let (root, level, area, iteration_intensity, tiles) = explosion_tiles(
+    let tiles = explosion_tiles(
         world,
         queued.epicenter,
         &queued.prototype_id,
@@ -50,25 +69,42 @@ fn spawn_explosion(world: &mut World, queued: QueuedExplosion) -> Option<ActiveE
         queued.slope,
         queued.max_tile_intensity,
     )?;
-    let sound = if iteration_intensity.len() < prototype.small_sound_iteration_threshold {
+    let sound = if tiles.intensity.len() < prototype.small_sound_iteration_threshold {
         &prototype.small_sound
     } else {
         &prototype.sound
     };
     world.play_at(sound, queued.epicenter, None);
-    let visual = spawn_visuals(world, root, level, &prototype, &tiles, &iteration_intensity);
+    let mut data = Vec::new();
+    if let Some(space) = tiles.space.clone() {
+        data.push(ExplosionData {
+            root: tiles.map,
+            grid: false,
+            level: tiles.level,
+            tiles: space,
+        });
+    }
+    for (grid, lists) in &tiles.grids {
+        data.push(ExplosionData {
+            root: *grid,
+            grid: true,
+            level: super::grid_map::grid_level(world, *grid, tiles.level),
+            tiles: lists.clone(),
+        });
+    }
+    let visuals = spawn_visuals(world, &queued, &prototype, &tiles, &data);
     Some(ActiveExplosion {
         prototype,
         queued,
-        root,
-        level,
-        tiles,
-        iteration_intensity,
-        area,
+        data,
+        frame: tiles.frame,
+        iteration_intensity: tiles.intensity,
+        area: tiles.area,
         iteration: 0,
+        data_index: 0,
         position: 0,
         processed: HashSet::new(),
-        visual,
+        visuals,
     })
 }
 
@@ -248,20 +284,23 @@ fn damage_floor_tile(
 }
 
 /// Обработать клетку (`ExplodeTile`, `ExplodeSpace`).
+#[allow(clippy::too_many_arguments)]
 fn explode_tile(
     world: &mut World,
     active: &mut ActiveExplosion,
+    root: Entity,
+    level: i16,
     tile: (i32, i32),
     intensity: f32,
     throw_force: f32,
 ) {
     let damage = scaled(&active.prototype.damage_per_intensity, intensity);
     let epicenter = active.queued.epicenter.position;
-    let cell = TileCoord::new(tile.0, tile.1, active.level);
+    let cell = TileCoord::new(tile.0, tile.1, level);
     let on_floor = world
-        .get::<MapGrid>(active.root)
+        .get::<MapGrid>(root)
         .is_some_and(|g| !g.tile(cell).is_empty());
-    let entities: Vec<Entity> = cell_entities(world, active.root, active.level, tile)
+    let entities: Vec<Entity> = cell_entities(world, root, level, tile)
         .into_iter()
         .filter(|e| active.processed.insert(*e))
         .collect();
@@ -287,7 +326,7 @@ fn explode_tile(
         return;
     }
     if let Some(temperature) = active.prototype.temperature {
-        crate::atmos::hotspot_expose_at(world, active.root, cell, temperature, intensity, true);
+        crate::atmos::hotspot_expose_at(world, root, cell, temperature, intensity, true);
     }
     // Тела, которые ещё стоят после урона, решают, ломается ли пол.
     let still_blocked = blocked
@@ -298,7 +337,7 @@ fn explode_tile(
     if !still_blocked {
         damage_floor_tile(
             world,
-            active.root,
+            root,
             cell,
             intensity * active.queued.tile_break_scale,
             active,
@@ -324,24 +363,26 @@ fn process(
         {
             return (processed, false);
         }
-        let length = active.tiles.get(&active.iteration).map_or(0, Vec::len);
-        if active.position >= length {
-            match active
-                .tiles
-                .keys()
-                .find(|k| **k > active.iteration)
-                .copied()
-            {
-                Some(next) => {
-                    active.iteration = next;
-                    active.position = 0;
-                    continue;
-                }
-                None => return (processed, true),
-            }
+        // Следующая клетка: волна за волной, в волне — космос, затем гриды (`MoveNext`).
+        if active.iteration >= active.iteration_intensity.len() {
+            return (processed, true);
         }
+        let Some(data) = active.data.get(active.data_index) else {
+            active.iteration += 1;
+            active.data_index = 0;
+            active.position = 0;
+            continue;
+        };
+        let length = data.tiles.get(&active.iteration).map_or(0, Vec::len);
+        // Грид мог исчезнуть, пока шёл взрыв.
+        if active.position >= length || world.get_entity(data.root).is_err() {
+            active.data_index += 1;
+            active.position = 0;
+            continue;
+        }
+        let (root, grid, level) = (data.root, data.grid, data.level);
         let iteration = active.iteration;
-        let tile = active.tiles[&iteration][active.position];
+        let tile = data.tiles[&iteration][active.position];
         let intensity = active
             .iteration_intensity
             .get(iteration)
@@ -355,9 +396,109 @@ fn process(
         } else {
             0.0
         };
-        explode_tile(world, active, tile, intensity, throw_force);
+        let on_floor = grid
+            && world
+                .get::<MapGrid>(root)
+                .is_some_and(|g| !g.tile(TileCoord::new(tile.0, tile.1, level)).is_empty());
+        if on_floor {
+            explode_tile(world, active, root, level, tile, intensity, throw_force);
+        } else {
+            explode_space(world, active, root, level, tile, intensity, throw_force);
+        }
         active.position += 1;
         processed += 1;
+    }
+}
+
+/// Сущности в квадрате клетки космоса (`SpaceQueryCallback`): прямо на корне — по своему
+/// положению, прочие — по мировому, в осях космоса.
+fn space_entities(
+    world: &World,
+    root: Entity,
+    level: i16,
+    frame: SpaceFrame,
+    tile: (i32, i32),
+    processed: &HashSet<Entity>,
+) -> Vec<Entity> {
+    let min = Vec2::new(tile.0 as f32, tile.1 as f32);
+    let max = min + Vec2::ONE;
+    let mut world_box: Option<Box2> = None;
+    for corner in [min, Vec2::new(max.x, min.y), max, Vec2::new(min.x, max.y)] {
+        let point = frame.to_world(corner);
+        let corner_box = Box2::from_corners(point, point);
+        world_box = Some(world_box.map_or(corner_box, |b| b.union(&corner_box)));
+    }
+    let Some(world_box) = world_box else {
+        return Vec::new();
+    };
+    let inside = |point: Vec2| {
+        let local = frame.to_local(point);
+        local.x >= min.x && local.y >= min.y && local.x <= max.x && local.y <= max.y
+    };
+    let mut found: Vec<Entity> = world
+        .entities_intersecting(root, level, world_box)
+        .into_iter()
+        .filter(|e| *e != root && !processed.contains(e))
+        .filter(|e| world.containing_container(*e).is_none())
+        .filter(|e| {
+            if world.parent(*e) == Some(root) {
+                world
+                    .get::<Transform>(*e)
+                    .is_some_and(|t| inside(t.local_position()))
+            } else {
+                world
+                    .world_transform(*e)
+                    .is_some_and(|t| inside(t.position))
+            }
+        })
+        .collect();
+    found.sort();
+    found.dedup();
+    found
+}
+
+/// Обработать клетку космоса (`ExplodeSpace`): урон и отбрасывание, затем отбрасывание
+/// появившихся осколков.
+#[allow(clippy::too_many_arguments)]
+fn explode_space(
+    world: &mut World,
+    active: &mut ActiveExplosion,
+    root: Entity,
+    level: i16,
+    tile: (i32, i32),
+    intensity: f32,
+    throw_force: f32,
+) {
+    let damage = scaled(&active.prototype.damage_per_intensity, intensity);
+    let epicenter = active.queued.epicenter.position;
+    let entities = space_entities(world, root, level, active.frame, tile, &active.processed);
+    active.processed.extend(entities.iter().copied());
+    for entity in entities {
+        process_entity(
+            world,
+            entity,
+            epicenter,
+            Some(&damage),
+            throw_force,
+            &active.queued.prototype_id,
+            active.queued.cause,
+        );
+    }
+    if throw_force <= 0.0 {
+        return;
+    }
+    let shrapnel = space_entities(world, root, level, active.frame, tile, &active.processed);
+    active.processed.extend(shrapnel.iter().copied());
+    for entity in shrapnel {
+        process_entity(
+            world,
+            entity,
+            epicenter,
+            None,
+            throw_force,
+            &active.queued.prototype_id,
+            active.queued.cause,
+        );
     }
 }
 
@@ -401,15 +542,15 @@ pub(super) fn update(world: &mut World) {
         remaining = remaining.saturating_sub(processed.max(1));
         if done {
             // Вид держится ещё немного и исчезает сам.
-            set_progress(world, active.visual, u32::MAX);
+            set_progress(world, &active.visuals, u32::MAX);
             let lifetime = world.cvar(&PERSISTENCE);
-            if let Some(visual) = active.visual {
+            for &visual in &active.visuals {
                 world
                     .entity_mut(visual)
                     .insert(crate::projectiles::TimedDespawn { lifetime });
             }
         } else {
-            set_progress(world, active.visual, active.iteration as u32 + 1);
+            set_progress(world, &active.visuals, active.iteration as u32 + 1);
             world.resource_mut::<Explosions>().active = Some(active);
         }
     }
