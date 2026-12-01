@@ -12,8 +12,8 @@
 //! сначала очищаются и заполняются копиями на тех же местах. Нет пока: имплантатов
 //! (`CopyImplants`), постоянных статус-эффектов (`CopyStatusEffects`), переноса компонентов
 //! по событию — инвентарь, кровь, урон и др. (`eventComponents`, нужны для генокрада),
-//! валюты аплинка и одежды-хамелеона, переименования документов клона
-//! (`EntityRenamedEvent`).
+//! валюты аплинка, переименования документов клона (`EntityRenamedEvent`). Копия
+//! одежды-хамелеона принимает тот же облик.
 
 use astrocore_data::DataNode;
 use astrocore_ecs::{EventWorldExt, LifecycleWorldExt, MetaData};
@@ -327,6 +327,20 @@ pub fn install(world: &mut World, side: Side) {
             world.set_stack_count(clone, count);
         }
     });
+    world.subscribe::<crate::chameleon_clothing::ChameleonClothing, CloningItem>(
+        |world, original, event| {
+            let mimic = world
+                .get::<crate::chameleon_clothing::ChameleonClothing>(original)
+                .and_then(|c| c.default.clone());
+            crate::chameleon_clothing::set_selected_prototype(
+                world,
+                event.clone,
+                mimic.as_deref(),
+                false,
+                true,
+            );
+        },
+    );
     world.subscribe::<crate::labels::Label, CloningItem>(|world, original, event| {
         let clone = event.clone;
         let text = world

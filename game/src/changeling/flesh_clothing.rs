@@ -3,10 +3,11 @@
 //! вещь из плоти исчезает. Значок тревоги включает и выключает рост. Образец —
 //! `ChangelingFleshClothingSystem`, `ChangelingFleshClothingAbilityComponent` SS14 @ 2f4a2aad.
 //!
+//! Вещь из плоти — хамелеон: она принимает облик вещи личности (или того, под что та
+//! сама замаскирована), без проверки белого списка.
+//!
 //! Как в SS14: лишняя вещь из плоти исчезает молча, даже когда рост выключен; снимаются
-//! только вещи из плоти, обычные остаются.
-//! Нет пока: подражания вещи личности (`SharedChameleonClothingSystem`) — вещь из плоти
-//! выглядит как в своём прототипе.
+//! только вещи из плоти, обычные остаются; облик меняют и уже надетые вещи из плоти.
 
 use astrocore_ecs::{EventWorldExt, LifecycleWorldExt, MapInit, MetaData};
 use astrocore_map::{SpawnWorldExt, TransformWorldExt};
@@ -18,6 +19,7 @@ use super::components::{
     ChangelingFleshClothingAbility, TOGGLE_FLESH_EVENT,
 };
 use crate::alerts::AlertClicked;
+use crate::chameleon_clothing::{ChameleonClothing, set_selected_prototype};
 use crate::inventory::{EquipOptions, Inventory, InventoryWorldExt, SlotFlags};
 
 const SILENT_FORCE: EquipOptions = EquipOptions {
@@ -39,14 +41,12 @@ fn slots(world: &World, entity: Entity) -> Vec<String> {
         .collect()
 }
 
-/// Вещь личности в слоте, созданная из прототипа.
-fn original_item(world: &World, original: Entity, slot: &str) -> Option<Entity> {
+/// Вещь личности в слоте и её прототип.
+fn original_item(world: &World, original: Entity, slot: &str) -> Option<(Entity, String)> {
     world.get::<Inventory>(original)?;
     let item = world.slot_entity(original, slot)?;
-    world
-        .get::<MetaData>(item)
-        .and_then(|m| m.prototype.as_ref())
-        .map(|_| item)
+    let proto = world.get::<MetaData>(item)?.prototype.as_ref()?.to_string();
+    Some((item, proto))
 }
 
 /// Убрать вещи из плоти, которых нет у личности (`RemoveRedundantFleshClothing`).
@@ -79,18 +79,26 @@ pub fn spawn_clothing(
         return;
     };
     for slot in slots(world, target) {
-        if original_item(world, original, &slot).is_none()
-            || world.slot_entity(target, &slot).is_some()
+        let Some((original_item, mimic)) = original_item(world, original, &slot) else {
+            continue;
+        };
+        let mut item = world.slot_entity(target, &slot);
+        if item.is_none()
+            && let Some(proto) = prototypes.get(&slot)
+            && let Ok(spawned) = world.spawn_attached(proto, at)
         {
-            continue;
+            world.try_equip(target, target, spawned, &slot, SILENT_FORCE);
+            item = Some(spawned);
         }
-        let Some(proto) = prototypes.get(&slot) else {
+        let Some(item) = item.filter(|i| world.get::<ChangelingFleshClothing>(*i).is_some()) else {
             continue;
         };
-        let Ok(item) = world.spawn_attached(proto, at) else {
-            continue;
+        // Сама вещь личности — хамелеон: подражать тому, подо что она замаскирована.
+        let mimic = match world.get::<ChameleonClothing>(original_item) {
+            Some(chameleon) => chameleon.default.clone(),
+            None => Some(mimic),
         };
-        world.try_equip(target, target, item, &slot, SILENT_FORCE);
+        set_selected_prototype(world, item, mimic.as_deref(), false, false);
     }
 }
 

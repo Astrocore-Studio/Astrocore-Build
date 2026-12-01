@@ -56,6 +56,15 @@ impl GameRandom {
         (i64::from(min) + (self.next_u64() % span) as i64) as i32
     }
 
+    /// Случайный элемент (`Pick`); пустой список — `None`.
+    pub fn pick<'a, T>(&mut self, items: &'a [T]) -> Option<&'a T> {
+        if items.is_empty() {
+            return None;
+        }
+        let len = i32::try_from(items.len()).unwrap_or(i32::MAX);
+        items.get(usize::try_from(self.range(0, len)).unwrap_or(0))
+    }
+
     /// Число в `[min, max)` (`NextFloat(min, max)`).
     pub fn next_f32_range(&mut self, min: f32, max: f32) -> f32 {
         min + self.next_f32() * (max - min)

@@ -160,7 +160,7 @@ fn update_holder(world: &mut World, holder: Entity) {
 }
 
 fn update(world: &mut World) {
-    let changed: Vec<Entity> = world
+    let mut changed: Vec<Entity> = world
         .query_filtered::<Entity, (
             With<Hands>,
             With<Sprite>,
@@ -168,6 +168,19 @@ fn update(world: &mut World) {
         )>()
         .iter(world)
         .collect();
+    // Вид вещи сменился (`VisualsChanged`): перерисовать того, у кого она в руках.
+    let items: Vec<Entity> = world
+        .query_filtered::<Entity, Changed<Item>>()
+        .iter(world)
+        .collect();
+    for item in items {
+        if let Some(holder) = astrocore_map::TransformWorldExt::parent(world, item)
+            && world.get::<Hands>(holder).is_some()
+            && !changed.contains(&holder)
+        {
+            changed.push(holder);
+        }
+    }
     for holder in changed {
         update_holder(world, holder);
     }

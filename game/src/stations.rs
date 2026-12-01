@@ -497,10 +497,7 @@ pub fn round_start_jobs(world: &World, station: Entity) -> BTreeMap<String, Opti
 }
 
 fn pick<T: Clone>(random: &mut GameRandom, items: &[T]) -> Option<T> {
-    if items.is_empty() {
-        return None;
-    }
-    Some(items[random.range(0, items.len() as i32) as usize].clone())
+    random.pick(items).cloned()
 }
 
 fn shuffle<T>(random: &mut GameRandom, items: &mut [T]) {

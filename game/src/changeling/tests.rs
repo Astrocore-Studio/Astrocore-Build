@@ -81,6 +81,7 @@ const PROTOTYPES: &str = r#"
     displayName: Mask
 - type: entity
   id: ClothingMaskGas
+  name: gas mask
   components:
   - type: Item
   - type: Clothing
@@ -92,6 +93,8 @@ const PROTOTYPES: &str = r#"
   - type: Clothing
     slots: [ mask ]
   - type: ChangelingFleshClothing
+  - type: ChameleonClothing
+    slot: [ MASK ]
 - type: entity
   id: ActionChangelingStasis
   name: stasis
@@ -553,6 +556,11 @@ fn flesh_clothing_grows_in_empty_slots_and_withers_without_original() {
     spawn_clothing(&mut world, ling, victim, &protos);
     let flesh = world.slot_entity(ling, "mask").unwrap();
     assert!(world.get::<ChangelingFleshClothing>(flesh).is_some());
+    // Подражает маске личности.
+    assert_eq!(
+        astrocore_loc::EntityNameWorldExt::entity_name(&world, flesh),
+        "gas mask"
+    );
     let bare = spawn_at(&mut world, "MobHuman", grid, 5, 5);
     remove_redundant(&mut world, ling, bare);
     assert_eq!(world.slot_entity(ling, "mask"), None);

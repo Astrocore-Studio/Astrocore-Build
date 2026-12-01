@@ -217,7 +217,7 @@ fn update_wearer(world: &mut World, wearer: Entity) {
 }
 
 fn update(world: &mut World) {
-    let changed: Vec<Entity> = world
+    let mut changed: Vec<Entity> = world
         .query_filtered::<Entity, (
             With<Inventory>,
             With<Sprite>,
@@ -225,6 +225,19 @@ fn update(world: &mut World) {
         )>()
         .iter(world)
         .collect();
+    // Вид одежды сменился (`VisualsChanged`): перерисовать носящего.
+    let items: Vec<Entity> = world
+        .query_filtered::<Entity, Changed<Clothing>>()
+        .iter(world)
+        .collect();
+    for item in items {
+        if let Some(wearer) = astrocore_map::TransformWorldExt::parent(world, item)
+            && world.get::<Inventory>(wearer).is_some()
+            && !changed.contains(&wearer)
+        {
+            changed.push(wearer);
+        }
+    }
     for wearer in changed {
         update_wearer(world, wearer);
     }

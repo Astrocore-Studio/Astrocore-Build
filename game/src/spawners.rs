@@ -180,11 +180,7 @@ fn random_offset(world: &mut World, at: MapCoordinates, offset: f32) -> MapCoord
 }
 
 fn pick(world: &mut World, list: &[String]) -> Option<String> {
-    if list.is_empty() {
-        return None;
-    }
-    let index = random(world).range(0, list.len() as i32) as usize;
-    Some(list[index].clone())
+    random(world).pick(list).cloned()
 }
 
 fn conditional_spawn(world: &mut World, spawner: Entity, component: &ConditionalSpawner) {

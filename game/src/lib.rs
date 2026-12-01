@@ -48,6 +48,7 @@ pub mod cargo_funding_ui;
 pub mod cargo_orders;
 #[cfg(feature = "client")]
 pub mod cargo_ui;
+pub mod chameleon_clothing;
 pub mod changeling;
 pub mod character_editor;
 pub mod chat;
@@ -61,6 +62,7 @@ pub mod codewords;
 pub mod color_naming;
 pub mod combat;
 pub mod communications;
+pub mod confirmable_action;
 pub mod connection;
 pub mod construction;
 pub mod container_fill;
@@ -308,6 +310,8 @@ pub mod body_visuals;
 pub mod botany_ui;
 #[cfg(feature = "client")]
 pub mod cable_visuals;
+#[cfg(feature = "client")]
+pub mod chameleon_ui;
 #[cfg(feature = "client")]
 pub mod changeling_ui;
 #[cfg(feature = "client")]
@@ -636,6 +640,8 @@ pub fn install_content(world: &mut World, side: Side) {
     sticky::install(world, side);
     ninja::install(world, side);
     action_relay::install(world, side);
+    confirmable_action::install(world, side);
+    chameleon_clothing::install(world, side);
     changeling::install(world, side);
     traitor::install(world, side);
     ghost::install(world, side);

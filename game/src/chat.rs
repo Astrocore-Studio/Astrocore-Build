@@ -1309,11 +1309,7 @@ pub fn get_speech_verb(world: &World, source: Entity, message: &str) -> Option<S
 }
 
 pub(crate) fn pick<'a>(world: &mut World, items: &'a [String]) -> Option<&'a String> {
-    if items.is_empty() {
-        return None;
-    }
-    let index = crate::random::random(world).range(0, items.len() as i32) as usize;
-    items.get(index)
+    crate::random::random(world).pick(items)
 }
 
 /// Сказать вслух (`SendEntitySpeak`).
