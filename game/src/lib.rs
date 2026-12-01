@@ -249,6 +249,7 @@ pub mod tools;
 pub mod traitor;
 pub mod transformable_container;
 pub mod trigger;
+pub mod uplink;
 pub mod use_delay;
 pub mod vapor;
 pub mod vending;
@@ -592,6 +593,7 @@ pub fn install_content(world: &mut World, side: Side) {
     codewords::install(world, side);
     store::install(world, side);
     pda::install(world, side);
+    uplink::install(world, side);
     traitor::install(world, side);
     ghost::install(world, side);
     ghost_roles::install(world, side);

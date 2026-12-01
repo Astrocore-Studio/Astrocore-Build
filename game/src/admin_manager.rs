@@ -239,7 +239,7 @@ pub fn command_flags(command: &str) -> Option<&'static [u32]> {
         | "cancelvote"
         | "callshuttle"
         | "recallshuttle" => &[ROUND],
-        "tp" | "tpto" | "aghost" | "makeghostrole" | "rejuvenate" => &[ADMIN],
+        "tp" | "tpto" | "aghost" | "makeghostrole" | "rejuvenate" | "adduplink" => &[ADMIN],
         "addmap" | "loadmap" | "loadgrid" | "mapinit" | "savemap" | "savegrid" | "tpgrid"
         | "rmmap" => &[MAPPING],
         "querymappaused" => &[DEBUG, MAPPING],

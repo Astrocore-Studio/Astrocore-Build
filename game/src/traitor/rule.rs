@@ -6,8 +6,8 @@
 //!
 //! Как в SS14: брифинг роли (окно персонажа) — короткий, в чат — полный; корпорация
 //! выбирается из набора `TraitorCorporations` на каждого предателя; кодовые слова общие на
-//! всех предателей раунда. Нет пока: аплинка (`RequestUplink`: без него в брифинге «аплинк
-//! вживлён», как при неудаче выдачи в SS14) и стартового баланса, фракций NPC
+//! всех предателей раунда; аплинк — в КПК со стартовым балансом за вычетом преимущества
+//! должности и скидками, код-мелодия — в брифинге. Нет пока: фракций NPC
 //! (`NanoTrasen` → `Syndicate`), объявления о предателях (`AnnounceAt`).
 
 use astrocore_audio::SoundSpecifier;
@@ -22,9 +22,12 @@ use crate::Side;
 use crate::antag_selection::{AfterAntagEntitySelected, send_briefing_to_entity};
 use crate::codewords::{get_codewords, set_role_codewords};
 use crate::examine::loc;
+use crate::fixed_point::FixedPoint2;
 use crate::mind::Mind;
 use crate::objectives::{ObjectiveLimit, ObjectivesTextPrepend, RequirementCheck};
+use crate::pda::Note;
 use crate::roles::{RoleBriefing, TraitorRole, mind_has_role};
+use crate::uplink::{AddUplinkResult, code_text};
 
 /// Цвет кодовых слов предателя (`TraitorCodewordColor`).
 pub const TRAITOR_CODEWORD_COLOR: &str = "#cc3b3b";
@@ -79,24 +82,59 @@ pub struct TraitorRule {
     pub starting_balance: f32,
 }
 
-/// Код аплинка (`RequestUplink`): аплинка пока нет — как неудача выдачи в SS14.
+/// Выдать аплинк (`RequestUplink`): КПК — код мелодией в коротком брифинге; имплант —
+/// «вживлён»; иначе ошибка в журнал.
 fn request_uplink(
-    world: &World,
+    world: &mut World,
     traitor: Entity,
-    briefing: String,
-) -> (Option<Vec<String>>, String) {
-    eprintln!(
-        "MakeTraitor: {} — аплинк выдать нельзя (нет аплинка)",
-        world.entity_name(traitor)
-    );
+    starting_balance: FixedPoint2,
+    mut briefing: String,
+) -> (Option<Vec<Note>>, String) {
+    let pda = crate::uplink::find_uplink_target(world, traitor);
+    let (result, code) =
+        crate::uplink::add_uplink(world, traitor, starting_balance, pda, true, false);
+    if let (Some(code), AddUplinkResult::Pda) = (&code, result) {
+        let text = loc(
+            world,
+            "traitor-role-uplink-code-short",
+            &[("code", LocArg::from(code_text(code)))],
+        );
+        briefing = format!("{briefing}\n{text}");
+        return (Some(code.clone()), briefing);
+    }
+    if result == AddUplinkResult::Implant {
+        briefing.push('\n');
+        briefing.push_str(&loc(world, "traitor-role-uplink-implant-short", &[]));
+    } else {
+        eprintln!(
+            "MakeTraitor: {} — аплинк выдать не удалось",
+            world.entity_name(traitor)
+        );
+    }
     (None, briefing)
+}
+
+/// Стартовый баланс за вычетом преимущества должности (`AntagAdvantage`).
+fn starting_balance(world: &World, mind: Entity, balance: f32) -> FixedPoint2 {
+    let balance = FixedPoint2::from_f32(balance);
+    let advantage = crate::roles::mind_try_get_job_id(world, Some(mind))
+        .and_then(|job| {
+            let prototypes = world.get_resource::<astrocore_prototypes::Prototypes>()?;
+            crate::entity_effects::number(prototypes.resolved_node("job", &job)?, "antagAdvantage")
+        })
+        .map(|a| FixedPoint2::new(a as i32));
+    match advantage {
+        Some(advantage) if balance < advantage => FixedPoint2::ZERO,
+        Some(advantage) => balance - advantage,
+        None => balance,
+    }
 }
 
 /// Полный брифинг в чат (`GenerateBriefing`).
 fn generate_briefing(
     world: &World,
     codewords: Option<&[String]>,
-    uplink_code: Option<&[String]>,
+    uplink_code: Option<&[Note]>,
     issuer: &str,
 ) -> String {
     let mut lines = vec![loc(
@@ -115,7 +153,7 @@ fn generate_briefing(
         Some(code) => lines.push(loc(
             world,
             "traitor-role-uplink-code",
-            &[("code", LocArg::from(code.join("-").replace("sharp", "#")))],
+            &[("code", LocArg::from(code_text(code)))],
         )),
         None => lines.push(loc(world, "traitor-role-uplink-implant", &[])),
     }
@@ -145,8 +183,8 @@ pub fn make_traitor(world: &mut World, traitor: Entity, rule: Entity) -> bool {
     let issuer = crate::profiles::random_dataset_value(world, &comp.objective_issuers);
     let mut code = None;
     if comp.give_uplink {
-        // Баланс за вычетом преимущества должности (`AntagAdvantage`) — вместе с аплинком.
-        let (uplink_code, text) = request_uplink(world, traitor, briefing);
+        let balance = starting_balance(world, mind, comp.starting_balance);
+        let (uplink_code, text) = request_uplink(world, traitor, balance, briefing);
         code = uplink_code;
         briefing = text;
     }

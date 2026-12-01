@@ -48,6 +48,26 @@ const PROTOTYPES: &str = r#"
   - type: MobState
   - type: HumanoidProfile
   - type: MindContainer
+  - type: Hands
+    startingHands:
+      hand_right:
+        location: Right
+- type: currency
+  id: Telecrystal
+- type: entity
+  id: StorePresetRemoteUplink
+  components:
+  - type: Store
+    currencyWhitelist: [ Telecrystal ]
+  - type: RingerAccessUplink
+- type: entity
+  id: TestPDA
+  components:
+  - type: Item
+  - type: Pda
+  - type: Ringer
+  - type: RingerUplink
+  - type: RemoteStore
 - type: entity
   id: TestTraitorRule
   components:
@@ -158,4 +178,31 @@ fn code_paper_shows_one_codeword_or_fakes() {
         "{content}"
     );
     assert!(words.iter().any(|w| content.contains(w.as_str())));
+}
+
+#[test]
+fn traitor_with_pda_gets_uplink_code_in_briefing() {
+    use crate::hands::HandsWorldExt;
+    let mut world = world_with(PROTOTYPES);
+    world.raise_broadcast(&mut RoundStarting { round_id: 1 });
+    let grid = station(&mut world);
+    let (body, mind) = traitor_body(&mut world, grid, 1);
+    let pda = spawn_at(&mut world, "TestPDA", grid, 1, 1);
+    assert!(world.try_pickup_any_hand(body, pda, false));
+    let rule = crate::game_ticker::add_game_rule(&mut world, "TestTraitorRule", true).unwrap();
+    assert!(make_traitor(&mut world, body, rule));
+    let role = mind_has_role::<TraitorRole>(&world, mind).unwrap();
+    let briefing = world.get::<RoleBriefing>(role).unwrap().briefing.clone();
+    assert!(
+        briefing.contains("traitor-role-uplink-code-short"),
+        "{briefing}"
+    );
+    let store = world
+        .query::<(Entity, &crate::store::Store)>()
+        .iter(&world)
+        .find(|(_, s)| s.account_owner == Some(mind))
+        .map(|(e, _)| e)
+        .unwrap();
+    let balance = world.get::<crate::store::Store>(store).unwrap().balance["Telecrystal"];
+    assert_eq!(balance, crate::fixed_point::FixedPoint2::new(20));
 }
