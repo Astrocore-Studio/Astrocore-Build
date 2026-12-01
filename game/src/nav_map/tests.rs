@@ -60,6 +60,7 @@ const PROTOTYPES: &str = r#"
 
 use astrocore_map::{MapWorldExt, Tile, TileCoord};
 
+use astrocore_ecs::EventWorldExt;
 use components::{AIRLOCK_MASK, FLOOR_MASK, WALL_MASK, tile_index};
 
 fn tile(world: &World, grid: Entity, x: i32, y: i32) -> i32 {
@@ -133,4 +134,160 @@ fn anchored_beacons_are_on_the_map_and_sent_by_net_number() {
     };
     assert!(modified_chunks.is_empty());
     assert_eq!(all_chunks.len(), 4);
+}
+
+fn nav_with(tiles: &[((i32, i32), i32)]) -> NavMap {
+    let mut nav = NavMap::default();
+    for &((x, y), data) in tiles {
+        let origin = (x.div_euclid(8), y.div_euclid(8));
+        let chunk = nav
+            .chunks
+            .entry(origin)
+            .or_insert_with(|| NavMapChunk::new(origin));
+        chunk.tile_data[tile_index(x.rem_euclid(8), y.rem_euclid(8))] = data;
+    }
+    nav
+}
+
+#[test]
+fn neighbouring_walls_share_merged_outline_lines() {
+    let wall = FLOOR_MASK | WALL_MASK;
+    let one = geometry::build(&nav_with(&[((0, 0), wall)]));
+    // Четыре края и диагональ.
+    assert_eq!(one.lines.len(), 5);
+    assert!(one.rects.is_empty());
+    // Две стены рядом (и через границу чанка): верх и низ сливаются, общий край пропадает.
+    let two = geometry::build(&nav_with(&[((7, 0), wall), ((8, 0), wall)]));
+    assert_eq!(two.lines.len(), 2 + 2 + 2);
+    assert!(
+        two.lines
+            .contains(&(Vec2::new(7.0, 0.0), Vec2::new(9.0, 0.0)))
+    );
+    // Тонкая стена — прямоугольник; шлюз во всю клетку — прямоугольник и черта.
+    let thin = geometry::build(&nav_with(&[((0, 0), 1 << components::WALL)]));
+    assert_eq!((thin.lines.len(), thin.rects.len()), (0, 1));
+    let door = geometry::build(&nav_with(&[((0, 0), AIRLOCK_MASK)]));
+    assert_eq!((door.lines.len(), door.rects.len()), (1, 1));
+}
+
+#[test]
+fn the_rendered_map_shows_walls_and_beacon_labels() {
+    let mut world = crate::testing::world_with(PROTOTYPES);
+    let grid = crate::testing::station(&mut world);
+    crate::testing::spawn_at(&mut world, "TestWall", grid, 8, 8);
+    crate::testing::spawn_at(&mut world, "TestNavBeacon", grid, 2, 2);
+    let station = world.spawn(crate::stations::StationData::default()).id();
+    crate::stations::add_grid_to_station(&mut world, station, grid, None);
+    let view = render::NavMapView {
+        range: 8.0,
+        ..Default::default()
+    };
+    let frame = render::render_nav_map(&world, grid, 64, &view, None, false);
+    // Середина карты — середина 16×16 клеток: (8, 8); стена у самого центра картинки.
+    assert_eq!(frame.pixel(32, 32), [102, 217, 102, 255]);
+    assert_eq!(frame.labels.len(), 1);
+    assert_eq!(frame.labels[0].text, "station-beacon-bridge");
+}
+
+#[test]
+fn station_maps_choose_the_largest_station_grid_and_nukeops_the_target() {
+    let mut world = crate::testing::world_with(
+        r#"
+- type: entity
+  id: TestStationMap
+  components:
+  - type: StationMap
+    initializeWithStation: true
+- type: entity
+  id: TestNukeopsMap
+  components:
+  - type: StationMap
+    initializeWithStation: true
+  - type: NukeopsStationMap
+"#,
+    );
+    let grid = crate::testing::station(&mut world);
+    let station = world.spawn(crate::stations::StationData::default()).id();
+    crate::stations::add_grid_to_station(&mut world, station, grid, None);
+    let map = crate::testing::spawn_at(&mut world, "TestStationMap", grid, 1, 1);
+    assert_eq!(
+        world.get::<StationMap>(map).unwrap().target_grid,
+        Some(grid)
+    );
+    // Без правила оперативников — никакой запасной карты.
+    let nukeops = crate::testing::spawn_at(&mut world, "TestNukeopsMap", grid, 1, 1);
+    assert_eq!(world.get::<StationMap>(nukeops).unwrap().target_grid, None);
+    // Смотрящий запоминается при открытии.
+    let user = world.spawn_empty().id();
+    world.raise(
+        map,
+        &mut astrocore_ui::BoundUiOpened {
+            entity: map,
+            key: STATION_MAP_UI_KEY.into(),
+            actor: user,
+        },
+    );
+    assert_eq!(world.get::<StationMapUser>(user).map(|u| u.map), Some(map));
+}
+
+#[test]
+fn configuring_a_beacon_updates_it_the_warp_point_and_the_map() {
+    let mut world = crate::testing::world_with(
+        r#"
+- type: entity
+  id: TestConfigurableBeacon
+  components:
+  - type: Transform
+    anchored: true
+  - type: NavMapBeacon
+    text: Old
+  - type: ConfigurableNavMapBeacon
+  - type: WarpPoint
+"#,
+    );
+    let grid = crate::testing::station(&mut world);
+    let station = world.spawn(crate::stations::StationData::default()).id();
+    crate::stations::add_grid_to_station(&mut world, station, grid, None);
+    let beacon = crate::testing::spawn_at(&mut world, "TestConfigurableBeacon", grid, 1, 1);
+    assert_eq!(
+        world
+            .get::<crate::ghost::WarpPoint>(beacon)
+            .unwrap()
+            .location
+            .as_deref(),
+        Some("Old")
+    );
+    let actor = world.spawn_empty().id();
+    beacons::on_configure(
+        &mut world,
+        beacon,
+        actor,
+        &NavMapBeaconConfigure {
+            text: Some("Bar".into()),
+            enabled: true,
+            color: "#FF0000".into(),
+        },
+    );
+    assert_eq!(
+        world
+            .get::<crate::ghost::WarpPoint>(beacon)
+            .unwrap()
+            .location
+            .as_deref(),
+        Some("Bar")
+    );
+    let nav = world.get::<NavMap>(grid).unwrap();
+    assert_eq!(nav.beacons[&beacon.to_bits()].color, "#FF0000");
+    // Выключенный маяк исчезает с карты.
+    beacons::on_configure(
+        &mut world,
+        beacon,
+        actor,
+        &NavMapBeaconConfigure {
+            text: Some("Bar".into()),
+            enabled: false,
+            color: "#FF0000".into(),
+        },
+    );
+    assert!(world.get::<NavMap>(grid).unwrap().beacons.is_empty());
 }

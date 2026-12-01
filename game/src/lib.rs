@@ -480,6 +480,8 @@ pub mod solution_visuals;
 #[cfg(feature = "client")]
 pub mod stack_visuals;
 #[cfg(feature = "client")]
+pub mod station_map_ui;
+#[cfg(feature = "client")]
 pub mod stealth_view;
 #[cfg(feature = "client")]
 pub mod storage_hud;

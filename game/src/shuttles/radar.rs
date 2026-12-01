@@ -49,7 +49,7 @@ pub struct RadarFrame {
 }
 
 impl RadarFrame {
-    pub(super) fn new(size: u32) -> Self {
+    pub(crate) fn new(size: u32) -> Self {
         let pixels = [0, 0, 0, 255].repeat((size * size) as usize);
         Self {
             size,
@@ -69,7 +69,7 @@ impl RadarFrame {
         ]
     }
 
-    pub(super) fn blend(&mut self, x: i32, y: i32, color: [u8; 4]) {
+    pub(crate) fn blend(&mut self, x: i32, y: i32, color: [u8; 4]) {
         if x < 0 || y < 0 || x >= self.size as i32 || y >= self.size as i32 {
             return;
         }
@@ -81,7 +81,7 @@ impl RadarFrame {
         }
     }
 
-    pub(super) fn line(&mut self, a: Vec2, b: Vec2, color: [u8; 4]) {
+    pub(crate) fn line(&mut self, a: Vec2, b: Vec2, color: [u8; 4]) {
         let steps = (b - a).abs().max_element().ceil().max(1.0) as i32;
         for step in 0..=steps {
             let p = a.lerp(b, step as f32 / steps as f32);
@@ -90,7 +90,7 @@ impl RadarFrame {
     }
 
     /// Выпуклый четырёхугольник заливкой.
-    pub(super) fn quad(&mut self, corners: [Vec2; 4], color: [u8; 4]) {
+    pub(crate) fn quad(&mut self, corners: [Vec2; 4], color: [u8; 4]) {
         let min = corners.iter().fold(Vec2::splat(f32::MAX), |m, p| m.min(*p));
         let max = corners.iter().fold(Vec2::splat(f32::MIN), |m, p| m.max(*p));
         let inside = |p: Vec2| {
@@ -124,7 +124,7 @@ impl RadarFrame {
 
 impl RadarFrame {
     /// Окружность по точкам; при `fill` — с заливкой.
-    pub(super) fn circle(
+    pub(crate) fn circle(
         &mut self,
         center: Vec2,
         radius: f32,

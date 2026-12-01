@@ -1,0 +1,147 @@
+//! Картинка навигационной карты: пол цветом пола, стены и шлюзы линиями цвета стен,
+//! мигающая точка своего места (голубая), маяки — надписи их цветом на тёмной подложке.
+//! Масштаб — ширина картинки на двойную дальность обзора, центр — середина карты со
+//! сдвигом. Образец — `NavMapControl.Draw` (`ScalePosition`, `TrackedCoordinates`,
+//! маяки), `MapGridControl` (`MinimapScale`, дальности 8–128, по умолчанию 48) SS14
+//! @ 2f4a2aad.
+//!
+//! Отличие: картинка рисуется по пикселям (линии без сглаживания), надписи маяков —
+//! метками поверх неё; середина карты — середина клеток пола, а не центр масс грида.
+
+use astrocore_map::TransformWorldExt;
+use astrocore_math::Vec2;
+use bevy_ecs::entity::Entity;
+use bevy_ecs::world::World;
+
+use super::components::NavMap;
+use super::geometry::{NavMapGeometry, build};
+use crate::shuttles::radar::{RadarFrame, RadarLabel};
+
+/// Ближняя, дальняя и обычная дальность обзора, м (`MinDisplayedRange`…).
+pub const MIN_DISPLAYED_RANGE: f32 = 8.0;
+pub const MAX_DISPLAYED_RANGE: f32 = 128.0;
+pub const DEFAULT_DISPLAYED_RANGE: f32 = 48.0;
+
+/// Цвет стен (`WallColor`).
+const WALL_COLOR: [u8; 4] = [102, 217, 102, 255];
+/// Цвет пола (`TileColor`).
+const TILE_COLOR: [u8; 4] = [30, 67, 30, 255];
+/// Подложка надписи маяка (`BackgroundColor`).
+const LABEL_BACKGROUND: [u8; 4] = [30, 67, 30, 230];
+/// Своё место (`Color.Cyan`).
+const CYAN: [u8; 4] = [0, 255, 255, 255];
+
+/// Как смотреть на карту: сдвиг от середины и дальность.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NavMapView {
+    pub offset: Vec2,
+    pub range: f32,
+    pub show_beacons: bool,
+}
+
+impl Default for NavMapView {
+    fn default() -> Self {
+        Self {
+            offset: Vec2::ZERO,
+            range: DEFAULT_DISPLAYED_RANGE,
+            show_beacons: true,
+        }
+    }
+}
+
+/// Середина карты: середина клеток пола.
+pub fn map_center(geometry: &NavMapGeometry) -> Vec2 {
+    let mut min = Vec2::splat(f32::MAX);
+    let mut max = Vec2::splat(f32::MIN);
+    for &(x, y) in &geometry.floors {
+        min = min.min(Vec2::new(x as f32, y as f32));
+        max = max.max(Vec2::new(x as f32 + 1.0, y as f32 + 1.0));
+    }
+    if geometry.floors.is_empty() {
+        return Vec2::ZERO;
+    }
+    (min + max) / 2.0
+}
+
+fn bytes(color: &str) -> [u8; 4] {
+    astrocore_math::Color::parse(color).map_or([255, 165, 0, 255], |c| c.to_bytes())
+}
+
+/// Нарисовать карту грида. `tracked` — сущность, место которой мигает, `lit` — горит ли
+/// сейчас мигающая точка.
+pub fn render_nav_map(
+    world: &World,
+    grid: Entity,
+    size: u32,
+    view: &NavMapView,
+    tracked: Option<Entity>,
+    lit: bool,
+) -> RadarFrame {
+    let mut frame = RadarFrame::new(size);
+    let Some(nav) = world.get::<NavMap>(grid) else {
+        return frame;
+    };
+    let geometry = build(nav);
+    let scale = size as f32 / (view.range.max(1.0) * 2.0);
+    let mid = Vec2::splat(size as f32 / 2.0);
+    let offset = view.offset + map_center(&geometry);
+    let offset_vec = Vec2::new(offset.x, -offset.y);
+    let to_screen = |p: Vec2| p * scale + mid;
+    // Пол.
+    for &(x, y) in &geometry.floors {
+        let corners = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)].map(|(dx, dy)| {
+            let p = Vec2::new(x as f32 + dx, y as f32 + dy) - offset;
+            to_screen(Vec2::new(p.x, -p.y))
+        });
+        frame.quad(corners, TILE_COLOR);
+    }
+    // Стены и шлюзы.
+    for &(a, b) in &geometry.lines {
+        frame.line(
+            to_screen(a - offset_vec),
+            to_screen(b - offset_vec),
+            WALL_COLOR,
+        );
+    }
+    for &(lt, rb) in &geometry.rects {
+        let (lt, rb) = (to_screen(lt - offset_vec), to_screen(rb - offset_vec));
+        let (rt, lb) = (Vec2::new(rb.x, lt.y), Vec2::new(lt.x, rb.y));
+        frame.line(lt, rt, WALL_COLOR);
+        frame.line(rt, rb, WALL_COLOR);
+        frame.line(rb, lb, WALL_COLOR);
+        frame.line(lb, lt, WALL_COLOR);
+    }
+    // Своё место.
+    if lit
+        && let Some(tracked) = tracked
+        && let (Some(at), Some(grid_at)) =
+            (world.world_transform(tracked), world.world_transform(grid))
+    {
+        let local = grid_at.to_local(at.position) - offset;
+        let position = to_screen(Vec2::new(local.x, -local.y));
+        frame.circle(position, scale.sqrt() * 2.0, CYAN, Some(CYAN));
+    }
+    // Маяки.
+    if view.show_beacons {
+        let mut beacons: Vec<_> = nav.beacons.values().collect();
+        beacons.sort_by(|a, b| a.text.cmp(&b.text));
+        for beacon in beacons {
+            let p = Vec2::new(beacon.position.0, beacon.position.1) - offset;
+            let position = to_screen(Vec2::new(p.x, -p.y));
+            // Подложка по примерной ширине текста.
+            let half = Vec2::new(beacon.text.chars().count() as f32 * 3.5 + 5.0, 9.0);
+            let (a, b) = (position - half, position + half);
+            frame.quad(
+                [a, Vec2::new(b.x, a.y), b, Vec2::new(a.x, b.y)],
+                LABEL_BACKGROUND,
+            );
+            frame.labels.push(RadarLabel {
+                text: beacon.text.clone(),
+                x: a.x + 5.0,
+                y: a.y + 2.0,
+                color: bytes(&beacon.color),
+            });
+        }
+    }
+    frame
+}

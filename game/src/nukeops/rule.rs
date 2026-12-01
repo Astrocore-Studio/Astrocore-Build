@@ -35,7 +35,7 @@ pub(super) fn now(world: &World) -> f64 {
 }
 
 /// Запущенные правила (`QueryActiveRules`).
-pub(super) fn active_rules(world: &mut World) -> Vec<Entity> {
+pub(crate) fn active_rules(world: &mut World) -> Vec<Entity> {
     let mut rules: Vec<Entity> = world
         .query_filtered::<Entity, (
             bevy_ecs::query::With<NukeopsRule>,

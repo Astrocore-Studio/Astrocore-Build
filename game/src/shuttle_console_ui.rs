@@ -111,9 +111,9 @@ struct RadarCanvas {
     rotate: bool,
 }
 
-/// Метка грида поверх радара.
+/// Метка поверх рисованной картинки (радар, карта станции).
 #[derive(Component)]
-struct RadarLabelNode;
+pub(crate) struct RadarLabelNode;
 
 /// Консоль, вокруг которой окно (`NavInterfaceState.Coordinates`): из состояния, иначе открытая.
 fn shown_console(world: &GameWorld, ui: &OpenUi, state: &NavUiState) -> GameEntity {
@@ -154,8 +154,6 @@ fn draw_radars(
     time: Res<Time>,
     mut since: Local<f32>,
 ) {
-    use bevy::asset::RenderAssetUsages;
-    use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
     *since += time.delta_secs();
     if *since < 0.2 {
         return;
@@ -169,47 +167,68 @@ fn draw_radars(
             canvas.rotate,
             RADAR_SIZE,
         );
-        let picture = Image::new(
-            Extent3d {
-                width: frame.size,
-                height: frame.size,
-                depth_or_array_layers: 1,
-            },
-            TextureDimension::D2,
-            frame.pixels,
-            TextureFormat::Rgba8UnormSrgb,
-            RenderAssetUsages::default(),
+        show_frame(
+            &mut commands,
+            &mut images,
+            &style,
+            (entity, image, children),
+            &labels,
+            frame,
         );
-        let existing = image.map(|node| node.image.clone());
-        match existing {
-            Some(handle) if images.contains(&handle) => {
-                let _ = images.insert(&handle, picture);
-            }
-            _ => {
-                let handle = images.add(picture);
-                commands.entity(entity).insert(ImageNode::new(handle));
-            }
+    }
+}
+
+/// Показать кадр в узле окна: картинка (тот же образ, если он уже есть) и метки поверх.
+pub(crate) fn show_frame(
+    commands: &mut Commands,
+    images: &mut Assets<Image>,
+    style: &UiStyle,
+    (entity, image, children): (Entity, Option<&ImageNode>, Option<&Children>),
+    labels: &Query<(), With<RadarLabelNode>>,
+    frame: crate::shuttles::radar::RadarFrame,
+) {
+    use bevy::asset::RenderAssetUsages;
+    use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+    let picture = Image::new(
+        Extent3d {
+            width: frame.size,
+            height: frame.size,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        frame.pixels,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::default(),
+    );
+    let existing = image.map(|node| node.image.clone());
+    match existing {
+        Some(handle) if images.contains(&handle) => {
+            let _ = images.insert(&handle, picture);
         }
-        for child in children.into_iter().flatten() {
-            if labels.get(*child).is_ok() {
-                commands.entity(*child).despawn();
-            }
+        _ => {
+            let handle = images.add(picture);
+            commands.entity(entity).insert(ImageNode::new(handle));
         }
-        for label in frame.labels {
-            let [r, g, b, a] = label.color;
-            commands.spawn((
-                ChildOf(entity),
-                RadarLabelNode,
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: Val::Px(label.x),
-                    top: Val::Px(label.y),
-                    ..default()
-                },
-                style.text(label.text, 11.0),
-                TextColor(Color::srgba_u8(r, g, b, a)),
-            ));
+    }
+    for child in children.into_iter().flatten() {
+        if labels.get(*child).is_ok() {
+            commands.entity(*child).despawn();
         }
+    }
+    for label in frame.labels {
+        let [r, g, b, a] = label.color;
+        commands.spawn((
+            ChildOf(entity),
+            RadarLabelNode,
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Px(label.x),
+                top: Val::Px(label.y),
+                ..default()
+            },
+            style.text(label.text, 11.0),
+            TextColor(Color::srgba_u8(r, g, b, a)),
+        ));
     }
 }
 

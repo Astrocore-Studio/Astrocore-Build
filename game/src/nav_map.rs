@@ -4,14 +4,20 @@
 //! `Content.Client/Pinpointer/ClientNavMapSystem.cs` SS14 @ 2f4a2aad.
 //!
 //! - [`components`] — карта, чанки, маяки на карте, стены и двери для карты;
+//! - [`geometry`] — что рисовать: пол, отрезки стен, прямоугольники шлюзов;
 //! - [`beacons`] — маяки: текст, вид, настройка, ближайший маяк словами;
 //! - [`server`] — сборка и обновление карты грида на сервере;
-//! - [`net`] — состояние карты для клиента.
+//! - [`net`] — состояние карты для клиента;
+//! - [`render`] — картинка карты;
+//! - [`station_map`] — карта станции: грид, смотрящие, карта оперативников.
 
 pub mod beacons;
 pub mod components;
+pub mod geometry;
 pub mod net;
+pub mod render;
 pub mod server;
+pub mod station_map;
 
 use astrocore_ecs::{EventWorldExt, RegistryWorldExt};
 use astrocore_net::NetRegistryWorldExt;
@@ -23,6 +29,9 @@ pub use beacons::{
     nearest_beacon_string, set_beacon_enabled, toggle_beacon,
 };
 pub use components::{NavMap, NavMapBeaconData, NavMapChunk, NavMapDoor, Wall};
+pub use station_map::{
+    NukeopsStationMap, STATION_MAP_UI_KEY, STATION_MAP_UI_KIND, StationMap, StationMapUser,
+};
 
 use crate::Side;
 
@@ -32,6 +41,10 @@ pub fn install(world: &mut World, side: Side) {
     world.register_data_component::<NavMapDoor>();
     world.register_data_component::<Wall>();
     world.register_net_component::<NavMap>();
+    world.register_data_component::<StationMap>();
+    world.register_net_component::<StationMap>();
+    world.register_data_component::<NukeopsStationMap>();
+    world.register_net_serde::<NavMapBeacon>();
     world.subscribe::<ConfigurableNavMapBeacon, crate::examine::Examined>(
         |world, entity, event| {
             if !event.is_in_details_range {
@@ -55,6 +68,7 @@ pub fn install(world: &mut World, side: Side) {
         },
     );
     server::install(world);
+    station_map::install(world);
 }
 
 #[cfg(test)]
