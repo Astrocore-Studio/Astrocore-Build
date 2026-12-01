@@ -69,7 +69,7 @@ fn station_news_mut(
 }
 
 /// Можно ли пользоваться консолью (`CanUse`).
-fn can_use(world: &World, user: Entity, console: Entity) -> bool {
+fn can_use(world: &mut World, user: Entity, console: Entity) -> bool {
     crate::access::is_allowed(world, user, console)
 }
 

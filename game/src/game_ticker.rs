@@ -198,6 +198,13 @@ fn set_run_level(world: &mut World, level: GameRunLevel) {
 }
 
 /// Длительность раунда (`RoundDuration`).
+/// Когда начался раунд (`RoundStartTimeSpan`).
+pub fn round_start_time(world: &World) -> Duration {
+    world
+        .get_resource::<GameTicker>()
+        .map_or(Duration::ZERO, |t| t.round_started_at)
+}
+
 pub fn round_duration(world: &World) -> Duration {
     let Some(ticker) = world.get_resource::<GameTicker>() else {
         return Duration::ZERO;

@@ -40,6 +40,30 @@ const PROTOTYPES: &str = r#"
     programName: nano-task-program-name
   - type: NanoTaskCartridge
 - type: entity
+  id: NetProbeCartridge
+  components:
+  - type: Cartridge
+    programName: net-probe-program-name
+  - type: NetProbeCartridge
+- type: entity
+  id: LogProbeCartridge
+  components:
+  - type: Cartridge
+    programName: log-probe-program-name
+  - type: LogProbeCartridge
+- type: entity
+  id: PaperAccessLogs
+  components:
+  - type: Paper
+- type: entity
+  id: TestDevice
+  name: device
+  components:
+  - type: DeviceNetwork
+    deviceNetId: Wired
+    receiveFrequency: 1280
+  - type: AccessReader
+- type: entity
   id: PaperNanoTaskItem
   components:
   - type: Paper
@@ -276,4 +300,92 @@ fn a_printed_nano_task_goes_back_into_the_pda() {
     assert!(event.handled);
     let comp = world.get::<NanoTaskCartridge>(program).unwrap();
     assert_eq!(comp.tasks[0].data.description, "cake");
+}
+
+fn click(world: &mut World, pda: Entity, target: Entity) {
+    let mut event = crate::interaction::AfterInteract {
+        user: pda,
+        used: pda,
+        target: Some(target),
+        click: astrocore_map::MapCoordinates::new(astrocore_map::MapId(0), Default::default()),
+        can_reach: true,
+        handled: false,
+    };
+    world.raise(pda, &mut event);
+}
+
+#[test]
+fn the_net_probe_saves_each_device_once() {
+    let (
+        Scene {
+            mut world, grid, ..
+        },
+        pda,
+    ) = setup();
+    assert!(install_program(&mut world, pda, "NetProbeCartridge", true));
+    let program = program_with::<NetProbeCartridge>(&world, pda).unwrap();
+    let device = spawn_at(&mut world, "TestDevice", grid, 2, 2);
+    click(&mut world, pda, device);
+    click(&mut world, pda, device);
+    let probed = world
+        .get::<NetProbeCartridge>(program)
+        .unwrap()
+        .probed_devices
+        .clone();
+    assert_eq!(probed.len(), 1);
+    assert_eq!(probed[0].name, "device");
+    assert_eq!(probed[0].frequency, "128.0");
+    assert_eq!(probed[0].net_id, "Wired");
+    assert_eq!(
+        probed[0].address,
+        crate::device_network::address_of(&world, device)
+    );
+}
+
+#[test]
+fn the_log_probe_pulls_newest_first_and_prints() {
+    let (
+        Scene {
+            mut world, grid, ..
+        },
+        pda,
+    ) = setup();
+    assert!(install_program(&mut world, pda, "LogProbeCartridge", true));
+    let program = program_with::<LogProbeCartridge>(&world, pda).unwrap();
+    let device = spawn_at(&mut world, "TestDevice", grid, 2, 2);
+    // Без снятого журнала печатать нечего.
+    let mut print = CartridgeMessage {
+        loader: pda,
+        actor: pda,
+        message: LogProbePrintMessage,
+    };
+    world.raise(program, &mut print);
+    for name in ["Al", "Bo"] {
+        crate::access::log_access_named(
+            &mut world,
+            device,
+            name,
+            Some(std::time::Duration::from_secs(61)),
+            false,
+        );
+    }
+    click(&mut world, pda, device);
+    let comp = world.get::<LogProbeCartridge>(program).unwrap().clone();
+    assert_eq!(comp.entity_name, "device");
+    let names: Vec<&str> = comp
+        .pulled_access_logs
+        .iter()
+        .map(|l| l.accessor.as_str())
+        .collect();
+    assert_eq!(names, ["Bo", "Al"]);
+    world.raise(program, &mut print);
+    let papers: Vec<Entity> = world
+        .query_filtered::<Entity, bevy_ecs::query::With<crate::paper::Paper>>()
+        .iter(&world)
+        .collect();
+    assert_eq!(papers.len(), 1);
+    assert_eq!(
+        crate::labels::label_text(&world, papers[0]).as_deref(),
+        Some("device")
+    );
 }

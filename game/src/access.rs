@@ -7,8 +7,12 @@
 //! вставленная карта. Считыватель пускает, если хотя бы один набор его уровней целиком есть у
 //! действующего, а запрещённых уровней нет. Ключи записей станции — с записями (фаза 6).
 //! Взломщик доступа (`EmagType::Access`) стирает уровни считывателя с
-//! `breakOnAccessBreaker` — после этого считыватель пускает всех. Нет пока: журнала
-//! доступа (`AccessLog`).
+//! `breakOnAccessBreaker` — после этого считыватель пускает всех (и журнал стирается).
+//! Журнал доступа (`AccessLog`, `LogAccess`): каждый пропуск записывается — время от начала
+//! раунда и «имя (должность)» по ID-карте (карта с `bypassLogging` не называет),
+//! иначе полный номер (`NameIdentifier`), иначе «неизвестно»; не больше `accessLogLimit`
+//! записей, старые уходят; не пишется у остановленной сущности, при выключенном журнале
+//! (провод LOG) и для действующего с тегом `PreventAccessLogging`.
 
 use std::collections::{BTreeSet, HashSet};
 
@@ -59,10 +63,32 @@ pub struct AccessReader {
     pub container_access_provider: Option<String>,
     #[serde(default = "yes")]
     pub break_on_access_breaker: bool,
-    /// Журнал доступа отключён (`LoggingDisabled`); сам журнал — с записями станции.
+    /// Журнал доступа отключён (`LoggingDisabled`, провод LOG).
     #[serde(default)]
     pub logging_disabled: bool,
+    /// Журнал пропусков (`AccessLog`), старые — первыми.
+    #[serde(default)]
+    pub access_log: std::collections::VecDeque<AccessRecord>,
+    /// Сколько записей хранит журнал (`AccessLogLimit`).
+    #[serde(default = "access_log_limit")]
+    pub access_log_limit: usize,
 }
+
+fn access_log_limit() -> usize {
+    20
+}
+
+/// Запись журнала доступа (`AccessRecord`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct AccessRecord {
+    /// Время от начала раунда.
+    pub access_time: std::time::Duration,
+    pub accessor: String,
+}
+
+/// Тег действующего, чьи пропуски не пишутся (`PreventAccessLoggingTag`).
+const PREVENT_ACCESS_LOGGING_TAG: &str = "PreventAccessLogging";
 
 /// ID-карта (`IdCardComponent`).
 #[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -184,7 +210,19 @@ pub fn find_id_card(world: &World, user: Entity) -> Option<Entity> {
 
 /// «Имя (Должность)» по ID-карте (`GetIdentityShortInfo`, `ExtractFullTitle`).
 pub fn identity_short_info(world: &World, user: Entity) -> Option<String> {
+    identity_short_info_for(world, user, false)
+}
+
+/// То же для журнала доступа (`RequestForAccessLogging`): карта с `bypassLogging` молчит.
+pub fn identity_short_info_for(
+    world: &World,
+    user: Entity,
+    for_access_logging: bool,
+) -> Option<String> {
     let card = world.get::<IdCard>(find_id_card(world, user)?)?;
+    if for_access_logging && card.bypass_logging {
+        return None;
+    }
     let job = card.job_title.clone().unwrap_or_default();
     let job: String = job
         .split(' ')
@@ -255,8 +293,9 @@ fn reader_allows(
         })
 }
 
-/// Пускает ли сущность действующего (`IsAllowed`). Без считывателя — пускает.
-pub fn is_allowed(world: &World, user: Entity, target: Entity) -> bool {
+/// Пускает ли сущность действующего (`IsAllowed`). Без считывателя — пускает; пропуск
+/// пишется в журнал считывателя.
+pub fn is_allowed(world: &mut World, user: Entity, target: Entity) -> bool {
     let Some(reader) = world.get::<AccessReader>(target) else {
         return true;
     };
@@ -264,7 +303,65 @@ pub fn is_allowed(world: &World, user: Entity, target: Entity) -> bool {
         return true;
     }
     let tags = access_tags(world, user);
-    reader_allows(world, &tags, target, reader)
+    if !reader_allows(world, &tags, target, reader) {
+        return false;
+    }
+    use crate::tag::TagWorldExt;
+    if !world.has_tag(user, PREVENT_ACCESS_LOGGING_TAG) {
+        log_access(world, target, user);
+    }
+    true
+}
+
+/// Записать пропуск действующего (`LogAccess`).
+pub fn log_access(world: &mut World, reader: Entity, accessor: Entity) {
+    if world.get::<Paused>(reader).is_some()
+        || world
+            .get::<AccessReader>(reader)
+            .is_none_or(|r| r.logging_disabled)
+    {
+        return;
+    }
+    let name = world
+        .get::<crate::name_identifier::NameIdentifier>(accessor)
+        .map(|n| n.full_identifier.clone());
+    let name = identity_short_info_for(world, accessor, true)
+        .or(name)
+        .unwrap_or_else(|| crate::examine::loc(world, "access-reader-unknown-id", &[]));
+    log_access_named(world, reader, &name, None, false);
+}
+
+/// Записать пропуск под именем (`LogAccess` с именем); `force` — без проверок и предела.
+pub fn log_access_named(
+    world: &mut World,
+    reader: Entity,
+    name: &str,
+    access_time: Option<std::time::Duration>,
+    force: bool,
+) {
+    let paused = world.get::<Paused>(reader).is_some();
+    let station_time = access_time.unwrap_or_else(|| {
+        let now = world
+            .get_resource::<astrocore_ecs::GameTime>()
+            .map(astrocore_ecs::GameTime::cur_time)
+            .unwrap_or_default();
+        now.saturating_sub(crate::game_ticker::round_start_time(world))
+    });
+    let Some(mut comp) = world.get_mut::<AccessReader>(reader) else {
+        return;
+    };
+    if !force {
+        if paused || comp.logging_disabled {
+            return;
+        }
+        if comp.access_log.len() >= comp.access_log_limit {
+            comp.access_log.pop_front();
+        }
+    }
+    comp.access_log.push_back(AccessRecord {
+        access_time: station_time,
+        accessor: name.to_owned(),
+    });
 }
 
 /// Считыватель, решающий за сущность (`GetMainAccessReader`): свой или первый считыватель в
@@ -310,6 +407,7 @@ fn on_emagged(world: &mut World, entity: Entity, event: &mut GotEmagged) {
     event.repeatable = true;
     event.handled = true;
     reader.access_lists.clear();
+    reader.access_log.clear();
 }
 
 /// Все уровни доступа из прототипов `accessLevel`.

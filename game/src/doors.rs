@@ -954,7 +954,7 @@ pub fn colliding(world: &World, entity: Entity, allow_machine_layer: bool) -> Ve
 }
 
 /// Есть ли у действующего доступ (`HasAccess`). Без действующего — есть.
-pub fn has_access(world: &World, entity: Entity, user: Option<Entity>) -> bool {
+pub fn has_access(world: &mut World, entity: Entity, user: Option<Entity>) -> bool {
     let Some(user) = user else {
         return true;
     };

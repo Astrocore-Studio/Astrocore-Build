@@ -1,4 +1,5 @@
-//! Программы КПК: заметки, манифест экипажа, MedTek, список разыскиваемых, новости, NanoTask. Загрузчик — `cartridge_loader.rs`,
+//! Программы КПК: заметки, манифест экипажа, MedTek, список разыскиваемых, новости, NanoTask,
+//! сетевой и журнальный зонды. Загрузчик — `cartridge_loader.rs`,
 //! фрагменты окон — `cartridges_ui.rs`. Образец — `Content.Shared/CartridgeLoader/Cartridges`,
 //! `Content.Server/CartridgeLoader/Cartridges` SS14 @ 2f4a2aad.
 //!
@@ -7,14 +8,17 @@
 //! - [`med_tek`] — медсканер в КПК;
 //! - [`wanted_list`] — список разыскиваемых;
 //! - [`news_reader`] — читалка новостей станции;
-//! - [`nano_task`] — задачи с распечаткой.
+//! - [`nano_task`] — задачи с распечаткой;
+//! - [`net_probe`] — адреса устройств сети;
+//! - [`log_probe`] — журналы доступа считывателей.
 //!
-//! Нет пока: сетевых зондов (NetProbe,
-//! LogProbe), навигатора (AstroNav — вместе с GPS).
+//! Нет пока: навигатора (AstroNav — вместе с GPS).
 
 pub mod crew_manifest;
+pub mod log_probe;
 pub mod med_tek;
 pub mod nano_task;
+pub mod net_probe;
 pub mod news_reader;
 pub mod notekeeper;
 pub mod wanted_list;
@@ -24,11 +28,13 @@ use astrocore_ecs::RegistryWorldExt;
 use bevy_ecs::world::World;
 
 pub use crew_manifest::{CrewManifestCartridge, CrewManifestUiState};
+pub use log_probe::{LogProbeCartridge, LogProbePrintMessage, LogProbeUiState, PulledAccessLog};
 pub use med_tek::MedTekCartridge;
 pub use nano_task::{
     NanoTaskCartridge, NanoTaskItem, NanoTaskItemAndId, NanoTaskPrinted, NanoTaskPriority,
     NanoTaskUiMessage, NanoTaskUiState,
 };
+pub use net_probe::{NetProbeCartridge, NetProbeUiState, ProbedNetworkDevice};
 pub use news_reader::{
     NewsReaderCartridge, NewsReaderUiAction, NewsReaderUiMessage, NewsReaderUiState,
 };
@@ -47,6 +53,8 @@ pub fn install(world: &mut World, side: Side) {
     world.register_data_component::<NewsReaderCartridge>();
     world.register_data_component::<NanoTaskCartridge>();
     world.register_data_component::<NanoTaskPrinted>();
+    world.register_data_component::<NetProbeCartridge>();
+    world.register_data_component::<LogProbeCartridge>();
     world.register_cvar(&crew_manifest::CREW_MANIFEST_UNSECURE);
     if !side.is_server() {
         return;
@@ -57,6 +65,8 @@ pub fn install(world: &mut World, side: Side) {
     wanted_list::install(world);
     news_reader::install(world);
     nano_task::install(world);
+    net_probe::install(world);
+    log_probe::install(world);
 }
 
 #[cfg(test)]

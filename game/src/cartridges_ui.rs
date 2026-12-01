@@ -2,10 +2,12 @@
 //! манифест экипажа (станция, строки «имя — должность»), список разыскиваемых (каждый
 //! человек — сведения, статус и история), новости (заголовок, «◀ n/m ▶», переключатель
 //! уведомлений, текст, время и автор), NanoTask (задачи по важности, «изменить»,
-//! «сделано», редактор задачи). Образец — `NotekeeperUi`, `NotekeeperUiFragment`,
+//! «сделано», редактор задачи), NetProbe (таблица устройств), LogProbe (устройство, журнал,
+//! «напечатать»). Образец — `NotekeeperUi`, `NotekeeperUiFragment`,
 //! `CrewManifestUi`, `CrewManifestUiFragment`, `WantedListUi`, `WantedListUiFragment`,
 //! `NewsReaderUi`, `NewsReaderUiFragment`, `NanoTaskUi`, `NanoTaskUiFragment`,
-//! `NanoTaskItemControl`, `NanoTaskItemPopup` клиента SS14 @ 2f4a2aad.
+//! `NanoTaskItemControl`, `NanoTaskItemPopup`, `NetProbeUi`, `NetProbeUiFragment`,
+//! `LogProbeUi`, `LogProbeUiFragment` клиента SS14 @ 2f4a2aad.
 //!
 //! Отличия: манифест — простым списком, без разбивки по отделам и значков должностей;
 //! разыскиваемые — все сразу, без выбора человека из списка и без поиска; текст статьи —
@@ -18,9 +20,10 @@ use bevy_ecs::world::World as GameWorld;
 
 use crate::cartridge_loader_ui::{FragmentContext, ProgramFragments};
 use crate::cartridges::{
-    CrewManifestUiState, NanoTaskItem, NanoTaskItemAndId, NanoTaskPriority, NanoTaskUiMessage,
-    NanoTaskUiState, NewsReaderUiAction, NewsReaderUiMessage, NewsReaderUiState,
-    NotekeeperUiAction, NotekeeperUiMessage, NotekeeperUiState, WantedListUiState, WantedRecord,
+    CrewManifestUiState, LogProbePrintMessage, LogProbeUiState, NanoTaskItem, NanoTaskItemAndId,
+    NanoTaskPriority, NanoTaskUiMessage, NanoTaskUiState, NetProbeUiState, NewsReaderUiAction,
+    NewsReaderUiMessage, NewsReaderUiState, NotekeeperUiAction, NotekeeperUiMessage,
+    NotekeeperUiState, WantedListUiState, WantedRecord,
 };
 use crate::examine::loc;
 
@@ -614,6 +617,91 @@ fn nano_task(
     );
 }
 
+/// Строки таблицы: заголовок и ряды, разделённые « | ».
+fn table(
+    commands: &mut Commands,
+    parent: Entity,
+    style: &UiStyle,
+    header: &[String],
+    rows: Vec<Vec<String>>,
+) {
+    spawn_label(commands, parent, style, &header.join(" | "));
+    for row in rows {
+        spawn_label(commands, parent, style, &row.join(" | "));
+    }
+}
+
+fn net_probe(
+    commands: &mut Commands,
+    parent: Entity,
+    context: &FragmentContext,
+    world: &GameWorld,
+    style: &UiStyle,
+) {
+    let state = context.state::<NetProbeUiState>().unwrap_or_default();
+    let header = [
+        "net-probe-label-name",
+        "net-probe-label-address",
+        "net-probe-label-frequency",
+        "net-probe-label-network",
+    ]
+    .map(|key| loc(world, key, &[]));
+    let rows = state
+        .probed_devices
+        .into_iter()
+        .map(|d| vec![d.name, d.address, d.frequency, d.net_id])
+        .collect();
+    table(commands, parent, style, &header, rows);
+}
+
+/// Ряды журнала: номер, время до секунды, кто прошёл (`AddAccessLog`).
+pub fn log_probe_rows(state: &LogProbeUiState) -> Vec<Vec<String>> {
+    state
+        .pulled_logs
+        .iter()
+        .enumerate()
+        .map(|(index, log)| {
+            vec![
+                (index + 1).to_string(),
+                crate::cartridges::log_probe::time_span_text(std::time::Duration::from_secs(
+                    log.time.as_secs(),
+                )),
+                log.accessor.clone(),
+            ]
+        })
+        .collect()
+}
+
+fn log_probe(
+    commands: &mut Commands,
+    parent: Entity,
+    context: &FragmentContext,
+    world: &GameWorld,
+    style: &UiStyle,
+) {
+    let state = context.state::<LogProbeUiState>().unwrap_or_default();
+    spawn_label(commands, parent, style, &state.entity_name);
+    let print = loc(world, "log-probe-print-button", &[]);
+    if state.entity_name.is_empty() {
+        spawn_label(commands, parent, style, &print);
+    } else {
+        spawn_button(
+            commands,
+            parent,
+            style,
+            &print,
+            context.send(LogProbePrintMessage),
+        );
+    }
+    let header = [
+        "log-probe-label-number",
+        "log-probe-label-time",
+        "log-probe-label-accessor",
+    ]
+    .map(|key| loc(world, key, &[]));
+    table(commands, parent, style, &header, log_probe_rows(&state));
+}
+
 /// Фрагменты программ КПК.
 pub struct CartridgesUiPlugin;
 
@@ -627,6 +715,8 @@ impl Plugin for CartridgesUiPlugin {
         fragments.register("WantedListUi", wanted_list);
         fragments.register("NewsReaderUi", news_reader);
         fragments.register("NanoTaskUi", nano_task);
+        fragments.register("NetProbeUi", net_probe);
+        fragments.register("LogProbeUi", log_probe);
     }
 }
 
@@ -725,5 +815,24 @@ mod tests {
         let item = make_task(&"x".repeat(40), "Cargo", NanoTaskPriority::High);
         assert_eq!(item.description.len(), 30);
         assert!(item.validate());
+    }
+
+    #[test]
+    fn log_probe_rows_are_numbered_with_whole_seconds() {
+        let state = LogProbeUiState {
+            entity_name: "door".into(),
+            pulled_logs: vec![crate::cartridges::PulledAccessLog {
+                time: std::time::Duration::from_millis(90_061_700),
+                accessor: "Bob".into(),
+            }],
+        };
+        assert_eq!(
+            log_probe_rows(&state),
+            vec![vec![
+                "1".to_owned(),
+                "1.01:01:01".to_owned(),
+                "Bob".to_owned()
+            ]]
+        );
     }
 }

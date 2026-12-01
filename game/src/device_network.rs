@@ -267,6 +267,41 @@ pub fn address_string(address: i32) -> String {
     format!("{:04X}-{:04X}", bits >> 16, bits & 0xFFFF)
 }
 
+/// Частота строкой (`FrequencyToString`, `DeviceFrequency.ToString`): последняя цифра —
+/// после точки, у двузначных и короче — «.0» в конце; без частоты — пусто.
+pub fn frequency_to_string(frequency: Option<u32>) -> String {
+    let Some(frequency) = frequency else {
+        return String::new();
+    };
+    let result = (frequency as u16).to_string();
+    if result.len() <= 2 {
+        return format!("{result}.0");
+    }
+    let (head, tail) = result.split_at(result.len() - 1);
+    format!("{head}.{tail}")
+}
+
+/// Имя сети (`DeviceNetIdToLocalizedName`): известная — по строке `device-net-id-…`, иначе
+/// число.
+pub fn net_id_to_localized_name(world: &World, id: DeviceNetId) -> String {
+    let name = id.name();
+    if name.parse::<i32>().is_ok() {
+        return name;
+    }
+    let mut kebab = String::new();
+    for (i, c) in name.chars().enumerate() {
+        if c.is_uppercase() && i > 0 {
+            kebab.push('-');
+        }
+        kebab.extend(c.to_lowercase());
+    }
+    let key = format!("device-net-id-{kebab}");
+    world
+        .get_resource::<astrocore_loc::Loc>()
+        .and_then(|loc| loc.try_get(&key, &[]))
+        .unwrap_or(name)
+}
+
 /// Адрес с префиксом (`GetAddressFromId`).
 pub fn address_of(world: &World, entity: Entity) -> String {
     let Some(device) = world.get::<DeviceNetwork>(entity) else {

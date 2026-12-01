@@ -79,13 +79,13 @@ fn cards_in_hand_and_in_pda_open_doors() {
     let grid = station(&mut world);
     let user = human(&mut world, grid);
     let door = spawn_at(&mut world, "EngineeringDoor", grid, 2, 1);
-    assert!(!is_allowed(&world, user, door));
+    assert!(!is_allowed(&mut world, user, door));
 
     let pda = spawn_at(&mut world, "EngineerPDA", grid, 1, 1);
     // Стартовая карта уже в КПК.
     assert!(slot_item(&world, pda, PDA_ID_SLOT).is_some());
     assert!(world.try_pickup(user, pda, None, false));
-    assert!(is_allowed(&world, user, door));
+    assert!(is_allowed(&mut world, user, door));
 
     // Группа AllAccess разворачивается в уровни.
     let captain = spawn_at(&mut world, "CaptainIDCard", grid, 3, 3);
@@ -94,5 +94,49 @@ fn cards_in_hand_and_in_pda_open_doors() {
         ["Engineering", "Security"].map(String::from).into()
     );
     let either = spawn_at(&mut world, "SecurityOrEngineering", grid, 2, 2);
-    assert!(is_allowed(&world, user, either));
+    assert!(is_allowed(&mut world, user, either));
+}
+
+#[test]
+fn passes_are_logged_up_to_the_limit() {
+    let mut world = world_with(PROTOTYPES);
+    let grid = station(&mut world);
+    let user = human(&mut world, grid);
+    let door = spawn_at(&mut world, "SecurityOrEngineering", grid, 2, 1);
+    // Отказ не пишется.
+    assert!(!is_allowed(&mut world, user, door));
+    assert!(
+        world
+            .get::<AccessReader>(door)
+            .unwrap()
+            .access_log
+            .is_empty()
+    );
+    let card = spawn_at(&mut world, "EngineeringIDCard", grid, 1, 1);
+    assert!(world.try_pickup(user, card, None, false));
+    world
+        .get_mut::<AccessReader>(door)
+        .unwrap()
+        .access_log_limit = 2;
+    for _ in 0..3 {
+        assert!(is_allowed(&mut world, user, door));
+    }
+    let log = world.get::<AccessReader>(door).unwrap().access_log.clone();
+    assert_eq!(log.len(), 2);
+    assert_eq!(log[0].accessor, "Urist ()");
+    // Карта с `bypassLogging` не называет владельца.
+    world.get_mut::<IdCard>(card).unwrap().bypass_logging = true;
+    assert!(is_allowed(&mut world, user, door));
+    let log = world.get::<AccessReader>(door).unwrap().access_log.clone();
+    assert_eq!(log[1].accessor, "access-reader-unknown-id");
+    // Провод LOG выключил журнал.
+    world
+        .get_mut::<AccessReader>(door)
+        .unwrap()
+        .logging_disabled = true;
+    assert!(is_allowed(&mut world, user, door));
+    assert_eq!(
+        world.get::<AccessReader>(door).unwrap().access_log[1].accessor,
+        "access-reader-unknown-id"
+    );
 }

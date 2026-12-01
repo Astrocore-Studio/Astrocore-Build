@@ -166,7 +166,7 @@ pub fn can_announce(world: &World, console: Entity) -> bool {
 }
 
 /// Пускает ли консоль (`CanUse`).
-fn can_use(world: &World, user: Entity, console: Entity) -> bool {
+fn can_use(world: &mut World, user: Entity, console: Entity) -> bool {
     access::is_allowed(world, user, console)
 }
 
