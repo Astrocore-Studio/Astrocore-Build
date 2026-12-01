@@ -268,6 +268,7 @@ pub mod xeno_artifact;
 pub mod xeno_effects;
 pub mod xeno_equipment;
 pub mod xeno_triggers;
+pub mod zombies;
 
 #[cfg(test)]
 pub(crate) mod testing;
@@ -604,6 +605,7 @@ pub fn install_content(world: &mut World, side: Side) {
     uplink::install(world, side);
     mindshield::install(world, side);
     revolution::install(world, side);
+    zombies::install(world, side);
     traitor::install(world, side);
     ghost::install(world, side);
     ghost_roles::install(world, side);

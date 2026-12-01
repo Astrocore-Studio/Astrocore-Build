@@ -317,6 +317,46 @@ pub fn apply_organ_profile(world: &mut World, body: Entity, data: OrganProfileDa
     }
 }
 
+/// Профили органов тела по категориям (`TryGatherMarkingsData`: профили).
+pub fn organ_profiles(world: &World, body: Entity) -> BTreeMap<String, OrganProfileData> {
+    world
+        .organs(body)
+        .into_iter()
+        .filter_map(|organ| {
+            let category = world.get::<Organ>(organ)?.category.clone()?;
+            let profile = world.get::<VisualOrgan>(organ)?.profile;
+            Some((category, profile))
+        })
+        .collect()
+}
+
+/// Профили органам по категориям (`ApplyProfiles`).
+pub fn apply_organ_profiles(
+    world: &mut World,
+    body: Entity,
+    profiles: &BTreeMap<String, OrganProfileData>,
+) {
+    for organ in world.organs(body) {
+        let Some(data) = world
+            .get::<Organ>(organ)
+            .and_then(|o| o.category.as_ref())
+            .and_then(|c| profiles.get(c))
+            .copied()
+        else {
+            continue;
+        };
+        let Some(mut visual) = world.get_mut::<VisualOrgan>(organ) else {
+            continue;
+        };
+        visual.profile = data;
+        visual.data.color = Some(if visual.layer == EYES_LAYER {
+            data.eye_color
+        } else {
+            data.skin_color
+        });
+    }
+}
+
 pub(crate) fn install(world: &mut World, side: crate::Side) {
     world.register_data_component::<Body>();
     world.register_data_component::<Organ>();
