@@ -134,3 +134,32 @@ fn med_tek_makes_the_pda_a_health_analyzer_while_installed() {
             .is_none()
     );
 }
+
+#[test]
+fn the_wanted_list_has_people_with_a_status_or_history() {
+    let (
+        Scene {
+            mut world, station, ..
+        },
+        _,
+    ) = setup();
+    add_person(&mut world, station, None, "Al", "Captain");
+    add_person(&mut world, station, None, "Bob", "SecurityOfficer");
+    assert!(wanted_list::wanted_records(&mut world, station).is_empty());
+    let records = crate::station_records::records_of_type::<
+        crate::station_records::GeneralStationRecord,
+    >(&mut world, station);
+    let bob = records.iter().find(|(_, r)| r.name == "Bob").unwrap().0;
+    let key = crate::station_records::StationRecordKey { id: bob, station };
+    crate::criminal_records::try_change_status(
+        &mut world,
+        key,
+        crate::criminal_records::SecurityStatus::Wanted,
+        Some("theft".into()),
+        None,
+    );
+    let wanted = wanted_list::wanted_records(&mut world, station);
+    assert_eq!(wanted.len(), 1);
+    assert_eq!(wanted[0].target_info.name, "Bob");
+    assert_eq!(wanted[0].reason.as_deref(), Some("theft"));
+}

@@ -7,8 +7,7 @@
 //! `CriminalRecordsConsoleComponent`, `CriminalRecordsUi`, `SecurityStatus` SS14 @ 2f4a2aad.
 //!
 //! Нет пока: значков статуса над людьми (`CriminalRecordComponent`, `SetCriminalIcon`: нужны
-//! значки статуса и очки СБ), списка разыскиваемых в КПК (`WantedListCartridge`), взлома
-//! консоли (`CriminalRecordsHacker`). Имя для журнала — имя сущности (`Identity` нет). Как
+//! значки статуса и очки СБ), взлома консоли (`CriminalRecordsHacker`). Имя для журнала — имя сущности (`Identity` нет). Как
 //! в SS14, открытое окно консоли не обновляется от изменений с других консолей.
 
 use astrocore_ecs::{EventWorldExt, RegistryWorldExt};
