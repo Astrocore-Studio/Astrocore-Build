@@ -106,6 +106,24 @@ pub struct Pda {
     /// Стартовая карта.
     #[serde(rename = "id")]
     pub id_card: Option<String>,
+    /// Вставленная карта (`ContainedId`).
+    #[serde(skip)]
+    pub contained_id: Option<Entity>,
+    #[serde(skip)]
+    pub flashlight_on: bool,
+    /// Имя владельца (`OwnerName`).
+    #[serde(skip)]
+    pub owner_name: Option<String>,
+    /// Персонаж-владелец (`PdaOwner`).
+    #[serde(skip)]
+    pub pda_owner: Option<Entity>,
+    #[serde(skip)]
+    pub station_name: Option<String>,
+    #[serde(skip)]
+    pub station_alert_level: Option<String>,
+    /// Цвет уровня тревоги, `#RRGGBB`.
+    #[serde(skip)]
+    pub station_alert_color: Option<String>,
 }
 
 /// Уровни группы доступа (`AccessGroupPrototype.Tags`).

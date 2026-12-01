@@ -360,6 +360,20 @@ pub fn alert_level_instructions(world: &World, level: &AlertLevelPrototype) -> S
     )
 }
 
+/// Имя и указания уровня (`AlertLevelData(level)`); нет уровня — заглушки.
+pub fn alert_level_data(world: &World, level: Option<&str>) -> (String, String) {
+    match level.and_then(|l| alert_level_prototype(world, l)) {
+        Some(proto) => (
+            loc(world, &proto.name, &[]),
+            alert_level_instructions(world, &proto),
+        ),
+        None => (
+            loc(world, FALLBACK_NAME, &[]),
+            loc(world, FALLBACK_INSTRUCTIONS, &[]),
+        ),
+    }
+}
+
 /// Имя уровня станции (`AlertLevelName(station)`): как в SS14 — уровня по умолчанию.
 pub fn station_alert_level_name(world: &World, station: Entity) -> String {
     world

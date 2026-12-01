@@ -170,6 +170,7 @@ pub mod openable;
 pub mod ordered;
 pub mod paper;
 pub mod particle_accelerator;
+pub mod pda;
 pub mod pipes;
 pub mod placeable;
 pub mod placement;
@@ -380,6 +381,8 @@ pub mod overlays;
 #[cfg(feature = "client")]
 pub mod paper_ui;
 #[cfg(feature = "client")]
+pub mod pda_ui;
+#[cfg(feature = "client")]
 pub mod plant_view;
 #[cfg(feature = "client")]
 pub mod power_ui;
@@ -588,6 +591,7 @@ pub fn install_content(world: &mut World, side: Side) {
     antag_selection::install(world, side);
     codewords::install(world, side);
     store::install(world, side);
+    pda::install(world, side);
     traitor::install(world, side);
     ghost::install(world, side);
     ghost_roles::install(world, side);

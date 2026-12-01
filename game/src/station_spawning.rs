@@ -517,6 +517,13 @@ pub fn set_id_card_data(
         id.job_prototype = Some(job.to_owned());
     }
     update_id_card_name(world, card);
+    // Владелец КПК в слоте `id` (`SetOwner`).
+    if let Some(pda) = world
+        .slot_entity(entity, "id")
+        .filter(|p| world.get::<crate::access::Pda>(*p).is_some())
+    {
+        crate::pda::set_owner(world, pda, entity, name);
+    }
     let extended = station
         .and_then(|s| world.get::<StationJobs>(s))
         .is_some_and(|j| j.extended_access);
