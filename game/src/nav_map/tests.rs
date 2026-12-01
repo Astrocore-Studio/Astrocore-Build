@@ -182,7 +182,7 @@ fn the_rendered_map_shows_walls_and_beacon_labels() {
         range: 8.0,
         ..Default::default()
     };
-    let frame = render::render_nav_map(&world, grid, 64, &view, None, false);
+    let frame = render::render_nav_map(&world, grid, 64, &view, None, &[], false);
     // Середина карты — середина 16×16 клеток: (8, 8); стена у самого центра картинки.
     assert_eq!(frame.pixel(32, 32), [102, 217, 102, 255]);
     assert_eq!(frame.labels.len(), 1);

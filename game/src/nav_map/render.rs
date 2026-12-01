@@ -1,12 +1,14 @@
 //! Картинка навигационной карты: пол цветом пола, стены и шлюзы линиями цвета стен,
-//! мигающая точка своего места (голубая), маяки — надписи их цветом на тёмной подложке.
+//! мигающая точка своего места (голубая), отметки отслеживаемых, маяки — надписи их цветом
+//! на тёмной подложке.
 //! Масштаб — ширина картинки на двойную дальность обзора, центр — середина карты со
 //! сдвигом. Образец — `NavMapControl.Draw` (`ScalePosition`, `TrackedCoordinates`,
 //! маяки), `MapGridControl` (`MinimapScale`, дальности 8–128, по умолчанию 48) SS14
 //! @ 2f4a2aad.
 //!
 //! Отличие: картинка рисуется по пикселям (линии без сглаживания), надписи маяков —
-//! метками поверх неё; середина карты — середина клеток пола, а не центр масс грида.
+//! метками поверх неё; середина карты — середина клеток пола, а не центр масс грида;
+//! отметки — кружки, а не картинки.
 
 use astrocore_map::TransformWorldExt;
 use astrocore_math::Vec2;
@@ -30,6 +32,14 @@ const TILE_COLOR: [u8; 4] = [30, 67, 30, 255];
 const LABEL_BACKGROUND: [u8; 4] = [30, 67, 30, 230];
 /// Своё место (`Color.Cyan`).
 const CYAN: [u8; 4] = [0, 255, 255, 255];
+
+/// Отметка на карте (`NavMapBlip`): место на гриде карты, цвет, мигает ли.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NavMapBlip {
+    pub local: Vec2,
+    pub color: [u8; 4],
+    pub blinks: bool,
+}
 
 /// Как смотреть на карту: сдвиг от середины и дальность.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -67,14 +77,15 @@ fn bytes(color: &str) -> [u8; 4] {
     astrocore_math::Color::parse(color).map_or([255, 165, 0, 255], |c| c.to_bytes())
 }
 
-/// Нарисовать карту грида. `tracked` — сущность, место которой мигает, `lit` — горит ли
-/// сейчас мигающая точка.
+/// Нарисовать карту грида. `tracked` — сущность, место которой мигает, `blips` — отметки
+/// (`TrackedEntities`), `lit` — горят ли сейчас мигающие.
 pub fn render_nav_map(
     world: &World,
     grid: Entity,
     size: u32,
     view: &NavMapView,
     tracked: Option<Entity>,
+    blips: &[NavMapBlip],
     lit: bool,
 ) -> RadarFrame {
     let mut frame = RadarFrame::new(size);
@@ -120,6 +131,16 @@ pub fn render_nav_map(
         let local = grid_at.to_local(at.position) - offset;
         let position = to_screen(Vec2::new(local.x, -local.y));
         frame.circle(position, scale.sqrt() * 2.0, CYAN, Some(CYAN));
+    }
+    // Отметки.
+    for blip in blips {
+        if blip.blinks && !lit {
+            continue;
+        }
+        let local = blip.local - offset;
+        let position = to_screen(Vec2::new(local.x, -local.y));
+        let radius = scale.sqrt() * 1.5;
+        frame.circle(position, radius, blip.color, Some(blip.color));
     }
     // Маяки.
     if view.show_beacons {

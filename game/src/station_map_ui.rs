@@ -25,8 +25,8 @@ use bevy_ecs::world::World as GameWorld;
 
 use crate::examine::loc;
 use crate::nav_map::render::{
-    DEFAULT_DISPLAYED_RANGE, MAX_DISPLAYED_RANGE, MIN_DISPLAYED_RANGE, NavMapView, map_center,
-    render_nav_map,
+    DEFAULT_DISPLAYED_RANGE, MAX_DISPLAYED_RANGE, MIN_DISPLAYED_RANGE, NavMapBlip, NavMapView,
+    map_center, render_nav_map,
 };
 use crate::nav_map::{
     NAV_MAP_BEACON_UI_KEY, NavMap, NavMapBeacon, NavMapBeaconConfigure, NavMapBeaconData,
@@ -58,10 +58,11 @@ pub struct BeaconDraft(Option<(GameEntity, bool, String)>);
 
 /// Место карты в окне.
 #[derive(Component)]
-struct NavMapCanvas {
+pub(crate) struct NavMapCanvas {
     owner: GameEntity,
     grid: GameEntity,
     tracked: Option<GameEntity>,
+    blips: Vec<NavMapBlip>,
 }
 
 fn redraw(world: &mut GameWorld) {
@@ -77,7 +78,7 @@ fn view_of(world: &GameWorld, owner: GameEntity) -> NavMapView {
         .unwrap_or_default()
 }
 
-fn change_view(
+pub(crate) fn change_view(
     owner: GameEntity,
     change: impl Fn(&mut NavMapView) + Send + Sync + 'static,
 ) -> UiAction {
@@ -120,7 +121,7 @@ pub fn sorted_beacons(nav: &NavMap, filter: &str) -> Vec<NavMapBeaconData> {
     beacons
 }
 
-fn row(commands: &mut Commands, parent: Entity) -> Entity {
+pub(crate) fn row(commands: &mut Commands, parent: Entity) -> Entity {
     commands
         .spawn((
             ChildOf(parent),
@@ -133,18 +134,14 @@ fn row(commands: &mut Commands, parent: Entity) -> Entity {
         .id()
 }
 
-fn station_map_window(
+/// Кнопки вида карты: приближение, сдвиг, «по центру», «отделы».
+pub(crate) fn spawn_view_controls(
     commands: &mut Commands,
     content: Entity,
-    ui: &OpenUi,
     world: &GameWorld,
     style: &UiStyle,
+    owner: GameEntity,
 ) {
-    let owner = ui.entity;
-    let grid = map_grid(world, owner);
-    if let Some(grid) = grid {
-        spawn_label(commands, content, style, &world.entity_name(grid));
-    }
     let view = view_of(world, owner);
     let controls = row(commands, content);
     spawn_label(
@@ -216,13 +213,17 @@ fn station_map_window(
             .entity(beacons_button)
             .insert(BackgroundColor(SELECTED));
     }
-    let Some(grid) = grid else {
-        return;
-    };
-    let tracked = world
-        .get::<StationMap>(owner)
-        .is_some_and(|c| c.show_location)
-        .then_some(owner);
+}
+
+/// Место карты в окне: грид, мигающее своё место, отметки.
+pub(crate) fn spawn_map_canvas(
+    commands: &mut Commands,
+    content: Entity,
+    owner: GameEntity,
+    grid: GameEntity,
+    tracked: Option<GameEntity>,
+    blips: Vec<NavMapBlip>,
+) {
     commands.spawn((
         ChildOf(content),
         Node {
@@ -236,8 +237,32 @@ fn station_map_window(
             owner,
             grid,
             tracked,
+            blips,
         },
     ));
+}
+
+fn station_map_window(
+    commands: &mut Commands,
+    content: Entity,
+    ui: &OpenUi,
+    world: &GameWorld,
+    style: &UiStyle,
+) {
+    let owner = ui.entity;
+    let grid = map_grid(world, owner);
+    if let Some(grid) = grid {
+        spawn_label(commands, content, style, &world.entity_name(grid));
+    }
+    spawn_view_controls(commands, content, world, style, owner);
+    let Some(grid) = grid else {
+        return;
+    };
+    let tracked = world
+        .get::<StationMap>(owner)
+        .is_some_and(|c| c.show_location)
+        .then_some(owner);
+    spawn_map_canvas(commands, content, owner, grid, tracked, Vec::new());
     crate::text_field_ui::spawn_text_field_in(
         commands,
         content,
@@ -291,7 +316,15 @@ fn draw_maps(
     let lit = time.elapsed_secs() % 1.0 > 0.5;
     for (entity, canvas, image, children) in &canvases {
         let view = view_of(&game.0, canvas.owner);
-        let frame = render_nav_map(&game.0, canvas.grid, MAP_SIZE, &view, canvas.tracked, lit);
+        let frame = render_nav_map(
+            &game.0,
+            canvas.grid,
+            MAP_SIZE,
+            &view,
+            canvas.tracked,
+            &canvas.blips,
+            lit,
+        );
         show_frame(
             &mut commands,
             &mut images,

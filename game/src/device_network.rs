@@ -417,6 +417,14 @@ pub fn connect_device(world: &mut World, entity: Entity) -> bool {
     add_to_network(world, entity)
 }
 
+/// Есть ли адрес в сети (`IsAddressPresent`).
+pub fn is_address_present(world: &World, net_id: i32, address: i32) -> bool {
+    world
+        .get_resource::<DeviceNetworks>()
+        .and_then(|n| n.0.get(&net_id))
+        .is_some_and(|net| net.devices.contains_key(&address))
+}
+
 /// Отключить (`DisconnectDevice`).
 pub fn disconnect_device(world: &mut World, entity: Entity, prevent_auto_connect: bool) -> bool {
     if prevent_auto_connect && let Some(mut c) = world.get_mut::<DeviceNetwork>(entity) {

@@ -80,6 +80,7 @@ pub mod content;
 pub mod content_eye;
 pub mod conveyor;
 pub mod crew_manifest;
+pub mod crew_monitoring;
 pub mod criminal_records;
 pub mod crit_actions;
 pub mod cryo_pod;
@@ -277,6 +278,7 @@ pub mod sticky;
 pub mod storage;
 pub mod store;
 pub mod stun;
+pub mod suit_sensors;
 pub mod tag;
 pub mod teleport_action;
 pub mod temperature;
@@ -355,6 +357,8 @@ pub mod communications_ui;
 pub mod construction_ui;
 #[cfg(feature = "client")]
 pub mod content_eye_view;
+#[cfg(feature = "client")]
+pub mod crew_monitoring_ui;
 #[cfg(feature = "client")]
 pub mod cryo_pod_ui;
 #[cfg(feature = "client")]
@@ -672,6 +676,8 @@ pub fn install_content(world: &mut World, side: Side) {
     news::install(world, side);
     gps::install(world);
     nav_map::install(world, side);
+    suit_sensors::install(world, side);
+    crew_monitoring::install(world, side);
     crew_manifest::install(world, side);
     pda::install(world, side);
     uplink::install(world, side);
