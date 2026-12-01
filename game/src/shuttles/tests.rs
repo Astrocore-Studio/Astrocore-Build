@@ -276,3 +276,96 @@ fn firing_thruster_burns_whoever_stands_in_the_exhaust() {
     assert!(!world.get::<Thruster>(engine).unwrap().firing);
     assert_eq!(world.get::<Shuttle>(grid).unwrap().thrust_directions, 0);
 }
+
+const PILOTING: &str = r#"
+- type: entity
+  id: TestPilot
+  components:
+  - type: InputMover
+  - type: Tag
+    tags: [ CanPilot ]
+- type: entity
+  id: TestConsole
+  components:
+  - type: Transform
+    anchored: true
+  - type: ShuttleConsole
+"#;
+
+fn pilot_world() -> World {
+    world_with(&format!("{PROTOTYPES}{THRUSTERS}{PILOTING}"))
+}
+
+#[test]
+fn pilot_sits_at_console_cannot_walk_and_stands_up() {
+    use astrocore_ecs::EventWorldExt;
+    use astrocore_movement::InputMover;
+    let mut world = pilot_world();
+    let grid = shuttle(&mut world);
+    let console = crate::testing::spawn_at(&mut world, "TestConsole", grid, 2, 1);
+    let pilot = crate::testing::spawn_at(&mut world, "TestPilot", grid, 2, 0);
+    assert!(console::try_pilot(&mut world, pilot, console));
+    assert_eq!(world.get::<Pilot>(pilot).unwrap().console, Some(console));
+    assert_eq!(
+        world
+            .get::<ShuttleConsole>(console)
+            .unwrap()
+            .subscribed_pilots,
+        vec![pilot]
+    );
+    assert!(!world.get::<InputMover>(pilot).unwrap().can_move);
+    // Кнопки держатся, пока пилот за консолью.
+    console::handle_shuttle_input(&mut world, pilot, console::buttons::STRAFE_UP, true);
+    let (strafe, ..) = console::pilot_velocity_input(world.get::<Pilot>(pilot).unwrap());
+    assert_eq!(strafe, Vec2::new(0.0, 1.0));
+    // Закрыл окно — встал.
+    let mut closed = astrocore_ui::BoundUiClosed {
+        entity: console,
+        key: console::SHUTTLE_CONSOLE_UI_KEY.to_owned(),
+        actor: pilot,
+    };
+    world.raise(console, &mut closed);
+    assert!(world.get::<Pilot>(pilot).is_none());
+    assert!(world.get::<InputMover>(pilot).unwrap().can_move);
+    assert!(
+        world
+            .get::<ShuttleConsole>(console)
+            .unwrap()
+            .subscribed_pilots
+            .is_empty()
+    );
+}
+
+#[test]
+fn pilot_input_thrusts_brakes_and_turns_the_shuttle() {
+    use astrocore_physics::Physics;
+    let mut world = pilot_world();
+    let grid = shuttle(&mut world);
+    let engine = thruster_at(&mut world, "TestThruster", grid, 0, 1);
+    // Тормоз на запад: двигатель на восточном краю соплом на восток.
+    let back = crate::docking::tests::dock_at(&mut world, "TestThruster", grid, 3, 1, -FRAC_PI_2);
+    thruster_at(&mut world, "TestGyroscope", grid, 1, 1);
+    let console = crate::testing::spawn_at(&mut world, "TestConsole", grid, 2, 1);
+    let pilot = crate::testing::spawn_at(&mut world, "TestPilot", grid, 2, 0);
+    assert!(console::try_pilot(&mut world, pilot, console));
+    console::handle_shuttle_input(&mut world, pilot, console::buttons::STRAFE_RIGHT, true);
+    mover::handle_shuttle_movement(&mut world);
+    let velocity = world.get::<Physics>(grid).unwrap().linear_velocity;
+    assert!(velocity.x > 0.0 && velocity.y.abs() < 1e-6, "{velocity:?}");
+    assert!(world.get::<Thruster>(engine).unwrap().firing);
+    // Отпустил — струи гаснут; тормоз гасит скорость, не перескакивая ноль.
+    console::handle_shuttle_input(&mut world, pilot, console::buttons::STRAFE_RIGHT, false);
+    console::handle_shuttle_input(&mut world, pilot, console::buttons::BRAKE, true);
+    for _ in 0..200 {
+        mover::handle_shuttle_movement(&mut world);
+    }
+    let velocity = world.get::<Physics>(grid).unwrap().linear_velocity;
+    assert!(velocity.x >= 0.0 && velocity.x < 1e-3, "{velocity:?}");
+    assert!(!world.get::<Thruster>(engine).unwrap().firing);
+    let _ = back;
+    // Поворот вправо — вращение по часовой стрелке.
+    console::handle_shuttle_input(&mut world, pilot, console::buttons::BRAKE, false);
+    console::handle_shuttle_input(&mut world, pilot, console::buttons::ROTATE_RIGHT, true);
+    mover::handle_shuttle_movement(&mut world);
+    assert!(world.get::<Physics>(grid).unwrap().angular_velocity < 0.0);
+}

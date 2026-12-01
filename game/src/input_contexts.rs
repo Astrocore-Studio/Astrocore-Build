@@ -1,8 +1,9 @@
 //! Контексты ввода SS14: какие функции доступны в каком режиме игры.
-//! Получено из `Content.Client/Input/ContentContexts.cs` @ 2f4a2aad.
+//! Получено из `Content.Client/Input/ContentContexts.cs` и контекст пилота из
+//! `Content.Client/Shuttles/Systems/ShuttleConsoleSystem.cs` @ 2f4a2aad.
 
 /// Контекст, его родитель и функции ввода.
-pub const CONTEXTS: [(&str, Option<&str>, &[&str]); 4] = [
+pub const CONTEXTS: [(&str, Option<&str>, &[&str]); 5] = [
     (
         "common",
         None,
@@ -158,5 +159,19 @@ pub const CONTEXTS: [(&str, Option<&str>, &[&str]); 4] = [
         "ghost",
         Some("human"),
         &["MoveUp", "MoveDown", "MoveLeft", "MoveRight", "Walk"],
+    ),
+    // Пилот у консоли шаттла (`ShuttleConsoleSystem` клиента).
+    (
+        "shuttle",
+        Some("common"),
+        &[
+            "ShuttleStrafeUp",
+            "ShuttleStrafeDown",
+            "ShuttleStrafeLeft",
+            "ShuttleStrafeRight",
+            "ShuttleRotateLeft",
+            "ShuttleRotateRight",
+            "ShuttleBrake",
+        ],
     ),
 ];
