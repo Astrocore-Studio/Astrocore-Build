@@ -1252,3 +1252,76 @@ fn drone_console_pilots_the_station_cargo_shuttle() {
     world.raise(drone, &mut closed);
     assert_eq!(drone::piloted_console(&world, drone), None);
 }
+
+#[test]
+fn split_off_piece_stays_on_station_with_its_air_history_and_trade() {
+    use astrocore_console::ConfigWorldExt;
+    use astrocore_ecs::GameWorldExt;
+    use astrocore_map::{MapWorldExt, Tile};
+    let mut world = world_with(PROTOTYPES);
+    let grid = station(&mut world);
+    let station_entity = world.spawn_entity();
+    world
+        .entity_mut(station_entity)
+        .insert(crate::stations::StationData::default());
+    crate::stations::add_grid_to_station(&mut world, station_entity, grid, None);
+    world
+        .entity_mut(grid)
+        .insert(crate::cargo_orders::TradeStation::default());
+    crate::atmos::ensure_grid_atmosphere(&mut world, grid);
+    let mut history = crate::floor_tile::TileHistory::default();
+    history
+        .stacks
+        .insert(TileCoord::new(15, 5, 0), vec!["Plating".into()]);
+    world.entity_mut(grid).insert(history);
+    world
+        .set_cvar(&iff::HIDE_SPLIT_GRIDS_UNDER, 1_000_000)
+        .unwrap();
+    world.run_tick();
+    // Разрез по столбцу 14: столбец 15 откалывается.
+    world.set_tiles(
+        grid,
+        (0..16).map(|y| (TileCoord::new(14, y, 0), Tile::EMPTY)),
+    );
+    world.run_tick();
+    let pieces: Vec<Entity> = world
+        .query::<(Entity, &MapGrid)>()
+        .iter(&world)
+        .filter(|(e, g)| *e != grid && g.tile_count() == 16)
+        .map(|(e, _)| e)
+        .collect();
+    assert_eq!(pieces.len(), 1);
+    let piece = pieces[0];
+    assert_eq!(world.get::<MapGrid>(grid).unwrap().tile_count(), 14 * 16);
+    assert_eq!(
+        world
+            .get::<crate::stations::StationMember>(piece)
+            .map(|m| m.station),
+        Some(station_entity)
+    );
+    assert!(
+        world
+            .get::<crate::cargo_orders::TradeStation>(piece)
+            .is_some()
+    );
+    assert!(world.get::<crate::atmos::GridAtmosphere>(piece).is_some());
+    // Начало куска — у середины его тайлов: (15, 8); история клетки (15, 5) — на (0, −3).
+    let moved = world.get::<crate::floor_tile::TileHistory>(piece).unwrap();
+    assert_eq!(
+        moved.stacks.get(&TileCoord::new(0, -3, 0)),
+        Some(&vec!["Plating".to_owned()])
+    );
+    assert!(
+        world
+            .get::<crate::floor_tile::TileHistory>(grid)
+            .unwrap()
+            .stacks
+            .is_empty()
+    );
+    // Лёгкий по порогу кусок прячет метку.
+    assert!(
+        world
+            .get::<iff::Iff>(piece)
+            .is_some_and(|i| i.flags & iff::flags::HIDE_LABEL != 0)
+    );
+}

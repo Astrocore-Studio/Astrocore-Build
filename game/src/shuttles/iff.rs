@@ -12,9 +12,12 @@
 //!
 //! Как в SS14: `HasIFFFlag` сравнивает флаги целиком, а не проверяет бит; у негрида
 //! «есть» только пустой флаг.
-//! Нет пока: скрытия меток у отколовшихся лёгких гридов (`OnGridSplit`,
-//! `shuttle.hide_split_grids_under`) — вместе с раскалыванием гридов.
+//! Отколовшийся грид массой не больше `shuttle.hide_split_grids_under` прячет метку
+//! (`OnGridSplit`); при отрицательном пороге — нет.
+//! Как в SS14: порог сравнивается с массой (тайл весит 800), так что метку прячет только
+//! грид без тайлов.
 
+use astrocore_console::{CVarDef, CVarFlags, ConfigWorldExt};
 use astrocore_ecs::{EventWorldExt, MapInit, RegistryWorldExt};
 use astrocore_loc::EntityNameWorldExt;
 use astrocore_map::{AnchorStateChanged, MapGrid, Transform};
@@ -44,6 +47,14 @@ pub const IFF_COLOR: &str = "#ffd700";
 /// Окно консоли IFF.
 pub const IFF_CONSOLE_UI_KEY: &str = "enum.IFFConsoleUiKey.Key";
 pub const IFF_CONSOLE_UI_KIND: &str = "IFFConsoleBoundUserInterface";
+
+/// Наибольшая масса отколовшегося грида, метка которого прячется (`HideSplitGridsUnder`).
+pub const HIDE_SPLIT_GRIDS_UNDER: CVarDef<i32> = CVarDef::new(
+    "shuttle.hide_split_grids_under",
+    30,
+    CVarFlags::SERVERONLY,
+    "Отколовшиеся гриды не тяжелее этого прячут метку на радаре; меньше нуля — не прячут.",
+);
 
 /// Флаги из данных: список имён (`HideLabel`, `Hide`).
 pub fn flags_from_names(names: &[String]) -> u8 {
@@ -301,7 +312,25 @@ fn on_anchor(world: &mut World, console: Entity, anchored: bool) {
     world.set_ui_state(console, IFF_CONSOLE_UI_KEY, &state);
 }
 
+/// Лёгкие отколовшиеся гриды прячут метку (`OnGridSplit`).
+fn on_grid_split(world: &mut World, event: &astrocore_physics::GridSplit) {
+    let split_mass = world.cvar(&HIDE_SPLIT_GRIDS_UNDER);
+    if split_mass < 0 {
+        return;
+    }
+    for grid in event.new_grids.clone() {
+        if world
+            .get::<Physics>(grid)
+            .is_none_or(|body| body.mass > split_mass as f32)
+        {
+            continue;
+        }
+        add_iff_flag(world, grid, flags::HIDE_LABEL);
+    }
+}
+
 pub(super) fn register(world: &mut World) {
+    world.register_cvar(&HIDE_SPLIT_GRIDS_UNDER);
     world.register_data_component_as::<Iff>("IFF");
     world.register_net_serde::<Iff>();
     world.register_data_component_as::<IffConsole>("IFFConsole");
@@ -309,6 +338,10 @@ pub(super) fn register(world: &mut World) {
 }
 
 pub(super) fn install(world: &mut World) {
+    world.subscribe_broadcast::<astrocore_physics::GridSplit>(|world, event| {
+        let event = event.clone();
+        on_grid_split(world, &event);
+    });
     world.subscribe::<IffConsole, BoundUiMessage<IffShowIff>>(|world, console, event| {
         on_show(world, console, event.message.show);
     });

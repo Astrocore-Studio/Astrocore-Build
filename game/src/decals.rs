@@ -7,6 +7,11 @@
 //! `DecalChunk`, чанк 16×16 клеток), а грид перечисляет их в `ChunkContainer`; старые карты
 //! хранят их в компоненте грида `DecalGrid`. При загрузке декали читаются из обоих видов,
 //! перед сохранением [`write_for_save`] переписывает чанк-сущности заново.
+//!
+//! Раскол грида (`DecalSystem.OnGridSplit`): декали старого грида у клеток нового переезжают
+//! на новый грид с теми же координатами, если под ними там не пусто.
+//! Как в SS14: клетки берутся по номерам нового грида, хотя его начало сдвинуто к середине
+//! тайлов, — переезжают декали других клеток и встают по прежним координатам.
 
 use std::collections::BTreeMap;
 
@@ -501,6 +506,54 @@ pub fn write_for_save(world: &mut World, root: Entity) {
     }
 }
 
+/// Декали — на отколовшийся грид (`OnGridSplit`).
+fn on_grid_split(world: &mut World, event: &astrocore_physics::PostGridSplit) {
+    use astrocore_map::{MapGrid, TileCoord};
+    let (old, new) = (event.old_grid, event.grid);
+    let (Some(_), Some(new_grid)) = (world.get::<MapGrid>(old), world.get::<MapGrid>(new)) else {
+        return;
+    };
+    let levels: Vec<i16> = new_grid.levels().collect();
+    let tiles: Vec<TileCoord> = levels
+        .into_iter()
+        .flat_map(|z| new_grid.tiles_on_level(z).map(|(tile, _)| tile))
+        .collect();
+    let Some(mut old_decals) = world.get::<GridDecals>(old).cloned() else {
+        return;
+    };
+    let mut to_move: Vec<(DecalKey, Decal)> = Vec::new();
+    for tile in tiles {
+        let min = Vec2::new(tile.x as f32 - 0.01, tile.y as f32 - 0.01);
+        let max = Vec2::new(tile.x as f32 + 1.01, tile.y as f32 + 1.01);
+        for (key, decal) in &old_decals.decals {
+            let c = decal.coordinates;
+            let inside = c.x >= min.x && c.y >= min.y && c.x <= max.x && c.y <= max.y;
+            if inside && !to_move.iter().any(|(moved, _)| moved == key) {
+                to_move.push((*key, decal.clone()));
+            }
+        }
+    }
+    if to_move.is_empty() {
+        return;
+    }
+    let mut new_decals = world.get::<GridDecals>(new).cloned().unwrap_or_default();
+    for (key, decal) in to_move {
+        old_decals.remove(key);
+        // `TryAddDecal`: под декалью на новом гриде должен быть пол.
+        let under = world
+            .get::<MapGrid>(new)
+            .map(|g| g.tile(TileCoord::containing(decal.coordinates, 0)));
+        if let Some(tile) = under
+            && !tile.is_empty()
+            && !crate::atmos::is_space_tile(world, tile.type_id)
+        {
+            new_decals.add(decal);
+        }
+    }
+    world.entity_mut(old).insert(old_decals);
+    world.entity_mut(new).insert(new_decals);
+}
+
 /// Сервер: декаль на гриде под точкой карты.
 pub fn place(world: &mut World, grid: Entity, local: Vec2, decal: Decal) -> DecalKey {
     let mut decals = world.get::<GridDecals>(grid).cloned().unwrap_or_default();
@@ -528,6 +581,10 @@ pub fn install(world: &mut World, side: Side) {
     world.register_net_serde::<GridDecals>();
     if side.is_server() {
         world.subscribe_broadcast::<MapLoaded>(|world, event| adopt(world, event));
+        world.subscribe_broadcast::<astrocore_physics::PostGridSplit>(|world, event| {
+            let event = *event;
+            on_grid_split(world, &event);
+        });
     }
 }
 

@@ -17,8 +17,8 @@
 //!
 //! Астероиды и мусор строит генератор подземелий (`procedural`).
 //!
-//! Нет пока: раскола обломков (`SalvageMagnetTargetComponent`, `GridSplitEvent`) — вместе с
-//! расколом гридов.
+//! Как в SS14: осколки обломков не добавляются к ним (`OnMagnetTargetSplit` слушает
+//! `SalvageMagnetTargetComponent`, который никто не ставит).
 
 use std::collections::BTreeMap;
 

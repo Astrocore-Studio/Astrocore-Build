@@ -8,7 +8,9 @@
 //! `CalcExtendedAccess`) SS14 @ 2f4a2aad.
 //!
 //! Нет пока: запретов на роли и требований по наигранному времени при распределении,
-//! ограничений антагонистов на должности, станционных событий, разделения гридов.
+//! ограничений антагонистов на должности, станционных событий.
+//!
+//! Отколовшийся от грида станции кусок тоже грид станции (`OnStationSplitEvent`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -954,6 +956,14 @@ pub fn install(world: &mut World, side: Side) {
         return;
     }
     world.init_resource::<JobsAvailableDirty>();
+    // Отколовшийся кусок — тоже грид станции (`OnStationSplitEvent`).
+    world.subscribe::<StationMember, astrocore_physics::PostGridSplit>(|world, grid, event| {
+        let Some(station) = world.get::<StationMember>(grid).map(|m| m.station) else {
+            return;
+        };
+        let new_grid = event.grid;
+        add_grid_to_station(world, station, new_grid, None);
+    });
     // Обязательные слоты и запасные должности (`StationJobsComponent.OnInit`).
     world.subscribe::<StationJobs, ComponentInit>(|world, station, _| {
         if let Some(mut jobs) = world.get_mut::<StationJobs>(station) {

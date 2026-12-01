@@ -1,12 +1,15 @@
 //! Атмосфера (ADR-0007): воздух клеток гридов, выравнивание давления и температуры,
 //! разгерметизация. Образец — `AtmosphereSystem` (`Processing`, `GridAtmosphere`, `Map`,
 //! `Utils`), `AirtightSystem`, `TileAtmosCollectionSerializer` SS14 @ 2f4a2aad.
+//!
+//! Подмодули: `split` — атмосфера отколовшихся гридов.
 
 pub mod fire;
 pub mod gas;
 pub mod grid;
 pub mod overlay;
 pub mod sim;
+mod split;
 
 use std::collections::HashMap;
 use std::time::Instant;
@@ -1469,6 +1472,7 @@ pub fn install(world: &mut World, side: Side) {
         return;
     }
     world.init_resource::<AtmosRun>();
+    split::install(world);
     world.subscribe_broadcast::<MapLoaded>(|world, event| adopt(world, event));
     // `AirtightSystem`: изменения непроницаемости пересчитывают клетку.
     world.subscribe::<Airtight, AirtightChanged>(|world, entity, _| {

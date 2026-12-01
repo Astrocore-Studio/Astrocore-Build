@@ -3,7 +3,8 @@
 //! (`ReplaceTile`, `DeconstructTile`, история слоёв `TileHistoryComponent`) SS14 @ 2f4a2aad.
 //!
 //! История слоёв держится в памяти сервера и в карту не пишется: после загрузки снятая
-//! плитка открывает свой `baseTurf`, как в SS14 для клеток без истории.
+//! плитка открывает свой `baseTurf`, как в SS14 для клеток без истории. При расколе грида
+//! история клеток переезжает на новые гриды (`TileGridSplitSystem`).
 
 use std::collections::HashMap;
 
@@ -520,6 +521,48 @@ fn on_tool_done(world: &mut World, tool: Entity, event: &mut DoAfterDone<TileToo
     }
 }
 
+/// История клеток — на новые гриды (`TileGridSplitSystem.OnGridSplit`): клетка нового грида
+/// находит свою прежнюю клетку через мир.
+fn on_grid_split(world: &mut World, event: &astrocore_physics::GridSplit) {
+    use astrocore_map::{MapGrid, TransformWorldExt};
+    if world.get::<TileHistory>(event.grid).is_none() {
+        return;
+    }
+    let Some(old_placement) = world.world_transform(event.grid) else {
+        return;
+    };
+    for new_grid in event.new_grids.clone() {
+        let (Some(map_grid), Some(placement)) = (
+            world.get::<MapGrid>(new_grid),
+            world.world_transform(new_grid),
+        ) else {
+            continue;
+        };
+        let levels: Vec<i16> = map_grid.levels().collect();
+        let tiles: Vec<TileCoord> = levels
+            .into_iter()
+            .flat_map(|z| map_grid.tiles_on_level(z).map(|(tile, _)| tile))
+            .collect();
+        let mut moved = Vec::new();
+        for tile in tiles {
+            let local = old_placement.to_local(placement.to_world(tile.center()));
+            let old = TileCoord::containing(local, tile.z);
+            if let Some(stack) = world
+                .get_mut::<TileHistory>(event.grid)
+                .and_then(|mut history| history.stacks.remove(&old))
+            {
+                moved.push((tile, stack));
+            }
+        }
+        let mut history = world
+            .get::<TileHistory>(new_grid)
+            .cloned()
+            .unwrap_or_default();
+        history.stacks.extend(moved);
+        world.entity_mut(new_grid).insert(history);
+    }
+}
+
 pub fn install(world: &mut World, side: Side) {
     world.register_data_component::<FloorTile>();
     world.register_data_component::<ToolTileCompatible>();
@@ -527,6 +570,10 @@ pub fn install(world: &mut World, side: Side) {
         return;
     }
     register_tool_event::<TileToolDoAfter>(world);
+    world.subscribe_broadcast::<astrocore_physics::GridSplit>(|world, event| {
+        let event = event.clone();
+        on_grid_split(world, &event);
+    });
     world.subscribe::<FloorTile, AfterInteract>(on_after_interact);
     world.subscribe::<ToolTileCompatible, AfterInteract>(on_tool_after_interact);
     world.subscribe::<ToolTileCompatible, DoAfterDone<TileToolDoAfter>>(on_tool_done);

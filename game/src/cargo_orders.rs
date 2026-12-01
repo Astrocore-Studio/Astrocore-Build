@@ -15,6 +15,8 @@
 //!
 //! Взломанная электромагнитом консоль одобряет заказы без имени одобрившего и снимает
 //! деньги со счёта без объявления по радио.
+//!
+//! Осколки разбитой торговой станции — тоже торговые станции (`OnTradeSplit`).
 
 use std::collections::BTreeMap;
 
@@ -1736,6 +1738,14 @@ pub fn install(world: &mut World, side: Side) {
     }
     world.subscribe::<CargoOrderConsole, BoundUiOpened>(|world, console, _| {
         update_order_state(world, console);
+    });
+    // Разбитая торговая станция — всё ещё торговая станция (`OnTradeSplit`).
+    world.subscribe::<TradeStation, astrocore_physics::GridSplit>(|world, _, event| {
+        for grid in event.new_grids.clone() {
+            if world.get::<TradeStation>(grid).is_none() {
+                world.entity_mut(grid).insert(TradeStation::default());
+            }
+        }
     });
     world.subscribe::<CargoOrderConsole, GotEmagged>(|world, console, event| {
         if interaction_applies(world, console, event) {
