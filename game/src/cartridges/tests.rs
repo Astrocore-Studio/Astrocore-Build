@@ -33,6 +33,17 @@ const PROTOTYPES: &str = r#"
   - type: Cartridge
     programName: med-tek-program-name
   - type: MedTekCartridge
+- type: entity
+  id: NanoTaskCartridge
+  components:
+  - type: Cartridge
+    programName: nano-task-program-name
+  - type: NanoTaskCartridge
+- type: entity
+  id: PaperNanoTaskItem
+  components:
+  - type: Paper
+  - type: NanoTaskPrinted
 "#;
 
 fn setup() -> (Scene, Entity) {
@@ -162,4 +173,107 @@ fn the_wanted_list_has_people_with_a_status_or_history() {
     assert_eq!(wanted.len(), 1);
     assert_eq!(wanted[0].target_info.name, "Bob");
     assert_eq!(wanted[0].reason.as_deref(), Some("theft"));
+}
+
+fn task(world: &mut World, pda: Entity, program: Entity, message: NanoTaskUiMessage) {
+    let mut event = CartridgeMessage {
+        loader: pda,
+        actor: pda,
+        message,
+    };
+    world.raise(program, &mut event);
+}
+
+fn item(description: &str, priority: NanoTaskPriority) -> NanoTaskItem {
+    NanoTaskItem {
+        description: description.into(),
+        task_is_for: "Cargo".into(),
+        is_task_done: false,
+        priority,
+    }
+}
+
+#[test]
+fn nano_tasks_are_added_updated_and_deleted_by_id() {
+    let (Scene { mut world, .. }, pda) = setup();
+    assert!(install_program(&mut world, pda, "NanoTaskCartridge", true));
+    let program = program_with::<NanoTaskCartridge>(&world, pda).unwrap();
+    task(
+        &mut world,
+        pda,
+        program,
+        NanoTaskUiMessage::AddTask(item("cake", NanoTaskPriority::High)),
+    );
+    task(
+        &mut world,
+        pda,
+        program,
+        NanoTaskUiMessage::AddTask(item(&"x".repeat(31), NanoTaskPriority::Low)),
+    );
+    task(
+        &mut world,
+        pda,
+        program,
+        NanoTaskUiMessage::AddTask(item("pie", NanoTaskPriority::Low)),
+    );
+    let mut done = item("cake", NanoTaskPriority::High);
+    done.is_task_done = true;
+    task(
+        &mut world,
+        pda,
+        program,
+        NanoTaskUiMessage::UpdateTask(NanoTaskItemAndId { id: 1, data: done }),
+    );
+    task(&mut world, pda, program, NanoTaskUiMessage::DeleteTask(2));
+    let comp = world.get::<NanoTaskCartridge>(program).unwrap();
+    assert_eq!(comp.counter, 3);
+    assert_eq!(comp.tasks.len(), 1);
+    assert_eq!(comp.tasks[0].id, 1);
+    assert!(comp.tasks[0].data.is_task_done);
+}
+
+#[test]
+fn a_printed_nano_task_goes_back_into_the_pda() {
+    let (Scene { mut world, .. }, pda) = setup();
+    assert!(install_program(&mut world, pda, "NanoTaskCartridge", true));
+    let program = program_with::<NanoTaskCartridge>(&world, pda).unwrap();
+    task(
+        &mut world,
+        pda,
+        program,
+        NanoTaskUiMessage::PrintTask(item("cake", NanoTaskPriority::High)),
+    );
+    // Второй раз в те же 5 с не печатается.
+    task(
+        &mut world,
+        pda,
+        program,
+        NanoTaskUiMessage::PrintTask(item("pie", NanoTaskPriority::Low)),
+    );
+    let printed: Vec<Entity> = world
+        .query_filtered::<Entity, bevy_ecs::query::With<NanoTaskPrinted>>()
+        .iter(&world)
+        .collect();
+    assert_eq!(printed.len(), 1);
+    let paper = printed[0];
+    let content = world
+        .get::<crate::paper::Paper>(paper)
+        .unwrap()
+        .content
+        .clone();
+    assert_eq!(
+        content,
+        "nano-task-printed-description\nnano-task-printed-requester\nnano-task-printed-high-priority"
+    );
+    let mut event = crate::interaction::InteractUsing {
+        user: pda,
+        used: paper,
+        target: pda,
+        click: astrocore_map::MapCoordinates::new(astrocore_map::MapId(0), Default::default()),
+        handled: false,
+    };
+    world.raise(pda, &mut event);
+    assert!(event.handled);
+    let comp = world.get::<NanoTaskCartridge>(program).unwrap();
+    assert_eq!(comp.tasks[0].data.description, "cake");
 }

@@ -1,4 +1,4 @@
-//! Программы КПК: заметки, манифест экипажа, MedTek, список разыскиваемых, новости. Загрузчик — `cartridge_loader.rs`,
+//! Программы КПК: заметки, манифест экипажа, MedTek, список разыскиваемых, новости, NanoTask. Загрузчик — `cartridge_loader.rs`,
 //! фрагменты окон — `cartridges_ui.rs`. Образец — `Content.Shared/CartridgeLoader/Cartridges`,
 //! `Content.Server/CartridgeLoader/Cartridges` SS14 @ 2f4a2aad.
 //!
@@ -6,13 +6,15 @@
 //! - [`crew_manifest`] — манифест экипажа;
 //! - [`med_tek`] — медсканер в КПК;
 //! - [`wanted_list`] — список разыскиваемых;
-//! - [`news_reader`] — читалка новостей станции.
+//! - [`news_reader`] — читалка новостей станции;
+//! - [`nano_task`] — задачи с распечаткой.
 //!
-//! Нет пока: задач (NanoTask), сетевых зондов (NetProbe,
+//! Нет пока: сетевых зондов (NetProbe,
 //! LogProbe), навигатора (AstroNav — вместе с GPS).
 
 pub mod crew_manifest;
 pub mod med_tek;
+pub mod nano_task;
 pub mod news_reader;
 pub mod notekeeper;
 pub mod wanted_list;
@@ -23,6 +25,10 @@ use bevy_ecs::world::World;
 
 pub use crew_manifest::{CrewManifestCartridge, CrewManifestUiState};
 pub use med_tek::MedTekCartridge;
+pub use nano_task::{
+    NanoTaskCartridge, NanoTaskItem, NanoTaskItemAndId, NanoTaskPrinted, NanoTaskPriority,
+    NanoTaskUiMessage, NanoTaskUiState,
+};
 pub use news_reader::{
     NewsReaderCartridge, NewsReaderUiAction, NewsReaderUiMessage, NewsReaderUiState,
 };
@@ -39,6 +45,8 @@ pub fn install(world: &mut World, side: Side) {
     world.register_data_component::<MedTekCartridge>();
     world.register_data_component::<WantedListCartridge>();
     world.register_data_component::<NewsReaderCartridge>();
+    world.register_data_component::<NanoTaskCartridge>();
+    world.register_data_component::<NanoTaskPrinted>();
     world.register_cvar(&crew_manifest::CREW_MANIFEST_UNSECURE);
     if !side.is_server() {
         return;
@@ -48,6 +56,7 @@ pub fn install(world: &mut World, side: Side) {
     med_tek::install(world);
     wanted_list::install(world);
     news_reader::install(world);
+    nano_task::install(world);
 }
 
 #[cfg(test)]

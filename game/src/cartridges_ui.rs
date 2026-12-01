@@ -1,13 +1,16 @@
 //! Фрагменты окон программ КПК на клиенте: заметки (список с «удалить», поле и «добавить»),
 //! манифест экипажа (станция, строки «имя — должность»), список разыскиваемых (каждый
 //! человек — сведения, статус и история), новости (заголовок, «◀ n/m ▶», переключатель
-//! уведомлений, текст, время и автор). Образец — `NotekeeperUi`, `NotekeeperUiFragment`,
+//! уведомлений, текст, время и автор), NanoTask (задачи по важности, «изменить»,
+//! «сделано», редактор задачи). Образец — `NotekeeperUi`, `NotekeeperUiFragment`,
 //! `CrewManifestUi`, `CrewManifestUiFragment`, `WantedListUi`, `WantedListUiFragment`,
-//! `NewsReaderUi`, `NewsReaderUiFragment` клиента SS14 @ 2f4a2aad.
+//! `NewsReaderUi`, `NewsReaderUiFragment`, `NanoTaskUi`, `NanoTaskUiFragment`,
+//! `NanoTaskItemControl`, `NanoTaskItemPopup` клиента SS14 @ 2f4a2aad.
 //!
 //! Отличия: манифест — простым списком, без разбивки по отделам и значков должностей;
 //! разыскиваемые — все сразу, без выбора человека из списка и без поиска; текст статьи —
-//! без разметки.
+//! без разметки; редактор задачи — часть окна КПК, а не отдельное окно; важность — ряд
+//! кнопок, выбранная подсвечена.
 
 use astrocore_client::{UiStyle, spawn_button, spawn_label};
 use bevy::prelude::*;
@@ -15,7 +18,8 @@ use bevy_ecs::world::World as GameWorld;
 
 use crate::cartridge_loader_ui::{FragmentContext, ProgramFragments};
 use crate::cartridges::{
-    CrewManifestUiState, NewsReaderUiAction, NewsReaderUiMessage, NewsReaderUiState,
+    CrewManifestUiState, NanoTaskItem, NanoTaskItemAndId, NanoTaskPriority, NanoTaskUiMessage,
+    NanoTaskUiState, NewsReaderUiAction, NewsReaderUiMessage, NewsReaderUiState,
     NotekeeperUiAction, NotekeeperUiMessage, NotekeeperUiState, WantedListUiState, WantedRecord,
 };
 use crate::examine::loc;
@@ -302,6 +306,314 @@ fn news_reader(
     }
 }
 
+/// Поля редактора задачи.
+const TASK_DESCRIPTION: &str = "NanoTaskDescription";
+const TASK_REQUESTER: &str = "NanoTaskRequester";
+const SELECTED: Color = Color::srgb(0.25, 0.45, 0.7);
+
+/// Открытый редактор задачи (`NanoTaskItemPopup`): какую задачу правит и выбранная
+/// важность. Ресурс мира клиента.
+#[derive(bevy_ecs::resource::Resource, Debug, Clone, Copy, Default)]
+pub struct NanoTaskEditor {
+    pub editing: Option<i32>,
+    pub priority: NanoTaskPriority,
+}
+
+/// Задача из полей редактора (`MakeItem`): поля обрезаются до предела.
+pub fn make_task(description: &str, requester: &str, priority: NanoTaskPriority) -> NanoTaskItem {
+    let cut = |text: &str| {
+        text.chars()
+            .take(crate::cartridges::nano_task::MAXIMUM_STRING_LENGTH)
+            .collect()
+    };
+    NanoTaskItem {
+        description: cut(description),
+        task_is_for: cut(requester),
+        is_task_done: false,
+        priority,
+    }
+}
+
+/// Задачи важности по порядку и заголовок раздела с их числом (`UpdateState`).
+pub fn task_sections(
+    world: &GameWorld,
+    tasks: &[NanoTaskItemAndId],
+) -> Vec<(String, Vec<NanoTaskItemAndId>)> {
+    use astrocore_loc::LocArg;
+    [
+        (
+            NanoTaskPriority::High,
+            "nano-task-ui-heading-high-priority-tasks",
+        ),
+        (
+            NanoTaskPriority::Medium,
+            "nano-task-ui-heading-medium-priority-tasks",
+        ),
+        (
+            NanoTaskPriority::Low,
+            "nano-task-ui-heading-low-priority-tasks",
+        ),
+    ]
+    .into_iter()
+    .map(|(priority, key)| {
+        let list: Vec<NanoTaskItemAndId> = tasks
+            .iter()
+            .filter(|t| t.data.priority == priority)
+            .cloned()
+            .collect();
+        let heading = loc(world, key, &[("amount", LocArg::from(list.len() as i64))]);
+        (heading, list)
+    })
+    .collect()
+}
+
+/// Открыть редактор с задачей или пустым (`ResetInputs`, `SetEditingTaskId`).
+fn open_task_editor(world: &mut GameWorld, task: Option<NanoTaskItemAndId>) {
+    let (description, requester, priority) = task.as_ref().map_or(
+        (String::new(), String::new(), NanoTaskPriority::Medium),
+        |t| {
+            (
+                t.data.description.clone(),
+                t.data.task_is_for.clone(),
+                t.data.priority,
+            )
+        },
+    );
+    crate::text_field_ui::set_text(world, TASK_DESCRIPTION, &description);
+    crate::text_field_ui::set_text(world, TASK_REQUESTER, &requester);
+    world.insert_resource(NanoTaskEditor {
+        editing: task.map(|t| t.id),
+        priority,
+    });
+    if let Some(mut open) = world.get_resource_mut::<astrocore_ui::OpenUis>() {
+        open.revision += 1;
+    }
+}
+
+fn close_task_editor(world: &mut GameWorld) {
+    world.remove_resource::<NanoTaskEditor>();
+    crate::text_field_ui::take_text(world, TASK_DESCRIPTION);
+    crate::text_field_ui::take_text(world, TASK_REQUESTER);
+    if let Some(mut open) = world.get_resource_mut::<astrocore_ui::OpenUis>() {
+        open.revision += 1;
+    }
+}
+
+/// Задача из редактора.
+fn editor_task(world: &GameWorld) -> NanoTaskItem {
+    let priority = world
+        .get_resource::<NanoTaskEditor>()
+        .map(|e| e.priority)
+        .unwrap_or_default();
+    make_task(
+        &crate::text_field_ui::field(world, TASK_DESCRIPTION).text,
+        &crate::text_field_ui::field(world, TASK_REQUESTER).text,
+        priority,
+    )
+}
+
+fn task_editor(
+    commands: &mut Commands,
+    parent: Entity,
+    context: &FragmentContext,
+    world: &GameWorld,
+    style: &UiStyle,
+    editor: NanoTaskEditor,
+) {
+    let text = |key: &str| loc(world, key, &[]);
+    spawn_label(commands, parent, style, &text("nano-task-ui-item-title"));
+    let row = |commands: &mut Commands| {
+        commands
+            .spawn((
+                ChildOf(parent),
+                Node {
+                    column_gap: Val::Px(6.0),
+                    ..default()
+                },
+            ))
+            .id()
+    };
+    let priorities = row(commands);
+    for (priority, key) in [
+        (NanoTaskPriority::Low, "nano-task-ui-priority-low"),
+        (NanoTaskPriority::Medium, "nano-task-ui-priority-medium"),
+        (NanoTaskPriority::High, "nano-task-ui-priority-high"),
+    ] {
+        let button = spawn_button(
+            commands,
+            priorities,
+            style,
+            &text(key),
+            astrocore_client::UiAction::new(move |world| {
+                if let Some(mut editor) = world.get_resource_mut::<NanoTaskEditor>() {
+                    editor.priority = priority;
+                }
+                if let Some(mut open) = world.get_resource_mut::<astrocore_ui::OpenUis>() {
+                    open.revision += 1;
+                }
+            }),
+        );
+        if editor.priority == priority {
+            commands.entity(button).insert(BackgroundColor(SELECTED));
+        }
+    }
+    spawn_label(
+        commands,
+        parent,
+        style,
+        &text("nano-task-ui-description-label"),
+    );
+    crate::text_field_ui::spawn_text_field_in(
+        commands,
+        parent,
+        world,
+        style,
+        TASK_DESCRIPTION,
+        PDA_KIND,
+        &text("nano-task-ui-description-placeholder"),
+    );
+    spawn_label(
+        commands,
+        parent,
+        style,
+        &text("nano-task-ui-requester-label"),
+    );
+    crate::text_field_ui::spawn_text_field_in(
+        commands,
+        parent,
+        world,
+        style,
+        TASK_REQUESTER,
+        PDA_KIND,
+        &text("nano-task-ui-requester-placeholder"),
+    );
+    let buttons = row(commands);
+    let send = |message_of: fn(&GameWorld, Option<i32>) -> Option<NanoTaskUiMessage>,
+                close: bool| {
+        let (loader, key) = (context.loader, context.key.clone());
+        astrocore_client::UiAction::new(move |world| {
+            let editing = world
+                .get_resource::<NanoTaskEditor>()
+                .and_then(|e| e.editing);
+            if let Some(message) = message_of(world, editing) {
+                astrocore_ui::UiWorldExt::send_ui_message(world, loader, &key, &message);
+            }
+            if close {
+                close_task_editor(world);
+            }
+        })
+    };
+    spawn_button(
+        commands,
+        buttons,
+        style,
+        &text("nano-task-ui-cancel"),
+        astrocore_client::UiAction::new(close_task_editor),
+    );
+    spawn_button(
+        commands,
+        buttons,
+        style,
+        &text("nano-task-ui-print"),
+        send(
+            |world, _| Some(NanoTaskUiMessage::PrintTask(editor_task(world))),
+            false,
+        ),
+    );
+    if editor.editing.is_some() {
+        spawn_button(
+            commands,
+            buttons,
+            style,
+            &text("nano-task-ui-delete"),
+            send(
+                |_, editing| editing.map(NanoTaskUiMessage::DeleteTask),
+                true,
+            ),
+        );
+    }
+    spawn_button(
+        commands,
+        buttons,
+        style,
+        &text("nano-task-ui-save"),
+        send(
+            |world, editing| {
+                let data = editor_task(world);
+                Some(match editing {
+                    Some(id) => NanoTaskUiMessage::UpdateTask(NanoTaskItemAndId { id, data }),
+                    None => NanoTaskUiMessage::AddTask(data),
+                })
+            },
+            true,
+        ),
+    );
+}
+
+fn nano_task(
+    commands: &mut Commands,
+    parent: Entity,
+    context: &FragmentContext,
+    world: &GameWorld,
+    style: &UiStyle,
+) {
+    let state = context.state::<NanoTaskUiState>().unwrap_or_default();
+    if let Some(editor) = world.get_resource::<NanoTaskEditor>().copied() {
+        task_editor(commands, parent, context, world, style, editor);
+        return;
+    }
+    for (heading, tasks) in task_sections(world, &state.tasks) {
+        spawn_label(commands, parent, style, &heading);
+        for task in tasks {
+            let row = commands
+                .spawn((
+                    ChildOf(parent),
+                    Node {
+                        column_gap: Val::Px(6.0),
+                        ..default()
+                    },
+                ))
+                .id();
+            let label = format!("{} — {}", task.data.description, task.data.task_is_for);
+            if task.data.is_task_done {
+                spawn_label(commands, row, style, &label);
+            } else {
+                let open = task.clone();
+                spawn_button(
+                    commands,
+                    row,
+                    style,
+                    &label,
+                    astrocore_client::UiAction::new(move |world| {
+                        open_task_editor(world, Some(open.clone()));
+                    }),
+                );
+            }
+            let done = if task.data.is_task_done {
+                "nano-task-ui-revert-done"
+            } else {
+                "nano-task-ui-done"
+            };
+            let mut toggled = task.clone();
+            toggled.data.is_task_done = !toggled.data.is_task_done;
+            spawn_button(
+                commands,
+                row,
+                style,
+                &loc(world, done, &[]),
+                context.send(NanoTaskUiMessage::UpdateTask(toggled)),
+            );
+        }
+    }
+    spawn_button(
+        commands,
+        parent,
+        style,
+        &loc(world, "nano-task-ui-new-task", &[]),
+        astrocore_client::UiAction::new(|world| open_task_editor(world, None)),
+    );
+}
+
 /// Фрагменты программ КПК.
 pub struct CartridgesUiPlugin;
 
@@ -314,6 +626,7 @@ impl Plugin for CartridgesUiPlugin {
         fragments.register("CrewManifestUi", crew_manifest);
         fragments.register("WantedListUi", wanted_list);
         fragments.register("NewsReaderUi", news_reader);
+        fragments.register("NanoTaskUi", nano_task);
     }
 }
 
@@ -386,5 +699,31 @@ mod tests {
             news_lines(&world, &empty),
             vec!["news-read-ui-not-found-text"]
         );
+    }
+
+    #[test]
+    fn tasks_split_by_priority_and_fields_are_cut() {
+        let world = GameWorld::new();
+        let task = |id, priority| NanoTaskItemAndId {
+            id,
+            data: NanoTaskItem {
+                priority,
+                ..Default::default()
+            },
+        };
+        let tasks = [
+            task(1, NanoTaskPriority::Low),
+            task(2, NanoTaskPriority::High),
+            task(3, NanoTaskPriority::Low),
+        ];
+        let sections = task_sections(&world, &tasks);
+        let ids: Vec<Vec<i32>> = sections
+            .iter()
+            .map(|(_, list)| list.iter().map(|t| t.id).collect())
+            .collect();
+        assert_eq!(ids, vec![vec![2], vec![], vec![1, 3]]);
+        let item = make_task(&"x".repeat(40), "Cargo", NanoTaskPriority::High);
+        assert_eq!(item.description.len(), 30);
+        assert!(item.validate());
     }
 }
