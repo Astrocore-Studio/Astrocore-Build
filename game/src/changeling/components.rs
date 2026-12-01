@@ -468,6 +468,184 @@ pub const STING_DNA_EVENT: &str = "ChangelingStingDnaEvent";
 /// Открыть форму ужаса покупкой (`ChangelingUnlockHorrorEvent`).
 pub const UNLOCK_HORROR_EVENT: &str = "ChangelingUnlockHorrorEvent";
 
+fn thirty() -> f64 {
+    30.0
+}
+fn sixty() -> f64 {
+    60.0
+}
+fn bonus_per_damage() -> f64 {
+    30.0 / 200.0
+}
+fn rumble() -> Option<SoundSpecifier> {
+    Some(SoundSpecifier::path("/Audio/Magic/rumble.ogg"))
+}
+
+/// Регенеративный стазис — на действии (`RegenerativeStasisActionComponent`). Времена —
+/// секунды.
+#[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RegenerativeStasisAction {
+    #[serde(default)]
+    pub is_in_stasis: bool,
+    #[serde(default)]
+    pub allow_ghosting: bool,
+    #[serde(default = "thirty")]
+    pub min_stasis_cooldown: f64,
+    #[serde(default = "sixty")]
+    pub max_stasis_cooldown: f64,
+    #[serde(default = "bonus_per_damage")]
+    pub bonus_cooldown_per_damage: f64,
+    #[serde(default = "rumble")]
+    pub exit_sound: Option<SoundSpecifier>,
+    #[serde(default)]
+    pub initial_name: Option<String>,
+    #[serde(default)]
+    pub initial_description: Option<String>,
+}
+
+fn slug() -> String {
+    "MobHeadSlug".into()
+}
+fn gib_sound() -> SoundSpecifier {
+    SoundSpecifier::collection("gib")
+}
+
+/// Последний шанс (`ChangelingLastResortAbilityComponent`).
+#[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangelingLastResortAbility {
+    #[serde(default = "slug")]
+    pub slug_prototype: String,
+    #[serde(default = "gib_sound")]
+    pub sound: SoundSpecifier,
+}
+
+fn take_over_action() -> Option<String> {
+    Some("ActionChangelingTakeOverCorpse".into())
+}
+fn one() -> f32 {
+    1.0
+}
+fn splat_sound() -> Option<SoundSpecifier> {
+    Some(splat())
+}
+
+/// Слизень генокрада (`ChangelingSlugComponent`). Время — секунды.
+#[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangelingSlug {
+    #[serde(default = "take_over_action")]
+    pub action: Option<String>,
+    #[serde(skip)]
+    pub action_entity: Option<Entity>,
+    #[serde(default = "five_f")]
+    pub take_over_duration: f64,
+    #[serde(default = "yes")]
+    pub auto_stasis: bool,
+    #[serde(default = "one")]
+    pub auto_stasis_duration_multiplier: f32,
+    #[serde(default = "splat_sound")]
+    pub sound: Option<SoundSpecifier>,
+}
+
+fn five_f() -> f64 {
+    5.0
+}
+
+/// Слизень занял тело (`BodyTakenByHeadslugEvent`). На теле.
+#[derive(Debug, Clone, Copy)]
+pub struct BodyTakenByHeadslug {
+    pub target: Entity,
+    pub start_stasis: bool,
+    pub stasis_duration_multiplier: f32,
+}
+
+/// Захват трупа с задержкой (`ChangelingTakeOverCorpseDoAfterEvent`).
+#[derive(Debug, Clone, Copy)]
+pub struct TakeOverCorpseDoAfter;
+
+fn flesh_alert() -> String {
+    "ChangelingFleshClothing".into()
+}
+
+/// Плоть-одежда (`ChangelingFleshClothingAbilityComponent`).
+#[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangelingFleshClothingAbility {
+    #[serde(default = "yes")]
+    pub enabled: bool,
+    #[serde(default = "flesh_alert")]
+    pub alert_id: String,
+    #[serde(default)]
+    pub clothing_prototypes: std::collections::BTreeMap<String, String>,
+}
+
+/// Вещь из плоти (`ChangelingFleshClothingComponent`).
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct ChangelingFleshClothing {}
+
+/// Состояние клонера (`ChangelingClonerState`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ChangelingClonerState {
+    #[default]
+    Empty,
+    Filled,
+    Spent,
+}
+
+impl ChangelingClonerState {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Empty => "Empty",
+            Self::Filled => "Filled",
+            Self::Spent => "Spent",
+        }
+    }
+}
+
+/// Клонер ДНК (`ChangelingClonerComponent`). Время — секунды.
+#[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangelingCloner {
+    #[serde(skip)]
+    pub cloned_backup: Option<Entity>,
+    #[serde(default)]
+    pub state: ChangelingClonerState,
+    #[serde(default = "cloning_settings")]
+    pub settings: String,
+    #[serde(default = "five_f")]
+    pub do_after: f64,
+    #[serde(default = "yes")]
+    pub reusable: bool,
+    #[serde(default = "yes")]
+    pub can_reset: bool,
+    #[serde(default)]
+    pub raise_name_change_events: bool,
+    #[serde(default)]
+    pub draw_sound: Option<SoundSpecifier>,
+    #[serde(default)]
+    pub inject_sound: Option<SoundSpecifier>,
+}
+
+/// Вид клонера (`ChangelingClonerVisuals.State`).
+pub const CLONER_VISUALS: &str = "enum.ChangelingClonerVisuals.State";
+/// Стазис (`ChangelingStasisActionEvent`).
+pub const STASIS_EVENT: &str = "ChangelingStasisActionEvent";
+/// Последний шанс (`ChangelingLastResortActionEvent`).
+pub const LAST_RESORT_EVENT: &str = "ChangelingLastResortActionEvent";
+/// Захват трупа (`ChangelingTakeOverCorpseActionEvent`).
+pub const TAKE_OVER_EVENT: &str = "ChangelingTakeOverCorpseActionEvent";
+/// Плоть-одежда по значку (`ToggleFleshClothingEvent`).
+pub const TOGGLE_FLESH_EVENT: &str = "ToggleFleshClothingEvent";
+
+/// Набор крови клонером (`ClonerDrawDoAfterEvent`).
+#[derive(Debug, Clone, Copy)]
+pub struct ClonerDrawDoAfter;
+/// Ввод клонером (`ClonerInjectDoAfterEvent`).
+#[derive(Debug, Clone, Copy)]
+pub struct ClonerInjectDoAfter;
+
 pub(super) fn register(world: &mut World) {
     world.register_data_component::<ChangelingIdentity>();
     world.register_data_component::<ChangelingDevour>();
@@ -476,6 +654,12 @@ pub(super) fn register(world: &mut World) {
     world.register_data_component::<ChangelingHorrorDisable>();
     world.register_data_component::<ChangelingBiodegradeAbility>();
     world.register_data_component::<DestructionResistance>();
+    world.register_data_component::<RegenerativeStasisAction>();
+    world.register_data_component::<ChangelingLastResortAbility>();
+    world.register_data_component::<ChangelingSlug>();
+    world.register_data_component::<ChangelingFleshClothingAbility>();
+    world.register_data_component::<ChangelingFleshClothing>();
+    world.register_data_component::<ChangelingCloner>();
     astrocore_ui::UiWorldExt::register_ui_message::<ChangelingTransformIdentitySelect>(world);
     astrocore_ui::UiWorldExt::register_ui_message::<ChangelingTransformIdentityDrop>(world);
     register_markers(world);

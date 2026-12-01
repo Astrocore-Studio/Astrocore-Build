@@ -9,6 +9,7 @@ pub mod absorbent;
 pub mod access;
 pub mod action_blocker;
 pub mod action_grant;
+pub mod action_relay;
 pub mod actions;
 pub mod activatable_ui;
 pub mod admin_commands;
@@ -634,6 +635,7 @@ pub fn install_content(world: &mut World, side: Side) {
     objective_conditions::install(world, side);
     sticky::install(world, side);
     ninja::install(world, side);
+    action_relay::install(world, side);
     changeling::install(world, side);
     traitor::install(world, side);
     ghost::install(world, side);

@@ -45,6 +45,8 @@ impl SlotFlags {
     pub const MASK: SlotFlags = SlotFlags(1 << 4);
     pub const GLOVES: SlotFlags = SlotFlags(1 << 10);
     pub const OUTERCLOTHING: SlotFlags = SlotFlags(1 << 5);
+    /// Всё, кроме карманов (`WITHOUT_POCKET`).
+    pub const WITHOUT_POCKET: SlotFlags = SlotFlags(!(1 << 12));
 
     const NAMES: [(&'static str, u32); 18] = [
         ("NONE", 0),
@@ -70,7 +72,7 @@ impl SlotFlags {
     fn named(name: &str) -> Option<u32> {
         let name = name.trim();
         if name.eq_ignore_ascii_case("WITHOUT_POCKET") {
-            return Some(!Self::POCKET.0);
+            return Some(Self::WITHOUT_POCKET.0);
         }
         Self::NAMES
             .iter()
