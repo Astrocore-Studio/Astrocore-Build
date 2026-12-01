@@ -51,6 +51,9 @@ pub mod cargo_funding_ui;
 pub mod cargo_orders;
 #[cfg(feature = "client")]
 pub mod cargo_ui;
+pub mod cartridge_loader;
+#[cfg(feature = "client")]
+pub mod cartridge_loader_ui;
 pub mod chameleon_clothing;
 pub mod changeling;
 pub mod character_editor;
@@ -651,6 +654,7 @@ pub fn install_content(world: &mut World, side: Side) {
     codewords::install(world, side);
     store::install(world, side);
     implants::install(world, side);
+    cartridge_loader::install(world, side);
     pda::install(world, side);
     uplink::install(world, side);
     mindshield::install(world, side);

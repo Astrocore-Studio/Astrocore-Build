@@ -5,13 +5,14 @@
 //! Как в SS14: при вставке карты имя владельца берётся с карты; данные станции
 //! обновляются при каждом обновлении окна; кнопка аплинка снова проверяет, что он
 //! открыт; закрыть аплинк — сбросить удалённый магазин и закрыть его окно.
-//! Отличие: состояние окна отправляется без загрузчика программ (в SS14 без него окно
-//! пустое). Нет пока: программ-картриджей и уведомлений, фонарика, инструмента,
-//! переименования владельца, ИИ-ассистента (`PaiSlot`), вида вставленной карты.
+//! Состояние окна — с программами загрузчика (без загрузчика окна нет), обёрнутое в
+//! состояние хозяина загрузчика (ADR-0025); уведомление программы — звонок и строка в чат
+//! держащему КПК. Нет пока: фонарика, инструмента, переименования владельца,
+//! ИИ-ассистента (`PaiSlot`), вида вставленной карты.
 
 use astrocore_ecs::{EventWorldExt, LifeStage, MetaData};
 use astrocore_loc::EntityNameWorldExt;
-use astrocore_map::{EntInsertedIntoContainer, EntRemovedFromContainer};
+use astrocore_map::{ContainerWorldExt, EntInsertedIntoContainer, EntRemovedFromContainer};
 use astrocore_ui::{BoundUiMessage, BoundUiOpened, UiWorldExt};
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
@@ -20,6 +21,10 @@ use serde::{Deserialize, Serialize};
 use super::ringer::{RingerUplink, lock_uplink, toggle_ringer_ui};
 use crate::access::{IdCard, PDA_ID_SLOT, PDA_PEN_SLOT, Pda};
 use crate::alert_level::{AlertLevel, AlertLevelChanged, alert_level_prototype};
+use crate::cartridge_loader::{
+    CartridgeLoader, CartridgeLoaderNotificationSent, CartridgeLoaderUiChanged,
+    CartridgeLoaderUiState, LoaderUiState, loader_ui_state,
+};
 use crate::store::{RemoteStore, get_store};
 
 /// Ключ окна КПК (`PdaUiKey.Key`).
@@ -35,9 +40,11 @@ pub struct PdaIdInfoText {
     pub station_alert_color: Option<String>,
 }
 
-/// Состояние окна КПК (`PdaUpdateState`).
+/// Состояние окна КПК (`PdaUpdateState`): программы — как у загрузчика
+/// (`CartridgeLoaderUiState`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct PdaUpdateState {
+    pub loader: CartridgeLoaderUiState,
     pub flashlight_enabled: bool,
     pub has_pen: bool,
     pub has_pai: bool,
@@ -107,11 +114,13 @@ fn update_station(world: &mut World, pda: Entity) {
     }
 }
 
-/// Состояние окна КПК (`UpdatePdaUi`).
+/// Состояние окна КПК (`UpdatePdaUi`): без загрузчика программ состояния нет.
 pub fn pda_state(world: &mut World, pda: Entity) -> Option<PdaUpdateState> {
     world.get::<Pda>(pda)?;
     let has_uplink = unlocked_store(world, pda).is_some();
     update_station(world, pda);
+    world.get::<CartridgeLoader>(pda)?;
+    let loader = loader_ui_state(world, pda);
     let comp = world.get::<Pda>(pda)?.clone();
     let id = comp
         .contained_id
@@ -121,6 +130,7 @@ pub fn pda_state(world: &mut World, pda: Entity) -> Option<PdaUpdateState> {
         .get::<crate::device_network::DeviceNetwork>(pda)
         .map(|_| crate::device_network::address_of(world, pda));
     Some(PdaUpdateState {
+        loader,
         flashlight_enabled: comp.flashlight_on,
         has_pen: crate::item_slots::slot_item(world, pda, PDA_PEN_SLOT).is_some(),
         has_pai: false,
@@ -147,7 +157,7 @@ pub fn update_pda_ui(world: &mut World, pda: Entity) {
         return;
     }
     if let Some(state) = pda_state(world, pda) {
-        world.set_ui_state(pda, PDA_UI_KEY, &state);
+        world.set_ui_state(pda, PDA_UI_KEY, &LoaderUiState::Host(state));
     }
 }
 
@@ -187,6 +197,36 @@ fn lock(world: &mut World, pda: Entity) {
     }
     lock_uplink(world, pda);
     update_pda_ui(world, pda);
+}
+
+/// Уведомление программы (`OnNotification`): звонок и строка в чат тому, кто держит КПК.
+fn on_notification(world: &mut World, pda: Entity, event: &CartridgeLoaderNotificationSent) {
+    super::ringer::play_ringtone(world, pda);
+    let Some(holder) = world.containing_container(pda).map(|c| c.owner) else {
+        return;
+    };
+    let Some(session) = world.get::<astrocore_net::Actor>(holder).map(|a| a.session) else {
+        return;
+    };
+    let message = crate::examine::escape_text(&event.message);
+    let wrapped = crate::examine::loc(
+        world,
+        "pda-notification-message",
+        &[
+            ("header", astrocore_loc::LocArg::from(event.header.clone())),
+            ("message", astrocore_loc::LocArg::from(message.clone())),
+        ],
+    );
+    crate::chat::chat_message_to_one(
+        world,
+        crate::chat::ChatChannel::NOTIFICATIONS,
+        &message,
+        &wrapped,
+        None,
+        false,
+        session,
+        None,
+    );
 }
 
 fn is_terminating(world: &World, entity: Entity) -> bool {
@@ -233,6 +273,11 @@ pub(super) fn install(world: &mut World) {
         update_pda_ui(world, pda);
     });
     world.subscribe_broadcast::<AlertLevelChanged>(|world, _| update_all(world));
+    world.subscribe::<Pda, CartridgeLoaderUiChanged>(|world, pda, _| update_pda_ui(world, pda));
+    world.subscribe::<Pda, CartridgeLoaderNotificationSent>(|world, pda, event| {
+        let event = event.clone();
+        on_notification(world, pda, &event);
+    });
     world.subscribe::<Pda, BoundUiOpened>(|world, pda, event| {
         if event.key == PDA_UI_KEY {
             update_pda_ui(world, pda);

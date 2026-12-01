@@ -28,6 +28,8 @@ const PROTOTYPES: &str = r#"
   - type: Ringer
   - type: RingerUplink
   - type: RemoteStore
+  - type: CartridgeLoader
+    uiKey: enum.PdaUiKey.Key
   - type: UserInterface
     interfaces:
       enum.PdaUiKey.Key:
@@ -188,4 +190,12 @@ fn ringtone_plays_six_notes_then_stops() {
     assert!(!ringer.active);
     assert_eq!(ringer.note_count, 0);
     assert!(ringer.next_note_time.is_none());
+}
+
+#[test]
+fn a_program_notification_rings_the_pda() {
+    let (mut world, pda) = setup();
+    crate::cartridge_loader::send_notification(&mut world, pda, "News", "[b]hi");
+    assert!(world.get::<Ringer>(pda).unwrap().active);
+    assert_eq!(crate::examine::escape_text("[b]\\"), "\\[b]\\\\");
 }

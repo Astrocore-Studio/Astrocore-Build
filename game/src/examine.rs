@@ -112,6 +112,11 @@ pub fn strip_markup(text: &str) -> String {
     out
 }
 
+/// Текст игрока как текст, а не разметка (`FormattedMessage.EscapeText`).
+pub fn escape_text(text: &str) -> String {
+    text.replace('\\', "\\\\").replace('[', "\\[")
+}
+
 /// Сущности в пределах расстояния и без преград между ними (`InRangeUnOccluded`).
 pub fn entities_in_range_unoccluded(world: &World, a: Entity, b: Entity, range: f32) -> bool {
     let (Some(from), Some(to)) = (world.map_coordinates(a), world.map_coordinates(b)) else {

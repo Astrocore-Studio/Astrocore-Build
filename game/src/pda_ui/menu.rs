@@ -3,7 +3,8 @@
 //! аплинк» (последние две — при открытом аплинке). Образец — `PdaMenu`,
 //! `PdaBoundUserInterface` клиента SS14 @ 2f4a2aad.
 //!
-//! Отличия: одна страница без вкладок программ и настроек (их пока нет); строки не
+//! Запущенная программа заменяет главную страницу; список программ — под кнопками.
+//! Отличия: одна страница вместо вкладок «главная», «программы», «настройки»; строки не
 //! копируются в буфер обмена; уровень тревоги — без цвета.
 
 use astrocore_client::{UiAction, UiStyle, spawn_button, spawn_label};
@@ -117,7 +118,20 @@ pub(super) fn window(
     style: &UiStyle,
 ) {
     let pda = ui.entity;
-    let state = ui.state::<PdaUpdateState>().unwrap_or_default();
+    let state: PdaUpdateState =
+        crate::cartridge_loader_ui::host_state(world, pda).unwrap_or_default();
+    // Запущенная программа заменяет главную страницу (`ToProgramView`).
+    if crate::cartridge_loader_ui::spawn_active_program(
+        commands,
+        content,
+        world,
+        style,
+        pda,
+        PDA_UI_KEY,
+        &state.loader,
+    ) {
+        return;
+    }
     for line in home_lines(world, &state, station_time(world)) {
         spawn_label(commands, content, style, &strip_markup(&line));
     }
@@ -178,5 +192,23 @@ pub(super) fn window(
     }
     for (text, action) in buttons {
         spawn_button(commands, row, style, &text, action);
+    }
+    // Программы (`ProgramList`).
+    if !state.loader.programs.is_empty() {
+        spawn_label(
+            commands,
+            content,
+            style,
+            &loc(world, "comp-pda-io-program-list-button", &[]),
+        );
+        crate::cartridge_loader_ui::spawn_programs(
+            commands,
+            content,
+            world,
+            style,
+            pda,
+            PDA_UI_KEY,
+            &state.loader,
+        );
     }
 }

@@ -37,6 +37,9 @@ impl Plugin for PdaUiPlugin {
         let mut kinds = app.world_mut().resource_mut::<WindowKinds>();
         kinds.register("PdaBoundUserInterface", menu::window);
         kinds.register("RingerBoundUserInterface", ringtone::window);
+        app.world_mut()
+            .get_resource_or_insert_with(crate::cartridge_loader_ui::LoaderHostKinds::default)
+            .register("PdaBoundUserInterface");
     }
 }
 
