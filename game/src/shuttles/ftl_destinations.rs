@@ -4,16 +4,20 @@
 //! Можно ли шаттлу прыгать вообще (`CanFTL`): не в прыжке, не тяжелее предела, без запретов,
 //! никто не отменил. Образец — `FTLDestinationComponent`, `FTLBeaconComponent`,
 //! `FTLExclusionComponent`, `ShuttleSystem.CanFTL`, `TryAddFTLDestination`,
-//! `OnStationPostInit`, `SharedShuttleSystem.CanFTLTo`, `IsBeaconMap` SS14 @ 2f4a2aad.
+//! `OnStationPostInit`, `SharedShuttleSystem.CanFTLTo`, `FTLFree`, `GetFTLBufferRange`,
+//! `IsBeaconMap` SS14 @ 2f4a2aad.
 //!
 //! Как в SS14: на свою карту прыгать можно всегда; на карту перехода — никогда.
 //! Отличие: назначения добавляются на `StationInitialized` (в SS14 — `StationPostInitEvent`,
 //! следующее сразу за ним).
-//! Нет пока: диска координат (назначение, требующее диск, закрыто), проверки свободного места
-//! (`FTLFree`) и прыжков с консоли — вместе с экраном карты.
+//! Свободно ли место прибытия (`FTLFree`): в пределах дальности, вне зон запрета, без чужих
+//! гридов рядом.
+//! Отличие (`FTLFree`): чужой грид проверяется рамкой его тайлов, а не фикстурами.
+//! Нет пока: диска координат (назначение, требующее диск, закрыто).
 
 use astrocore_ecs::{EventWorldExt, RegistryWorldExt};
-use astrocore_map::{Map, Transform};
+use astrocore_map::{EntityCoordinates, Map, Transform, TransformWorldExt};
+use astrocore_math::{Angle, Vec2};
 use astrocore_physics::Physics;
 use bevy_ecs::component::Component;
 use bevy_ecs::entity::Entity;
@@ -88,6 +92,13 @@ pub fn try_add_ftl_destination(
     }
     let mut entity = world.entity_mut(map);
     match entity.get_mut::<FtlDestination>() {
+        Some(destination)
+            if destination.enabled == enabled
+                && destination.require_coordinate_disk == require_disk
+                && destination.beacons_only == beacons_only =>
+        {
+            return true;
+        }
         Some(mut destination) => {
             destination.enabled = enabled;
             destination.require_coordinate_disk = require_disk;
@@ -102,13 +113,14 @@ pub fn try_add_ftl_destination(
             });
         }
     }
+    super::console_ftl::refresh_shuttle_consoles(world);
     true
 }
 
 /// Закрыть карту для прыжков (`RemoveFTLDestination`).
 pub fn remove_ftl_destination(world: &mut World, map: Entity) {
-    if world.get_entity(map).is_ok() {
-        world.entity_mut(map).remove::<FtlDestination>();
+    if world.get_entity(map).is_ok() && world.entity_mut(map).take::<FtlDestination>().is_some() {
+        super::console_ftl::refresh_shuttle_consoles(world);
     }
 }
 
@@ -137,6 +149,102 @@ pub fn can_ftl_to(world: &World, shuttle: Entity, target_map: Entity) -> bool {
         return false;
     }
     whitelist_pass_or_null(world, destination.whitelist.as_ref(), shuttle)
+}
+
+/// Запас вокруг шаттла при прибытии (`GetFTLBufferRange`): половина большей стороны и
+/// `FTL_BUFFER_RANGE`.
+pub fn ftl_buffer_range(world: &mut World, shuttle: Entity) -> f32 {
+    let Some(aabb) = crate::docking::grid_local_aabb(world, shuttle) else {
+        return 0.0;
+    };
+    aabb.size().x.max(aabb.size().y) / 2.0 + FTL_BUFFER_RANGE
+}
+
+/// Свободно ли место прибытия (`FTLFree`): не дальше `FTL_RANGE` от центра масс шаттла
+/// (даже на другую карту), не в зоне запрета и без чужих гридов в круге запаса.
+/// `exclusions` — родитель, место у него и радиус зон.
+pub fn ftl_free(
+    world: &mut World,
+    shuttle: Entity,
+    coordinates: EntityCoordinates,
+    angle: Angle,
+    exclusions: &[(Option<Entity>, Vec2, f32)],
+) -> bool {
+    let Some(local_center) = world.get::<Physics>(shuttle).map(|body| body.local_center) else {
+        return false;
+    };
+    let Some(own) = world.world_transform(shuttle) else {
+        return false;
+    };
+    if world.get_entity(coordinates.parent).is_err() || !angle.0.is_finite() {
+        eprintln!("неверная цель прыжка шаттла {shuttle:?}");
+        return false;
+    }
+    let Some(target) = map_position(world, coordinates) else {
+        return false;
+    };
+    let our_position = own.to_world(local_center);
+    if (target.1 - our_position).length() > FTL_RANGE {
+        return false;
+    }
+    for &(parent, position, range) in exclusions {
+        let Some(parent) = parent else {
+            continue;
+        };
+        let Some(exclusion) = map_position(world, EntityCoordinates::new(parent, position)) else {
+            continue;
+        };
+        if exclusion.0 == target.0 && (target.1 - exclusion.1).length() <= range {
+            return false;
+        }
+    }
+    let radius = ftl_buffer_range(world, shuttle) + FTL_BUFFER_RANGE;
+    let grids: Vec<Entity> = world
+        .get::<Map>(target.0)
+        .map(|map| map.grids().to_vec())
+        .unwrap_or_default();
+    for grid in grids {
+        if grid == shuttle {
+            continue;
+        }
+        let Some(local) = crate::docking::grid_local_aabb(world, grid) else {
+            continue;
+        };
+        let Some(at) = world.world_transform(grid) else {
+            continue;
+        };
+        let placement = crate::docking::Placement {
+            position: at.position,
+            rotation: at.rotation,
+        };
+        let bounds = placement.transform_box(local);
+        let closest = target.1.clamp(
+            Vec2::new(bounds.left(), bounds.bottom()),
+            Vec2::new(bounds.right(), bounds.top()),
+        );
+        if closest.distance(target.1) <= radius {
+            return false;
+        }
+    }
+    true
+}
+
+/// Карта и место на ней.
+fn map_position(world: &World, coordinates: EntityCoordinates) -> Option<(Entity, Vec2)> {
+    let parent = coordinates.parent;
+    let map = if world.get::<Map>(parent).is_some() {
+        parent
+    } else {
+        world.get::<Transform>(parent)?.map()?
+    };
+    let position = if parent == map {
+        coordinates.position
+    } else {
+        world
+            .world_transform(parent)?
+            .to_world(coordinates.position)
+    };
+    Some((map, position))
 }
 
 /// Карта только с маяками (`IsBeaconMap`).

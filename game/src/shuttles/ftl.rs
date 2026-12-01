@@ -32,7 +32,7 @@ use bevy_ecs::world::World;
 use astrocore_physics::PhysicsWorldExt;
 
 use super::mover::flags;
-use super::{ftl_destinations, ftl_effects, thruster};
+use super::{console_ftl, ftl_destinations, ftl_effects, thruster};
 use crate::docking::{self, DockingConfig, Placement};
 
 pub const FTL_STARTUP_TIME: CVarDef<f32> = CVarDef::new(
@@ -97,6 +97,8 @@ pub struct FtlMap;
 /// Стадия прыжка (`FTLState`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum FtlState {
+    /// Консоль не на гриде (для окна консоли).
+    Invalid,
     /// Прыжок доступен (для окна консоли).
     Available,
     /// Разгон.
@@ -372,6 +374,7 @@ fn start(
         target_angle,
         priority_tag: priority_tag.map(str::to_owned),
     });
+    console_ftl::refresh_shuttle_consoles_for(world, shuttle);
 }
 
 /// Прыжок к гриду со стыковкой (`FTLToDock`): место выбирается сейчас.
@@ -448,6 +451,7 @@ fn set_state(world: &mut World, shuttle: Entity, state: FtlState, duration: f32)
         ftl.state_start = time;
         ftl.state_end = time + seconds(duration);
     }
+    console_ftl::refresh_shuttle_consoles_for(world, shuttle);
 }
 
 /// Конец разгона (`UpdateFTLStarting`): шаттл летит по карте перехода.
@@ -574,10 +578,12 @@ pub fn update(world: &mut World) {
             FtlState::Starting => start_travelling(world, shuttle),
             FtlState::Travelling => start_arriving(world, shuttle),
             FtlState::Arriving => arrive(world, shuttle),
+            // Как в SS14: компонент снимается отложенно, и обновлённое окно ещё видит
+            // перезарядку — то есть окно не меняется.
             FtlState::Cooldown => {
                 world.entity_mut(shuttle).remove::<Ftl>();
             }
-            FtlState::Available => {
+            FtlState::Available | FtlState::Invalid => {
                 eprintln!("неверная стадия прыжка у {shuttle:?}");
                 world.entity_mut(shuttle).remove::<Ftl>();
             }

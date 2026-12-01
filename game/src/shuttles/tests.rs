@@ -539,3 +539,181 @@ fn ftl_destinations_open_maps_by_whitelist() {
     ftl_destinations::try_add_ftl_destination(&mut world, ftl_map, true, false, false);
     assert!(!can_ftl_to(&world, grid, ftl_map));
 }
+
+const CONSOLE_FTL: &str = r#"
+- type: entity
+  id: TestBeacon
+  name: beacon
+  components:
+  - type: FTLBeacon
+- type: entity
+  id: TestExclusion
+  components:
+  - type: FTLExclusion
+    range: 32
+"#;
+
+struct FtlScene {
+    world: World,
+    grid: Entity,
+    console: Entity,
+    target_map: Entity,
+}
+
+fn ftl_scene() -> FtlScene {
+    let mut world = world_with(&format!("{PROTOTYPES}{PILOTING}{CONSOLE_FTL}"));
+    let grid = shuttle(&mut world);
+    let console = crate::testing::spawn_at(&mut world, "TestConsole", grid, 2, 1);
+    let (target_map, _) = astrocore_map::MapWorldExt::create_map(&mut world, true);
+    assert!(ftl_destinations::try_add_ftl_destination(
+        &mut world, target_map, true, false, false
+    ));
+    FtlScene {
+        world,
+        grid,
+        console,
+        target_map,
+    }
+}
+
+fn spawn_on_map(world: &mut World, proto: &str, map: Entity, x: f32, y: f32) -> Entity {
+    world
+        .spawn_attached(
+            proto,
+            astrocore_map::EntityCoordinates::new(map, Vec2::new(x, y)),
+        )
+        .unwrap()
+}
+
+/// Сетевой номер; номера выдаются на такте.
+fn net(world: &mut World, entity: Entity) -> astrocore_net::NetEntity {
+    if world.get::<astrocore_net::NetEntity>(entity).is_none() {
+        world.run_tick();
+    }
+    *world.get::<astrocore_net::NetEntity>(entity).unwrap()
+}
+
+fn send_beacon(world: &mut World, console: Entity, beacon: Entity) {
+    use astrocore_ecs::EventWorldExt;
+    let mut message = astrocore_ui::BoundUiMessage {
+        entity: console,
+        key: console::SHUTTLE_CONSOLE_UI_KEY.to_owned(),
+        actor: console,
+        message: console_ftl::ShuttleConsoleFtlBeacon {
+            beacon: net(world, beacon),
+            angle: 0.0,
+        },
+    };
+    world.raise(console, &mut message);
+}
+
+#[test]
+fn console_jumps_to_a_beacon_with_the_centre_of_mass_on_it() {
+    let FtlScene {
+        mut world,
+        grid,
+        console,
+        target_map,
+    } = ftl_scene();
+    let beacon = spawn_on_map(&mut world, "TestBeacon", target_map, 50.0, 0.0);
+    let state = console_ftl::get_map_state(&mut world, grid);
+    assert_eq!(state.ftl_state, FtlState::Available);
+    assert_eq!(state.destinations.len(), 1);
+    assert_eq!(state.destinations[0].name, "beacon");
+    assert_eq!(state.destinations[0].position, Vec2::new(50.0, 0.0));
+    send_beacon(&mut world, console, beacon);
+    let ftl = world.get::<Ftl>(grid).unwrap().clone();
+    assert_eq!(ftl.state, FtlState::Starting);
+    assert_eq!(ftl.target.parent, target_map);
+    let center = world
+        .get::<astrocore_physics::Physics>(grid)
+        .unwrap()
+        .local_center;
+    assert!(ftl.target.position.distance(Vec2::new(50.0, 0.0) - center) < 1e-4);
+    assert_eq!(
+        console_ftl::get_map_state(&mut world, grid).ftl_state,
+        FtlState::Starting
+    );
+}
+
+#[test]
+fn console_refuses_far_excluded_crowded_or_grid_beacons() {
+    // Дальше 256 м.
+    let mut scene = ftl_scene();
+    let far = spawn_on_map(&mut scene.world, "TestBeacon", scene.target_map, 300.0, 0.0);
+    send_beacon(&mut scene.world, scene.console, far);
+    assert!(scene.world.get::<Ftl>(scene.grid).is_none());
+    // В зоне запрета.
+    let mut scene = ftl_scene();
+    let beacon = spawn_on_map(&mut scene.world, "TestBeacon", scene.target_map, 50.0, 0.0);
+    spawn_on_map(
+        &mut scene.world,
+        "TestExclusion",
+        scene.target_map,
+        60.0,
+        0.0,
+    );
+    assert_eq!(console_ftl::get_exclusions(&mut scene.world)[0].range, 32.0);
+    send_beacon(&mut scene.world, scene.console, beacon);
+    assert!(scene.world.get::<Ftl>(scene.grid).is_none());
+    // Рядом чужой грид.
+    let mut scene = ftl_scene();
+    let beacon = spawn_on_map(&mut scene.world, "TestBeacon", scene.target_map, 50.0, 0.0);
+    let other = astrocore_map::MapWorldExt::create_grid(&mut scene.world, scene.target_map);
+    astrocore_map::MapWorldExt::set_tiles(
+        &mut scene.world,
+        other,
+        [(TileCoord::new(0, 0, 0), astrocore_map::Tile::new(1))],
+    );
+    scene
+        .world
+        .set_coordinates(
+            other,
+            astrocore_map::EntityCoordinates::new(scene.target_map, Vec2::new(55.0, 0.0)),
+            None,
+        )
+        .unwrap();
+    send_beacon(&mut scene.world, scene.console, beacon);
+    assert!(scene.world.get::<Ftl>(scene.grid).is_none());
+    // Маяк на гриде, а не на карте.
+    let mut scene = ftl_scene();
+    let on_grid = crate::testing::spawn_at(&mut scene.world, "TestBeacon", scene.grid, 1, 1);
+    send_beacon(&mut scene.world, scene.console, on_grid);
+    assert!(scene.world.get::<Ftl>(scene.grid).is_none());
+}
+
+#[test]
+fn position_jumps_need_an_open_map_without_beacons_only() {
+    use astrocore_ecs::EventWorldExt;
+    let FtlScene {
+        mut world,
+        grid,
+        console,
+        target_map,
+    } = ftl_scene();
+    let send = |world: &mut World| {
+        let mut message = astrocore_ui::BoundUiMessage {
+            entity: console,
+            key: console::SHUTTLE_CONSOLE_UI_KEY.to_owned(),
+            actor: console,
+            message: console_ftl::ShuttleConsoleFtlPosition {
+                map: net(world, target_map),
+                position: Vec2::new(40.0, 40.0),
+                angle: 0.0,
+            },
+        };
+        world.raise(console, &mut message);
+    };
+    ftl_destinations::try_add_ftl_destination(&mut world, target_map, true, false, true);
+    send(&mut world);
+    assert!(world.get::<Ftl>(grid).is_none());
+    ftl_destinations::try_add_ftl_destination(&mut world, target_map, false, false, false);
+    send(&mut world);
+    assert!(world.get::<Ftl>(grid).is_none());
+    ftl_destinations::try_add_ftl_destination(&mut world, target_map, true, false, false);
+    send(&mut world);
+    assert_eq!(
+        world.get::<Ftl>(grid).map(|ftl| ftl.target.parent),
+        Some(target_map)
+    );
+}
