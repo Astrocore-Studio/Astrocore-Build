@@ -126,6 +126,7 @@ pub mod gas_tank;
 pub mod ghost;
 pub mod ghost_roles;
 pub mod gibbing;
+pub mod global_sound;
 pub mod gravity;
 pub mod grid_spawn;
 pub mod gun_ammo;
@@ -657,6 +658,7 @@ pub fn install_content(world: &mut World, side: Side) {
     changeling::install(world, side);
     traitor::install(world, side);
     ghost::install(world, side);
+    global_sound::install(world, side);
     ghost_roles::install(world, side);
     respawn::install(world, side);
     chat::install(world, side);

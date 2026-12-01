@@ -382,6 +382,82 @@ pub fn station_in_map(world: &mut World, map: Entity) -> Option<Entity> {
     })
 }
 
+/// Сессии игроков станции (`GetInStation`): на её гридах или в 32 клетках от рамки её
+/// гридов на той же карте. Отличие: рамка грида — по его чанкам.
+pub fn sessions_in_station(world: &mut World, station: Entity) -> Vec<Entity> {
+    use astrocore_map::{CHUNK_SIZE, MapGrid, Transform, TransformWorldExt};
+    const RANGE: f32 = 32.0;
+    let grids: Vec<Entity> = world
+        .get::<StationData>(station)
+        .map(|d| d.grids.to_vec())
+        .unwrap_or_default();
+    // Рамки гридов в своих осях, расширенные на `RANGE`.
+    let bounds: Vec<(
+        Entity,
+        astrocore_map::WorldTransform,
+        astrocore_math::Vec2,
+        astrocore_math::Vec2,
+    )> = grids
+        .iter()
+        .filter_map(|&grid| {
+            let map_grid = world.get::<MapGrid>(grid)?;
+            let placement = world.world_transform(grid)?;
+            let map = world.get::<Transform>(grid)?.map()?;
+            let mut min = astrocore_math::Vec2::splat(f32::MAX);
+            let mut max = astrocore_math::Vec2::splat(f32::MIN);
+            for (position, chunk) in map_grid.chunks() {
+                if chunk.filled() == 0 {
+                    continue;
+                }
+                let lo = astrocore_math::Vec2::new(
+                    (position.x * CHUNK_SIZE) as f32,
+                    (position.y * CHUNK_SIZE) as f32,
+                );
+                min = min.min(lo);
+                max = max.max(lo + astrocore_math::Vec2::splat(CHUNK_SIZE as f32));
+            }
+            (min.x <= max.x).then(|| {
+                (
+                    map,
+                    placement,
+                    min - astrocore_math::Vec2::splat(RANGE),
+                    max + astrocore_math::Vec2::splat(RANGE),
+                )
+            })
+        })
+        .collect();
+    let sessions: Vec<(Entity, Entity)> = world
+        .query::<(Entity, &astrocore_net::Session)>()
+        .iter(world)
+        .filter_map(|(s, data)| Some((s, data.attached?)))
+        .collect();
+    let mut found: Vec<Entity> = sessions
+        .into_iter()
+        .filter(|(_, player)| {
+            let Some(transform) = world.get::<Transform>(*player) else {
+                return false;
+            };
+            if transform.grid().is_some_and(|g| grids.contains(&g)) {
+                return true;
+            }
+            let (Some(map), Some(at)) = (transform.map(), world.world_transform(*player)) else {
+                return false;
+            };
+            bounds.iter().any(|(grid_map, placement, min, max)| {
+                let local = placement.to_local(at.position);
+                *grid_map == map
+                    && local.x >= min.x
+                    && local.y >= min.y
+                    && local.x <= max.x
+                    && local.y <= max.y
+            })
+        })
+        .map(|(s, _)| s)
+        .collect();
+    found.sort();
+    found
+}
+
 /// Станция, которой принадлежит сущность (`GetOwningStation`): по гриду.
 pub fn owning_station(world: &World, entity: Entity) -> Option<Entity> {
     if world.get::<StationData>(entity).is_some() {

@@ -303,7 +303,7 @@ pub fn set_level(
     if play_sound {
         match &prototype.sound {
             Some(sound) => {
-                for session in sessions_in_station(world, station) {
+                for session in crate::stations::sessions_in_station(world, station) {
                     world.play_global(sound, NetTarget::Session(session));
                 }
             }
@@ -320,20 +320,6 @@ pub fn set_level(
             Some(prototype.color.to_hex()),
         );
     }
-}
-
-/// Сессии игроков на гридах станции (`GetInOwningStation`).
-fn sessions_in_station(world: &mut World, station: Entity) -> Vec<Entity> {
-    let sessions: Vec<(Entity, Entity)> = world
-        .query::<(Entity, &astrocore_net::Session)>()
-        .iter(world)
-        .filter_map(|(s, data)| Some((s, data.attached?)))
-        .collect();
-    sessions
-        .into_iter()
-        .filter(|(_, player)| crate::stations::owning_station(world, *player) == Some(station))
-        .map(|(s, _)| s)
-        .collect()
 }
 
 /// Объявление уровня (`AlertLevelAnnouncement`).
