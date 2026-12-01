@@ -8,8 +8,10 @@
 //! `ApcNetworkSystem`, `DeviceListComponent`, `DeviceListSystem`,
 //! `LinkedDeviceNetworkComponent` и `DeviceFrequencyPrototype` SS14 @ 2f4a2aad (ADR-0010).
 //!
-//! Нет пока: настройщика сети (`NetworkConfigurator`), маршрутизаторов и глушилок, сетей
-//! станции (`StationLimitedNetwork`), сохранения изменённых в игре списков в карту.
+//! События смены частоты приёма и адреса (`DeviceReceiveFrequencyChangedEvent`,
+//! `DeviceAddressChangedEvent`); пересылка пакетов роутером — в `surveillance_camera::router`.
+//!
+//! Нет пока: глушилок, сетей станции (`StationLimitedNetwork`).
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -211,6 +213,21 @@ pub struct DeviceNetworkPacket<T> {
     pub sender_address: i32,
     pub sender: Entity,
     pub data: T,
+}
+
+/// Сменилась частота приёма (`DeviceReceiveFrequencyChangedEvent`). На устройстве.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DeviceReceiveFrequencyChanged {
+    pub old_frequency: Option<u32>,
+    pub new_frequency: Option<u32>,
+}
+
+/// Сменился адрес (`DeviceAddressChangedEvent`). На устройстве.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DeviceAddressChanged {
+    pub old_address: i32,
+    pub new_address: i32,
+    pub is_custom: bool,
 }
 
 /// Перед доставкой (`BeforePacketSentEvent`). На получателе.
@@ -453,11 +470,19 @@ pub fn set_receive_frequency(world: &mut World, entity: Entity, frequency: Optio
     if component.receive_frequency == frequency {
         return;
     }
+    let old_frequency = component.receive_frequency;
     remove_from_network(world, entity);
     if let Some(mut c) = world.get_mut::<DeviceNetwork>(entity) {
         c.receive_frequency = frequency;
     }
     add_to_network(world, entity);
+    world.raise(
+        entity,
+        &mut DeviceReceiveFrequencyChanged {
+            old_frequency,
+            new_frequency: frequency,
+        },
+    );
 }
 
 /// Сменить частоту передачи (`SetTransmitFrequency`).
@@ -469,12 +494,27 @@ pub fn set_transmit_frequency(world: &mut World, entity: Entity, frequency: Opti
 
 /// Задать адрес (`SetAddress`).
 pub fn set_address(world: &mut World, entity: Entity, address: i32) {
+    let Some(component) = world.get::<DeviceNetwork>(entity) else {
+        return;
+    };
+    if component.address == address && component.custom_address {
+        return;
+    }
+    let old_address = component.address;
     remove_from_network(world, entity);
     if let Some(mut c) = world.get_mut::<DeviceNetwork>(entity) {
         c.custom_address = true;
         c.address = address;
     }
     add_to_network(world, entity);
+    world.raise(
+        entity,
+        &mut DeviceAddressChanged {
+            old_address,
+            new_address: address,
+            is_custom: true,
+        },
+    );
 }
 
 /// Отправить пакет (`SendPacket`): адресату или всем на частоте. `false` — у отправителя

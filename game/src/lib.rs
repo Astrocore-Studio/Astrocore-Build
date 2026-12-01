@@ -279,6 +279,7 @@ pub mod storage;
 pub mod store;
 pub mod stun;
 pub mod suit_sensors;
+pub mod surveillance_camera;
 pub mod tag;
 pub mod teleport_action;
 pub mod temperature;
@@ -495,6 +496,10 @@ pub mod storage_visuals;
 pub mod store_ui;
 #[cfg(feature = "client")]
 pub mod stun_visuals;
+#[cfg(feature = "client")]
+pub mod surveillance_camera_ui;
+#[cfg(feature = "client")]
+pub mod surveillance_camera_view;
 #[cfg(feature = "client")]
 pub mod text_field_ui;
 #[cfg(feature = "client")]
@@ -713,6 +718,7 @@ pub fn install_content(world: &mut World, side: Side) {
     radio::install(world, side);
     connection::install(world, side);
     device_network::install(world, side);
+    surveillance_camera::install(world, side);
     device_linking::install(world, side);
     network_configurator::install(world, side);
     signal_devices::install(world, side);

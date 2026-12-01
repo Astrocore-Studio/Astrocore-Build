@@ -5,11 +5,12 @@
 //! `LogWireAction` и провода шлюзов (`DoorBoltWireAction`, `DoorBoltLightWireAction`,
 //! `DoorTimingWireAction`, `DoorSafetyWireAction`), провода автоматов
 //! (`VendingMachineContrabandWireAction` на `BaseToggleWireAction`,
-//! `VendingMachineEjectItemWireAction`), провод речи (`SpeechWireAction`) SS14 @ 2f4a2aad.
+//! `VendingMachineEjectItemWireAction`), провод речи (`SpeechWireAction`), провод карты камер
+//! (`CameraMapVisibilityWireAction`) SS14 @ 2f4a2aad.
 //!
 //! Раскладка (цвет и буква каждого провода) одна на весь раунд для каждого вида раскладки:
 //! узнав провода одного шлюза, инженер знает провода всех. Провода остальных видов
-//! (торговые автоматы, камеры, ИИ) пока режутся и чинятся без последствий.
+//! (ИИ и др.) пока режутся и чинятся без последствий.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -217,6 +218,8 @@ pub enum WireAction {
     VendingEject,
     /// Речь (`SpeechWireAction`).
     Speech,
+    /// Метка на карте камер (`CameraMapVisibilityWireAction`).
+    CameraMapVisibility,
     /// Действие, которого ещё нет: режется без последствий.
     Other(String),
 }
@@ -254,6 +257,7 @@ impl WireAction {
             "VendingMachineContrabandWireAction" => Self::VendingContraband,
             "VendingMachineEjectItemWireAction" => Self::VendingEject,
             "SpeechWireAction" => Self::Speech,
+            "CameraMapVisibilityWireAction" => Self::CameraMapVisibility,
             other => Self::Other(other.to_owned()),
         })
     }
@@ -272,6 +276,7 @@ impl WireAction {
             Self::VendingContraband => "VendingContraband",
             Self::VendingEject => "VendingEject",
             Self::Speech => "Speech",
+            Self::CameraMapVisibility => "CameraMapVisibility",
             Self::Other(name) => name,
         }
     }
@@ -327,6 +332,7 @@ impl WireAction {
                 [0, 128, 0],
                 "SpeechWireActionKey.StatusKey",
             ),
+            Self::CameraMapVisibility => ("wire-name-camera-map", [0, 128, 128], "OnMapVisibility"),
             Self::Other(_) => return None,
         })
     }
@@ -766,6 +772,18 @@ fn light_state(world: &World, entity: Entity, wire: &Wire) -> Option<StatusLight
             Some(speech) => on_off(speech.enabled),
             None => Some(Off),
         },
+        WireAction::CameraMapVisibility => {
+            if world
+                .get::<crate::surveillance_camera::SurveillanceCamera>(entity)
+                .is_some()
+            {
+                on_off(crate::surveillance_camera::map::is_camera_visible(
+                    world, entity,
+                ))
+            } else {
+                Some(Off)
+            }
+        }
         WireAction::VendingEject => {
             if world
                 .get::<crate::vending::VendingMachineEject>(entity)
@@ -1105,6 +1123,10 @@ fn cut_action(world: &mut World, entity: Entity, user: Entity, wire: &Wire) -> b
             set_speech(world, entity, false);
             true
         }
+        Some(WireAction::CameraMapVisibility) => {
+            crate::surveillance_camera::map::set_camera_visibility(world, entity, false);
+            true
+        }
         Some(WireAction::Other(_)) | None => true,
     }
 }
@@ -1165,6 +1187,10 @@ fn mend_action(world: &mut World, entity: Entity, user: Entity, wire: &Wire) -> 
         }
         Some(WireAction::Speech) => {
             set_speech(world, entity, true);
+            true
+        }
+        Some(WireAction::CameraMapVisibility) => {
+            crate::surveillance_camera::map::set_camera_visibility(world, entity, true);
             true
         }
         Some(WireAction::Other(_)) | None => true,
@@ -1247,7 +1273,10 @@ fn pulse_action(world: &mut World, entity: Entity, user: Entity, wire: &Wire) {
                 world.popup_entity(&text, entity, PopupType::Small);
             }
         }
-        Some(WireAction::CryoPodEjectLock | WireAction::Other(_)) | None => {}
+        Some(
+            WireAction::CryoPodEjectLock | WireAction::CameraMapVisibility | WireAction::Other(_),
+        )
+        | None => {}
     }
 }
 

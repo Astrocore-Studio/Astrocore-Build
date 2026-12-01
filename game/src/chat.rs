@@ -2151,6 +2151,25 @@ fn play_emote_sound(world: &mut World, source: Entity, emote: &str) {
     }
 }
 
+/// Звук фразы из набора звуков речи (`SpeechSoundSystem.GetSpeechSound`): вопрос,
+/// восклицание, крик заглавными.
+pub fn speech_sound(world: &World, sounds: &str, message: &str) -> Option<SoundSpecifier> {
+    let node = world
+        .get_resource::<Prototypes>()?
+        .resolved_node("speechSounds", sounds)?;
+    let upper = message.chars().filter(|c| c.is_uppercase()).count();
+    let mut key = match message.chars().last() {
+        Some('?') => "askSound",
+        Some('!') => "exclaimSound",
+        _ => "saySound",
+    };
+    if upper > message.chars().count() / 2 {
+        key = "exclaimSound";
+    }
+    node.get(key)
+        .and_then(|n| astrocore_data::from_node::<SoundSpecifier>(n).ok())
+}
+
 /// Звук речи (`SpeechSoundSystem.OnEntitySpoke`): вопрос, восклицание, крик заглавными.
 fn play_speech_sound(world: &mut World, source: Entity, message: &str) {
     let time = now(world);
@@ -2167,26 +2186,7 @@ fn play_speech_sound(world: &mut World, source: Entity, message: &str) {
     {
         return;
     }
-    let Some(node) = world
-        .get_resource::<Prototypes>()
-        .and_then(|p| p.resolved_node("speechSounds", &id))
-        .cloned()
-    else {
-        return;
-    };
-    let upper = message.chars().filter(|c| c.is_uppercase()).count();
-    let mut key = match message.chars().last() {
-        Some('?') => "askSound",
-        Some('!') => "exclaimSound",
-        _ => "saySound",
-    };
-    if upper > message.chars().count() / 2 {
-        key = "exclaimSound";
-    }
-    let Some(sound) = node
-        .get(key)
-        .and_then(|n| astrocore_data::from_node::<SoundSpecifier>(n).ok())
-    else {
+    let Some(sound) = speech_sound(world, &id, message) else {
         return;
     };
     if let Some(mut speech) = world.get_mut::<Speech>(source) {
