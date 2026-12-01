@@ -287,3 +287,90 @@ fn ports_dock_only_flush_and_face_to_face() {
         west
     ));
 }
+
+#[test]
+fn docks_from_the_map_file_redock_and_save_their_pair() {
+    use astrocore_map::{MapLoaded, MapPreserved, MapSaveOptions, MapSaveWorldExt};
+    use astrocore_physics::JointWorldExt;
+    use std::collections::HashMap;
+    let mut world = world();
+    let station = station(&mut world);
+    let station_dock = dock_at(&mut world, "TestDock", station, 0, 8, -FRAC_PI_2);
+    // Шаттл на карте станции.
+    let map = world.get::<Transform>(station).unwrap().map().unwrap();
+    let shuttle = world.create_grid(map);
+    world.set_tiles(
+        shuttle,
+        (0..4).flat_map(|x| (0..3).map(move |y| (TileCoord::new(x, y, 0), Tile::new(1)))),
+    );
+    world
+        .set_coordinates(
+            shuttle,
+            EntityCoordinates::new(map, Vec2::new(-4.0, 7.0)),
+            None,
+        )
+        .unwrap();
+    let shuttle_dock = dock_at(&mut world, "TestDock", shuttle, 3, 1, FRAC_PI_2);
+    // Как прочитано из файла: номера пар и имя сочленения.
+    let preserved = |other: u32| MapPreserved {
+        components: Vec::new(),
+        missing: Vec::new(),
+        fields: vec![(
+            "Docking".into(),
+            astrocore_data::parse_yaml(&format!("dockedWith: {other}\n"))
+                .unwrap()
+                .as_map()
+                .unwrap()
+                .clone(),
+        )],
+    };
+    for (dock, other) in [(station_dock, 21), (shuttle_dock, 12)] {
+        world.entity_mut(dock).insert(preserved(other));
+        world.get_mut::<Docking>(dock).unwrap().dock_joint_id = Some("docking46345".into());
+    }
+    let loaded = MapLoaded {
+        maps: Vec::new(),
+        grids: vec![station, shuttle],
+        uids: HashMap::from([(12, station_dock), (21, shuttle_dock)]),
+    };
+    map_file::adopt(&mut world, &loaded);
+    assert_eq!(
+        world.get::<Docking>(station_dock).unwrap().docked_with,
+        Some(shuttle_dock)
+    );
+    assert_eq!(
+        world.get::<Docking>(shuttle_dock).unwrap().docked_with,
+        Some(station_dock)
+    );
+    assert!(world.joint(station.min(shuttle), "docking46345").is_some());
+    // Сохранение пишет пару номерами сохранённого файла; расстыкованный — без пары.
+    let save = |world: &mut World| {
+        let mut save = world
+            .save_map(
+                map,
+                MapSaveOptions {
+                    allow_initialized: true,
+                },
+            )
+            .unwrap();
+        map_file::write_references(world, &mut save);
+        save
+    };
+    let field = |save: &astrocore_map::MapSave, dock| {
+        crate::device_network::tests::saved_field(save, dock, "Docking", "dockedWith")
+            .and_then(|node| node.as_str().map(str::to_owned))
+    };
+    let saved = save(&mut world);
+    assert_eq!(
+        field(&saved, station_dock),
+        Some(saved.uids[&shuttle_dock].to_string())
+    );
+    assert_eq!(
+        field(&saved, shuttle_dock),
+        Some(saved.uids[&station_dock].to_string())
+    );
+    undock_docks(&mut world, shuttle);
+    let saved = save(&mut world);
+    assert_eq!(field(&saved, station_dock), None);
+    assert_eq!(field(&saved, shuttle_dock), None);
+}

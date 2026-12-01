@@ -15,8 +15,9 @@
 //! `docking` и номер этого шлюза.
 //! Точная форма шаттла — его тайлы (фикстуры грида SS14 покрывают те же тайлы).
 //! Нет пока: посадки на гриды-планеты (`isMap`: проверка закреплённых твёрдых сущностей) —
-//! вместе с планетами; порталов поиска пути (`TryCreatePortal`) — вместе с ИИ мобов;
-//! восстановления стыковки из файла карты (`OnStartup` с `DockedWith`).
+//! вместе с планетами; порталов поиска пути (`TryCreatePortal`) — вместе с ИИ мобов.
+//!
+//! Подмодули: `map_file` — стыковка из файла карты и запись пар при сохранении.
 
 use std::f32::consts::PI;
 
@@ -30,6 +31,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::Side;
 use crate::doors::{self, Door, DoorBolt};
+
+pub mod map_file;
 
 /// Знаков после запятой при сравнении положений (`DockRoundingDigits`).
 const ROUNDING: f32 = 100.0;
@@ -49,7 +52,7 @@ pub struct Docking {
     #[serde(skip)]
     pub docked_with: Option<Entity>,
     /// Имя сочленения гридов (`DockJointId`).
-    #[serde(skip)]
+    #[serde(rename = "dockJointId", skip_serializing_if = "Option::is_none")]
     pub dock_joint_id: Option<String>,
 }
 
@@ -741,6 +744,9 @@ pub fn install(world: &mut World, side: Side) {
         });
         world.subscribe::<Docking, astrocore_map::MoveEvent>(|world, uid, event| {
             on_move(world, uid, event);
+        });
+        world.subscribe_broadcast::<astrocore_map::MapLoaded>(|world, event| {
+            map_file::adopt(world, event);
         });
     }
 }

@@ -534,10 +534,12 @@ pub fn save_map_file(
         astrocore_map::MapSaveError::Initialized => SaveError::Initialized(error.to_string()),
         other => SaveError::Other(other.to_string()),
     })?;
-    // Ссылки на сущности, изменённые в игре (ADR-0014): списки устройств и связи сигналов.
+    // Ссылки на сущности, изменённые в игре (ADR-0014): списки устройств, связи сигналов,
+    // пары шлюзов.
     crate::device_network::write_references(world, &mut saved);
     crate::device_linking::write_references(world, &mut saved);
     crate::network_configurator::write_references(world, &mut saved);
+    crate::docking::map_file::write_references(world, &mut saved);
     let text = to_yaml_string(&saved.document);
     file.parent()
         .map_or(Ok(()), std::fs::create_dir_all)
