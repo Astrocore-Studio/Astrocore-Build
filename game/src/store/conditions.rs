@@ -4,11 +4,8 @@
 //! Как в SS14: покупатель — разум (или сама сущность без разума, например ящик
 //! излишков); у сущности без разума условия о должности, виде и ролях выполнены;
 //! `BuyBefore` с белым списком смотрит только последний найденный товар списка.
-//! Нет пока: генокрада (`BuyerChangelingIdentityCountCondition` всегда не выполнено —
-//! «не генокрад»).
 
 use astrocore_data::DataNode;
-use astrocore_prototypes::Prototypes;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 
@@ -192,8 +189,23 @@ impl ListingCondition {
                     .as_ref()
                     .is_none_or(|list| roles.iter().any(|r| list.contains(r)))
             }
-            // Генокрада пока нет: «не генокрад».
-            ConditionKind::BuyerChangelingIdentityCount { .. } => false,
+            ConditionKind::BuyerChangelingIdentityCount {
+                count,
+                require_devour,
+            } => {
+                let Some(comp) = mind
+                    .and_then(|m| m.owned_entity)
+                    .and_then(|body| world.get::<crate::changeling::ChangelingIdentity>(body))
+                else {
+                    return false;
+                };
+                let have = comp
+                    .consumed_identities
+                    .iter()
+                    .filter(|e| (!require_devour || e.granted_dna) && !e.starting)
+                    .count();
+                have >= usize::try_from(*count).unwrap_or(0)
+            }
             ConditionKind::BuyerDepartment {
                 whitelist,
                 blacklist,
@@ -204,7 +216,7 @@ impl ListingCondition {
                 let job = crate::roles::mind_try_get_job_id(world, Some(buyer));
                 let departments = job
                     .as_deref()
-                    .map(|j| job_departments(world, j))
+                    .map(|j| crate::roles::job_departments(world, j))
                     .unwrap_or_default();
                 if let Some(blacklist) = blacklist
                     && departments.iter().any(|d| blacklist.contains(d))
@@ -304,25 +316,6 @@ fn is_pass(world: &World, list: Option<&EntityWhitelist>, entity: Entity) -> boo
 /// Список задан и сущности в нём нет (`IsWhitelistFail`).
 fn is_fail(world: &World, list: Option<&EntityWhitelist>, entity: Entity) -> bool {
     list.is_some_and(|l| !l.is_valid(world, entity))
-}
-
-/// Отделы, в которых есть должность.
-fn job_departments(world: &World, job: &str) -> Vec<String> {
-    let Some(prototypes) = world.get_resource::<Prototypes>() else {
-        return Vec::new();
-    };
-    let mut ids: Vec<&str> = prototypes.ids("department").collect();
-    ids.sort_unstable();
-    ids.into_iter()
-        .filter(|id| {
-            prototypes
-                .resolved_node("department", id)
-                .and_then(|n| n.get("roles"))
-                .and_then(DataNode::as_seq)
-                .is_some_and(|roles| roles.iter().any(|r| r.as_str() == Some(job)))
-        })
-        .map(str::to_owned)
-        .collect()
 }
 
 /// Куплено ли раньше (`BuyBeforeCondition`).

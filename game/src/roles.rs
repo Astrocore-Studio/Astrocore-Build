@@ -617,6 +617,53 @@ pub fn mind_has_job_with_id(world: &World, mind: Option<Entity>, jobs: &[&str]) 
     mind_try_get_job_id(world, mind).is_some_and(|j| jobs.contains(&j.as_str()))
 }
 
+/// Отделы с должностью по порядку прототипов (`TryGetAllDepartments`); `primary` —
+/// только основные или только неосновные.
+fn departments_where(world: &World, job: &str, primary: Option<bool>) -> Vec<String> {
+    let Some(prototypes) = world.get_resource::<Prototypes>() else {
+        return Vec::new();
+    };
+    let mut ids: Vec<&str> = prototypes.ids("department").collect();
+    ids.sort_unstable();
+    ids.into_iter()
+        .filter(|id| {
+            let Some(node) = prototypes.resolved_node("department", id) else {
+                return false;
+            };
+            let is_primary = node.get("primary").and_then(DataNode::as_str) != Some("false");
+            primary.is_none_or(|p| p == is_primary)
+                && node
+                    .get("roles")
+                    .and_then(DataNode::as_seq)
+                    .is_some_and(|roles| roles.iter().any(|r| r.as_str() == Some(job)))
+        })
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Все отделы должности (`TryGetAllDepartments`).
+pub fn job_departments(world: &World, job: &str) -> Vec<String> {
+    departments_where(world, job, None)
+}
+
+/// Неосновные отделы должности, иначе основной (`TryGetSecondaryDepartmentsOrFallback`):
+/// у глав — командование, у учёного — наука.
+pub fn secondary_departments_or_fallback(world: &World, job: &str) -> Vec<String> {
+    let secondary = departments_where(world, job, Some(false));
+    if !secondary.is_empty() {
+        return secondary;
+    }
+    departments_where(world, job, Some(true))
+        .into_iter()
+        .take(1)
+        .collect()
+}
+
+/// Входит ли должность в отдел (`JobIsInDepartment`).
+pub fn job_is_in_department(world: &World, job: &str, department: &str) -> bool {
+    job_departments(world, job).iter().any(|d| d == department)
+}
+
 /// Название должности разума (`MindTryGetJobName`): нет — «неизвестно».
 pub fn mind_try_get_job_name(world: &World, mind: Option<Entity>) -> Option<String> {
     let job = mind_try_get_job_id(world, mind)?;

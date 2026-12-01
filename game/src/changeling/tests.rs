@@ -572,3 +572,70 @@ fn flesh_clothing_grows_in_empty_slots_and_withers_without_original() {
             .enabled
     );
 }
+
+#[test]
+fn devour_counts_for_objectives_and_store_condition() {
+    use super::components::ChangelingMindIdentityTracker;
+    use super::objectives::{most_identities_progress, unique_identities_progress};
+    let (mut world, ling, victim) = setup();
+    let mind = crate::mind::create_mind(&mut world, None, Some("Ling"));
+    crate::mind::transfer_to(&mut world, mind, Some(ling), false, false);
+    let node = astrocore_data::parse_yaml(
+        "!type:BuyerChangelingIdentityCountCondition\ncount: 1\nrequireDevour: true\n",
+    )
+    .unwrap();
+    let condition = crate::store::conditions::ListingCondition::parse(&node).unwrap();
+    let listing = crate::store::data::Listing::default();
+    let check = |world: &World| {
+        let args = crate::store::conditions::ConditionArgs {
+            buyer: mind,
+            store: Some(ling),
+            listing: &listing,
+        };
+        condition.check(world, &args)
+    };
+    assert!(!check(&world));
+    world.change_mob_state(victim, MobState::Dead, None);
+    devour(&mut world, ling, victim);
+    let tracker = *world.get::<ChangelingMindIdentityTracker>(mind).unwrap();
+    assert_eq!((tracker.devoured, tracker.gained), (1, 1));
+    assert!(check(&world));
+    assert_eq!(unique_identities_progress(&world, mind, 2, true), 0.5);
+    assert_eq!(unique_identities_progress(&world, mind, 0, true), 1.0);
+    assert_eq!(most_identities_progress(&mut world, mind, true), 1.0);
+    // Другой генокрад набрал больше: доля от «на одну больше лучшего».
+    let rival = crate::mind::create_mind(&mut world, None, Some("Rival"));
+    world
+        .entity_mut(rival)
+        .insert(ChangelingMindIdentityTracker {
+            devoured: 2,
+            gained: 2,
+        });
+    let progress = most_identities_progress(&mut world, mind, true);
+    assert!((progress - 1.0 / 3.0).abs() < 1e-6);
+}
+
+#[test]
+fn escape_identity_needs_target_disguise() {
+    use super::components::ChangelingEscapeIdentityCondition;
+    use super::objectives::escape_identity_progress;
+    use super::transform::transform_into_now;
+    let (mut world, ling, victim) = setup();
+    let mind = crate::mind::create_mind(&mut world, None, Some("Ling"));
+    crate::mind::transfer_to(&mut world, mind, Some(ling), false, false);
+    let objective = world
+        .spawn(ChangelingEscapeIdentityCondition {
+            target_name: Some("Joe Doe".into()),
+        })
+        .id();
+    assert_eq!(escape_identity_progress(&mut world, objective, mind), 0.0);
+    world.change_mob_state(victim, MobState::Dead, None);
+    devour(&mut world, ling, victim);
+    let clone = super::identity::data_from_original(&world, ling, victim)
+        .unwrap()
+        .identity
+        .unwrap();
+    transform_into_now(&mut world, ling, clone);
+    // В облике, но не на шаттле эвакуации.
+    assert_eq!(escape_identity_progress(&mut world, objective, mind), 0.5);
+}

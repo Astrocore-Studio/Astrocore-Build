@@ -73,6 +73,13 @@ const PROTOTYPES: &str = r#"
   - type: FreeObjective
 - type: entity
   parent: BaseObjective
+  id: PairObjective
+  components:
+  - type: MultipleAntagsRequirement
+    antags: [ Changeling, SpaceChangeling ]
+  - type: FreeObjective
+- type: entity
+  parent: BaseObjective
   id: NumberedObjective
   components:
   - type: NumberObjective
@@ -237,4 +244,24 @@ fn round_end_lists_agents_of_active_rules() {
         "{}",
         append.text
     );
+}
+
+#[test]
+fn multiple_antags_requirement_counts_assigned_across_rules() {
+    use crate::antag_selection::AntagSelection;
+    let mut world = world_with(PROTOTYPES);
+    let grid = station(&mut world);
+    let (_, mind) = person(&mut world, grid, 1, "Urist");
+    world.spawn(AntagSelection {
+        assigned_minds: vec![("Changeling".into(), vec![(mind, "Urist".into())])],
+        ..AntagSelection::default()
+    });
+    // Один генокрад (он сам) — мало.
+    assert!(!try_add_objective(&mut world, mind, "PairObjective"));
+    let (_, other) = person(&mut world, grid, 2, "Other");
+    world.spawn(AntagSelection {
+        assigned_minds: vec![("SpaceChangeling".into(), vec![(other, "Other".into())])],
+        ..AntagSelection::default()
+    });
+    assert!(try_add_objective(&mut world, mind, "PairObjective"));
 }

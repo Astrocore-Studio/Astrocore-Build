@@ -139,3 +139,29 @@ fn deleting_the_mind_deletes_its_roles() {
     world.delete_entity(m);
     assert!(!world.entities().contains(role));
 }
+
+#[test]
+fn secondary_departments_prefer_command_for_heads() {
+    let world = crate::testing::world_with(
+        r#"
+- type: department
+  id: Command
+  primary: false
+  roles: [ Captain, ResearchDirector ]
+- type: department
+  id: Science
+  roles: [ ResearchDirector, Scientist ]
+"#,
+    );
+    assert_eq!(
+        secondary_departments_or_fallback(&world, "ResearchDirector"),
+        vec!["Command".to_owned()]
+    );
+    assert_eq!(
+        secondary_departments_or_fallback(&world, "Scientist"),
+        vec!["Science".to_owned()]
+    );
+    assert!(job_is_in_department(&world, "ResearchDirector", "Science"));
+    assert!(!job_is_in_department(&world, "Scientist", "Command"));
+    assert!(secondary_departments_or_fallback(&world, "Clown").is_empty());
+}

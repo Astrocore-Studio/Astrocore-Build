@@ -3,9 +3,10 @@
 //! назначением и настройкой названия; прогресс от систем условий; случайная цель по
 //! группам весов с пределом сложности; итоги раунда по правилам режима («под стражей»,
 //! успех, частичный успех, провал); требования (не эта должность, есть роль, нет целей из
-//! чёрного списка, вид, не командный состав); цели с целью-человеком (случайный живой
-//! гуманоид по условиям, заданный цель-человек), убить, сохранить жизнь, сбежать на
-//! шаттле, выжить, умереть, бесплатная, число; условия на разум (`AntagonistTagCondition`,
+//! чёрного списка, вид, не командный состав, несколько антагонистов); цели с
+//! целью-человеком (случайный живой гуманоид по условиям, заданный цель-человек), убить,
+//! сохранить жизнь, сбежать на шаттле, выжить, умереть, бесплатная, число; условия на
+//! разум (`AntagonistTagCondition`,
 //! `AntagonistCondition`, `RoleCondition`, `JobCondition`, `ObjectiveCondition`,
 //! `ObjectiveTargetCondition`, `BodyWhitelistCondition`, `DifferentDepartmentCondition`).
 //! Образец — `SharedObjectivesSystem`, `ObjectivesSystem` сервера, `SharedMindSystem`
@@ -21,8 +22,7 @@
 //! если её не держит ни один разум; «убить» без шаттла эвакуации требует смерти; отдел
 //! должности — первый по алфавиту прототипа отдела, где она есть. Предел целей между
 //! предателями (`ObjectiveLimit`) проверяет `traitor/rule.rs`. Нет пока: пулов целей
-//! кроме живых гуманоидов (`AliveAiPool` — вместе с ИИ станции), требования нескольких антагонистов
-//! (`MultipleAntagsRequirement`) — вместе с правилами режимов; условий кражи и особых
+//! кроме живых гуманоидов (`AliveAiPool` — вместе с ИИ станции); условий кражи и особых
 //! условий антагонистов — вместе с ними; команд `addobjective`, `lsobjectives`,
 //! `rmobjective`; окна персонажа.
 
@@ -1150,23 +1150,6 @@ impl ConditionKind for BodyWhitelistCondition {
 #[derive(Debug)]
 struct DifferentDepartmentCondition;
 
-fn job_departments(world: &World, job: &str) -> Vec<String> {
-    let Some(prototypes) = world.get_resource::<Prototypes>() else {
-        return Vec::new();
-    };
-    prototypes
-        .ids("department")
-        .filter(|id| {
-            prototypes
-                .resolved_node("department", id)
-                .and_then(|n| n.get("roles"))
-                .and_then(DataNode::as_seq)
-                .is_some_and(|roles| roles.iter().any(|r| r.as_str() == Some(job)))
-        })
-        .map(str::to_owned)
-        .collect()
-}
-
 impl ConditionKind for DifferentDepartmentCondition {
     fn check(&self, world: &mut World, target: Entity, source: Option<Entity>) -> bool {
         if world.get::<Mind>(target).is_none() {
@@ -1181,8 +1164,8 @@ impl ConditionKind for DifferentDepartmentCondition {
         let Some(job) = roles::mind_try_get_job_id(world, Some(target)) else {
             return true;
         };
-        let a = job_departments(world, &source_job);
-        let b = job_departments(world, &job);
+        let a = roles::job_departments(world, &source_job);
+        let b = roles::job_departments(world, &job);
         !a.iter().any(|d| b.contains(d))
     }
 }
@@ -1319,6 +1302,33 @@ fn install_requirements(world: &mut World) {
         match species {
             Some(species) if allowed.contains(&species) => {}
             _ => event.cancelled = true,
+        }
+    });
+    // Не меньше `count` назначенных антагонистов этих видов во всех правилах, считая себя.
+    world.subscribe::<MultipleAntagsRequirement, RequirementCheck>(|world, objective, event| {
+        if event.cancelled {
+            return;
+        }
+        let Some(comp) = world.get::<MultipleAntagsRequirement>(objective).cloned() else {
+            return;
+        };
+        let mut rules: Vec<Entity> = world
+            .query_filtered::<Entity, bevy_ecs::query::With<crate::antag_selection::AntagSelection>>()
+            .iter(world)
+            .collect();
+        rules.sort();
+        let count: i32 = rules
+            .into_iter()
+            .flat_map(|rule| {
+                comp.antags
+                    .iter()
+                    .map(move |proto| (rule, proto.clone()))
+                    .collect::<Vec<_>>()
+            })
+            .map(|(rule, proto)| crate::antag_selection::assigned_antag_count(world, rule, &proto))
+            .sum();
+        if count < comp.count {
+            event.cancelled = true;
         }
     });
     world.subscribe::<NotCommandRequirement, RequirementCheck>(|world, _, event| {

@@ -105,6 +105,8 @@ crate::marker_components! {
     ChangelingUncountedIdentity,
     /// Личность нельзя выбросить (`ChangelingUnremovableIdentityComponent`).
     ChangelingUnremovableIdentity,
+    /// Правило генокрада (`ChangelingRuleComponent`).
+    ChangelingRule,
 }
 
 fn devour_action() -> Option<String> {
@@ -628,6 +630,44 @@ pub struct ChangelingCloner {
     pub inject_sound: Option<SoundSpecifier>,
 }
 
+/// Счётчик личностей на разуме генокрада для целей (`ChangelingMindIdentityTrackerComponent`).
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ChangelingMindIdentityTracker {
+    /// Поглощено разных тел.
+    pub devoured: i32,
+    /// Получено разных личностей (не обязательно поглощением).
+    pub gained: i32,
+}
+
+/// Цель «набрать N личностей» (`ChangelingUniqueIdentityConditionComponent`).
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ChangelingUniqueIdentityCondition {
+    pub require_devour: bool,
+}
+
+/// Цель «больше всех личностей» (`ChangelingMostIdentitiesConditionComponent`).
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ChangelingMostIdentitiesCondition {
+    pub require_devour: bool,
+}
+
+/// Цель «сбежать в облике человека с его картой» (`ChangelingEscapeIdentityConditionComponent`).
+#[derive(Component, Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ChangelingEscapeIdentityCondition {
+    pub target_name: Option<String>,
+}
+
+/// Цель «сбежать в облике и с картой отдела» (`ChangelingEscapeDepartmentConditionComponent`).
+#[derive(Component, Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ChangelingEscapeDepartmentCondition {
+    pub department: Option<String>,
+}
+
 /// Вид клонера (`ChangelingClonerVisuals.State`).
 pub const CLONER_VISUALS: &str = "enum.ChangelingClonerVisuals.State";
 /// Стазис (`ChangelingStasisActionEvent`).
@@ -660,6 +700,11 @@ pub(super) fn register(world: &mut World) {
     world.register_data_component::<ChangelingFleshClothingAbility>();
     world.register_data_component::<ChangelingFleshClothing>();
     world.register_data_component::<ChangelingCloner>();
+    world.register_data_component::<ChangelingMindIdentityTracker>();
+    world.register_data_component::<ChangelingUniqueIdentityCondition>();
+    world.register_data_component::<ChangelingMostIdentitiesCondition>();
+    world.register_data_component::<ChangelingEscapeIdentityCondition>();
+    world.register_data_component::<ChangelingEscapeDepartmentCondition>();
     astrocore_ui::UiWorldExt::register_ui_message::<ChangelingTransformIdentitySelect>(world);
     astrocore_ui::UiWorldExt::register_ui_message::<ChangelingTransformIdentityDrop>(world);
     register_markers(world);

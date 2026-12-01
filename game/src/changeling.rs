@@ -6,7 +6,9 @@
 //! Образец — `Content.Shared/Changeling`, `Content.Server/Changeling` SS14 @ 2f4a2aad;
 //! подмодули повторяют их части.
 //!
-//! Нет пока: целей и правила.
+//! Цели — `objectives`; правило — прототипы (`ChangelingRule`, выбор антагонистов и
+//! случайные цели), своей системы у него, как и в SS14, нет.
+//! Нет пока: генокрада из космоса (метеор, `SpaceChangeling`).
 
 pub mod abilities;
 pub mod cloner;
@@ -15,6 +17,7 @@ pub mod devour;
 pub mod flesh_clothing;
 pub mod horror;
 pub mod identity;
+pub mod objectives;
 pub mod stasis;
 pub mod transform;
 
@@ -40,6 +43,7 @@ pub fn install(world: &mut World, side: Side) {
     stasis::install(world);
     flesh_clothing::install(world);
     cloner::install(world);
+    objectives::install(world);
 }
 
 #[cfg(test)]
