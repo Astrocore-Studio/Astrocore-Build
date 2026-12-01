@@ -366,6 +366,20 @@ pub fn stations(world: &mut World) -> Vec<Entity> {
     list
 }
 
+/// Станция на карте (`GetStationInMap`).
+pub fn station_in_map(world: &mut World, map: Entity) -> Option<Entity> {
+    stations(world).into_iter().find(|station| {
+        world.get::<StationData>(*station).is_some_and(|d| {
+            d.grids.iter().any(|g| {
+                world
+                    .get::<astrocore_map::Transform>(*g)
+                    .and_then(astrocore_map::Transform::map)
+                    .is_some_and(|m| m == map)
+            })
+        })
+    })
+}
+
 /// Станция, которой принадлежит сущность (`GetOwningStation`): по гриду.
 pub fn owning_station(world: &World, entity: Entity) -> Option<Entity> {
     if world.get::<StationData>(entity).is_some() {

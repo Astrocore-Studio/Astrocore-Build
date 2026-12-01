@@ -590,24 +590,6 @@ pub fn spawn_on_random_grid_location(world: &mut World, grid: Entity, prototype:
     let _ = world.spawn_attached(prototype, target);
 }
 
-/// Станция на карте (`GetStationInMap`).
-fn station_in_map(world: &mut World, map: Entity) -> Option<Entity> {
-    crate::stations::stations(world)
-        .into_iter()
-        .find(|station| {
-            world
-                .get::<crate::stations::StationData>(*station)
-                .is_some_and(|d| {
-                    d.grids.iter().any(|g| {
-                        world
-                            .get::<Transform>(*g)
-                            .and_then(Transform::map)
-                            .is_some_and(|m| m == map)
-                    })
-                })
-        })
-}
-
 /// Генерация закончилась (`OnGeneratingFinished`).
 fn on_generating_finished(world: &mut World, generator: Entity) {
     let Some(component) = world.get::<AnomalyGenerator>(generator).cloned() else {
@@ -617,7 +599,7 @@ fn on_generating_finished(world: &mut World, generator: Entity) {
     let map = transform.and_then(Transform::map);
     let own_grid = transform.and_then(Transform::grid);
     let grid = map
-        .and_then(|m| station_in_map(world, m))
+        .and_then(|m| crate::stations::station_in_map(world, m))
         .and_then(|s| crate::emergency_shuttle::largest_grid(world, s))
         .or(own_grid);
     let Some(grid) = grid else {

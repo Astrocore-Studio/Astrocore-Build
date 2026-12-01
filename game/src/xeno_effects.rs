@@ -24,8 +24,8 @@ use astrocore_ecs::{
 };
 use astrocore_loc::LocArg;
 use astrocore_map::{
-    ContainerWorldExt, EntityCoordinates, MapCoordinates, MapGrid, MapWorldExt, SpawnWorldExt,
-    TileCoord, Transform, TransformWorldExt,
+    ContainerWorldExt, EntityCoordinates, MapWorldExt, SpawnWorldExt, TileCoord, Transform,
+    TransformWorldExt,
 };
 use astrocore_math::Vec2;
 use astrocore_net::Actor;
@@ -811,40 +811,6 @@ fn temperature(world: &mut World, node: Entity, _: &XenoArtifactNodeActivated) {
     }
 }
 
-/// Клетки грида, чей квадрат задевает круг (`GetTilesIntersecting(Circle, ignoreEmpty)`).
-fn tiles_in_circle(
-    world: &World,
-    grid: Entity,
-    center: MapCoordinates,
-    radius: f32,
-) -> Vec<TileCoord> {
-    let (Some(placement), Some(map_grid)) =
-        (world.world_transform(grid), world.get::<MapGrid>(grid))
-    else {
-        return Vec::new();
-    };
-    let local = placement.to_local(center.position);
-    let level = center.z - placement.level;
-    let (low, high) = (
-        (local - Vec2::splat(radius)).floor(),
-        (local + Vec2::splat(radius)).ceil(),
-    );
-    let mut cells = Vec::new();
-    for x in low.x as i32..high.x as i32 {
-        for y in low.y as i32..high.y as i32 {
-            let nearest = Vec2::new(
-                local.x.clamp(x as f32, x as f32 + 1.0),
-                local.y.clamp(y as f32, y as f32 + 1.0),
-            );
-            let cell = TileCoord::new(x, y, level);
-            if (nearest - local).length() <= radius && !map_grid.tile(cell).is_empty() {
-                cells.push(cell);
-            }
-        }
-    }
-    cells
-}
-
 fn throw_things_around(world: &mut World, node: Entity, _: &XenoArtifactNodeActivated) {
     let Some(c) = component::<XaeThrowThingsAround>(world, node) else {
         return;
@@ -853,7 +819,7 @@ fn throw_things_around(world: &mut World, node: Entity, _: &XenoArtifactNodeActi
         return;
     };
     if let Some(grid) = world.get::<Transform>(node).and_then(Transform::grid) {
-        for cell in tiles_in_circle(world, grid, at, c.range) {
+        for cell in crate::turf::tiles_in_circle(world, grid, at, c.range, true) {
             if random(world).prob(c.tile_pry_chance) {
                 crate::floor_tile::pry_tile(world, grid, cell);
             }

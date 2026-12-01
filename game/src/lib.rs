@@ -78,10 +78,12 @@ pub mod defibrillator;
 pub mod destructible;
 pub mod device_linking;
 pub mod device_network;
+pub mod devour;
 pub mod do_after;
 pub mod docking;
 pub mod doors;
 pub mod drag_drop;
+pub mod dragon;
 pub mod drain;
 pub mod drink_extras;
 pub mod drunk;
@@ -253,6 +255,7 @@ pub mod tools;
 pub mod traitor;
 pub mod transformable_container;
 pub mod trigger;
+pub mod turf;
 pub mod uplink;
 pub mod use_delay;
 pub mod vapor;
@@ -328,6 +331,8 @@ pub mod dev_console;
 pub mod door_visuals;
 #[cfg(feature = "client")]
 pub mod drag_drop_view;
+#[cfg(feature = "client")]
+pub mod dragon_view;
 #[cfg(feature = "client")]
 pub mod drunk_view;
 #[cfg(feature = "client")]
@@ -608,6 +613,8 @@ pub fn install_content(world: &mut World, side: Side) {
     revolution::install(world, side);
     zombies::install(world, side);
     station_events::install(world, side);
+    devour::install(world, side);
+    dragon::install(world, side);
     traitor::install(world, side);
     ghost::install(world, side);
     ghost_roles::install(world, side);
