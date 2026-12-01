@@ -308,3 +308,46 @@ mod console {
         assert!(!attempt.cancelled);
     }
 }
+
+#[test]
+fn escape_pods_launch_with_the_shuttle_and_centcomm_opens_after() {
+    let Scene {
+        mut world,
+        station,
+        centcomm,
+        ..
+    } = scene(Some("TestPriorityDock"));
+    let centcomm_map = map_of(&world, centcomm).unwrap();
+    // Капсула — отдельный грид станции.
+    let pod = crate::docking::tests::shuttle(&mut world);
+    stations::add_grid_to_station(&mut world, station, pod, None);
+    world.entity_mut(pod).insert(EscapePod::default());
+    dock_emergency_shuttle(&mut world);
+    update_emergency_console(&mut world, 176.0);
+    assert!(state(&mut world).launched);
+    let launch = world.get::<EscapePod>(pod).unwrap().launch_time.unwrap();
+    let now = world.resource::<GameTime>().cur_time();
+    assert!(
+        launch >= now + Duration::from_millis(50) && launch <= now + Duration::from_millis(750)
+    );
+    // Через секунду капсула прыгает к ЦК и больше не капсула.
+    advance(&mut world, 1.0);
+    update_emergency_console(&mut world, 0.0);
+    assert!(world.get::<EscapePod>(pod).is_none());
+    let transit = state(&mut world).transit_time;
+    let ftl = world.get::<shuttles::Ftl>(pod).unwrap();
+    assert_eq!(ftl.travel_time, transit);
+    // Шаттл эвакуации ушёл и прибыл — на ЦК открыто всем без белого списка (с диском).
+    world
+        .entity_mut(centcomm_map)
+        .insert(shuttles::FtlDestination {
+            whitelist: Some(crate::whitelist::EntityWhitelist::default()),
+            require_coordinate_disk: true,
+            ..shuttles::FtlDestination::default()
+        });
+    state(&mut world).console_accumulator = 0.5;
+    update_emergency_console(&mut world, 1.0);
+    let destination = world.get::<shuttles::FtlDestination>(centcomm_map).unwrap();
+    assert!(destination.whitelist.is_none());
+    assert!(destination.enabled && destination.require_coordinate_disk);
+}

@@ -170,6 +170,15 @@ impl Default for StationEmergencyShuttle {
 #[derive(Component, Debug, Clone, Copy, Default)]
 pub struct EmergencyShuttle;
 
+/// Спасательная капсула: улетает к ЦК вместе с шаттлом эвакуации (`EscapePodComponent`).
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct EscapePod {
+    /// Когда улетит (`LaunchTime`).
+    #[serde(skip)]
+    pub launch_time: Option<Duration>,
+}
+
 /// Консоль шаттла эвакуации (`EmergencyShuttleConsoleComponent`).
 #[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -426,6 +435,8 @@ pub fn add_centcomm(world: &mut World, station: Entity) {
         stored.map_entity = Some(map);
         stored.entity = Some(grid);
     }
+    // ЦК — назначение прыжка, но только с диском координат (`TryAddFTLDestination`).
+    shuttles::ftl_destinations::try_add_ftl_destination(world, map, true, true, false);
 }
 
 /// Загрузить шаттл эвакуации станции у её ЦК (`AddEmergencyShuttle`).
@@ -480,7 +491,9 @@ pub fn add_emergency_shuttle(world: &mut World, station: Entity) {
     if let Some(mut stored) = world.get_mut::<StationEmergencyShuttle>(station) {
         stored.emergency_shuttle = Some(grid);
     }
-    world.entity_mut(grid).insert(EmergencyShuttle);
+    world
+        .entity_mut(grid)
+        .insert((EmergencyShuttle, shuttles::PreventPilot {}));
 }
 
 /// Станция создана (`MapInit` ЦК, `StationPostInitEvent`): ЦК, затем шаттл.
@@ -779,7 +792,16 @@ pub fn update_emergency_console(world: &mut World, frame_time: f32) {
     if !current.launched && current.console_accumulator <= startup {
         state(world).launched = true;
         launch_shuttles(world);
+        // Капсулы — вразнобой, ради смеха.
+        let time = now(world);
+        for pod in with_component::<EscapePod>(world) {
+            let delay = 0.05 + crate::random::random(world).next_f32() * 0.7;
+            if let Some(mut comp) = world.get_mut::<EscapePod>(pod) {
+                comp.launch_time = Some(time + Duration::from_secs_f32(delay));
+            }
+        }
     }
+    launch_escape_pods(world, transit);
     if !current.left && current.console_accumulator <= 0.0 {
         state(world).left = true;
         let text = loc(
@@ -790,6 +812,52 @@ pub fn update_emergency_console(world: &mut World, frame_time: f32) {
         crate::chat::dispatch_global_announcement(world, &text, None, true, None);
         let at = now(world) + Duration::from_secs_f32(transit.max(0.0)) + BUFFER_TIME;
         state(world).round_end_at = Some(at);
+    }
+    // Шаттл эвакуации прибыл первым — теперь на ЦК могут прыгать все (с диском).
+    if state(world).console_accumulator < min_time {
+        for station in with_component::<StationCentcomm>(world) {
+            let Some(centcomm) = world.get::<StationCentcomm>(station).cloned() else {
+                continue;
+            };
+            if centcomm.entity.is_none_or(|e| world.get_entity(e).is_err()) {
+                continue;
+            }
+            let Some(map) = centcomm
+                .entity
+                .and_then(|grid| world.get::<Transform>(grid))
+                .and_then(Transform::map)
+            else {
+                continue;
+            };
+            if shuttles::ftl_destinations::try_add_ftl_destination(world, map, true, true, false)
+                && let Some(mut destination) = world.get_mut::<shuttles::FtlDestination>(map)
+            {
+                destination.whitelist = None;
+            }
+        }
+    }
+}
+
+/// Улетают капсулы, чьё время пришло: к ЦК своей станции, без стыковки времени.
+fn launch_escape_pods(world: &mut World, transit: f32) {
+    let time = now(world);
+    for pod in with_component::<EscapePod>(world) {
+        if world.get::<shuttles::Shuttle>(pod).is_none() {
+            continue;
+        }
+        let launch_time = world.get::<EscapePod>(pod).and_then(|p| p.launch_time);
+        let centcomm = stations::owning_station(world, pod)
+            .and_then(|station| world.get::<StationCentcomm>(station))
+            .and_then(|c| c.entity)
+            .filter(|e| world.get_entity(*e).is_ok());
+        let (Some(centcomm), Some(launch_time)) = (centcomm, launch_time) else {
+            continue;
+        };
+        if launch_time > time {
+            continue;
+        }
+        shuttles::ftl_to_dock(world, pod, centcomm, None, Some(transit), None);
+        world.entity_mut(pod).remove::<EscapePod>();
     }
 }
 
@@ -1013,6 +1081,7 @@ pub fn install(world: &mut World, side: Side) {
     world.register_data_component::<StationCentcomm>();
     world.register_data_component::<StationEmergencyShuttle>();
     world.register_data_component::<EmergencyShuttleConsole>();
+    world.register_data_component::<EscapePod>();
     world.register_cvar(&EMERGENCY_EARLY_LAUNCH_ALLOWED);
     if !side.is_server() {
         return;
