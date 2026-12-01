@@ -35,6 +35,16 @@ fn closed_firelock_holding_pressure_lights_up_and_refuses_to_open() {
         });
         assert_eq!(check_pressure_and_fire(&world, firelock), (true, false));
     }
+    // Состыкованный шлюз не держит (`CheckPressureAndFire`).
+    let pair = world.spawn_entity();
+    world.entity_mut(firelock).insert(crate::docking::Docking {
+        docked_with: Some(pair),
+        ..Default::default()
+    });
+    assert_eq!(check_pressure_and_fire(&world, firelock), (false, false));
+    world
+        .entity_mut(firelock)
+        .remove::<crate::docking::Docking>();
     for _ in 0..31 {
         with_tile_mixture(&mut world, grid, TileCoord::new(5, 6, 0), |tile| {
             tile.copy_from(&GasMixture::standard_air(CELL_VOLUME))

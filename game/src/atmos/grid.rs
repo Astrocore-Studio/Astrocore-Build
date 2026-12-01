@@ -16,6 +16,17 @@ pub const EAST: u8 = 4;
 pub const WEST: u8 = 8;
 pub const ALL_DIRECTIONS: u8 = 15;
 
+/// Направление по углу (`Angle.ToAtmosDirection`): ближайшее из четырёх, угол 0 — юг.
+pub fn angle_direction(angle: astrocore_math::Angle) -> u8 {
+    use astrocore_math::Direction;
+    match angle.cardinal_direction() {
+        Direction::North => NORTH,
+        Direction::South => SOUTH,
+        Direction::East => EAST,
+        _ => WEST,
+    }
+}
+
 /// Бит направления по номеру.
 pub const fn direction(index: usize) -> u8 {
     1 << index

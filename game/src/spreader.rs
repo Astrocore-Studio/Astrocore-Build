@@ -6,7 +6,8 @@
 //! `SpreaderSystem`, `EdgeSpreaderComponent`, `ActiveEdgeSpreaderComponent`,
 //! `SpreaderGridComponent`, `EdgeSpreaderPrototype`, `SpreadNeighborsEvent` SS14 @ 2f4a2aad.
 //!
-//! Нет пока: растекания через стыковочные шлюзы (стыковки гридов ещё нет).
+//! Через состыкованный шлюз растекается на клетку шлюза пары: со своей стороны — по
+//! направлению своего шлюза, с той — по направлению шлюза пары.
 
 use std::collections::BTreeMap;
 
@@ -120,6 +121,23 @@ fn blocks(world: &World, entity: Entity, direction: u8) -> bool {
         && crate::atmos::entity_blocked_directions(world, entity) & direction != 0
 }
 
+/// Сосед через состыкованный шлюз: клетка шлюза пары на её гриде, направление своего шлюза
+/// и направление шлюза пары.
+fn docked_neighbor(world: &World, entity: Entity) -> Option<(Entity, TileCoord, u8, u8)> {
+    use crate::atmos::grid::angle_direction;
+    let other = world.get::<crate::docking::Docking>(entity)?.docked_with?;
+    let ours = world.get::<Transform>(entity)?;
+    let theirs = world.get::<Transform>(other)?;
+    let grid = theirs.grid()?;
+    world.get::<MapGrid>(grid)?;
+    Some((
+        grid,
+        TileCoord::containing(theirs.local_position(), theirs.level()),
+        angle_direction(ours.local_rotation()),
+        angle_direction(theirs.local_rotation()),
+    ))
+}
+
 /// Соседи (`GetNeighbors`): свободные клетки и растекатели того же вида.
 pub fn get_neighbors(
     world: &mut World,
@@ -135,9 +153,14 @@ pub fn get_neighbors(
         return (free, neighbors);
     };
     // Как в SS14: из перекрытий своей клетки берётся только первое направление первого
-    // перекрывающего.
+    // перекрывающего; состыкованные шлюзы до него дают соседей на гриде пары. Сосед — грид,
+    // клетка, своё направление и направление со стороны соседа.
     let mut blocked = 0u8;
+    let mut candidates: Vec<(Entity, TileCoord, u8, u8)> = Vec::new();
     for entity in anchored(world, grid, tile) {
+        if let Some(neighbor) = docked_neighbor(world, entity) {
+            candidates.push(neighbor);
+        }
         if world.has_tag(entity, IGNORED_TAG) {
             continue;
         }
@@ -153,11 +176,18 @@ pub fn get_neighbors(
         }
         break;
     }
-    for direction in [NORTH, SOUTH, EAST, WEST] {
+    candidates.extend([NORTH, SOUTH, EAST, WEST].map(|direction| {
+        (
+            grid,
+            offset(tile, direction),
+            direction,
+            opposite(direction),
+        )
+    }));
+    for (grid, position, direction, other_direction) in candidates {
         if blocked & direction != 0 {
             continue;
         }
-        let position = offset(tile, direction);
         let Some(tile_value) = world.get::<MapGrid>(grid).map(|g| g.tile(position)) else {
             continue;
         };
@@ -168,7 +198,7 @@ pub fn get_neighbors(
             continue;
         }
         let here = anchored(world, grid, position);
-        if here.iter().any(|e| blocks(world, *e, opposite(direction))) {
+        if here.iter().any(|e| blocks(world, *e, other_direction)) {
             continue;
         }
         match here.into_iter().find(|e| {

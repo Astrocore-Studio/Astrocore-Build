@@ -4,8 +4,7 @@
 //! голыми руками без инструмента не взламываются, держащий шлюз взламывается дольше.
 //! Образец — `FirelockComponent`, `SharedFirelockSystem` и `FirelockSystem` SS14
 //! @ 2f4a2aad.
-//!
-//! Нет пока: стыковочных шлюзов шаттлов (`DockingComponent`) — они всегда «не держат».
+//! Состыкованный шлюз не держит (стыковка сама открывает двери).
 
 use astrocore_ecs::{EventWorldExt, GameTime, GameWorldExt, MapInit, Update};
 use astrocore_light::PointLight;
@@ -91,6 +90,12 @@ pub fn check_pressure_and_fire(world: &World, entity: Entity) -> (bool, bool) {
     };
     let blocked = entity_blocked_directions(world, entity);
     if blocked == 0 {
+        return (false, false);
+    }
+    if world
+        .get::<crate::docking::Docking>(entity)
+        .is_some_and(|dock| dock.docked_with.is_some())
+    {
         return (false, false);
     }
     let Some((grid, cell)) = cell_of(world, entity) else {
