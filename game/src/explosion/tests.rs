@@ -1,7 +1,16 @@
+use std::collections::{BTreeMap, HashSet};
+
 use astrocore_ecs::{GameWorldExt, LifecycleWorldExt};
-use astrocore_map::{EntityCoordinates, TileDefinitions};
+use astrocore_map::{
+    EntityCoordinates, MapCoordinates, MapGrid, TileCoord, TileDefinitions, TransformWorldExt,
+};
+use astrocore_math::Vec2;
+use bevy_ecs::entity::Entity;
+use bevy_ecs::world::World;
 
 use super::*;
+use crate::damage::{DamageSpecifier, DamageableWorldExt};
+use crate::fixed_point::FixedPoint2;
 use crate::testing::{spawn_at, station, world_with};
 
 const PROTOTYPES: &str = r#"
