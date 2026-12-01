@@ -86,6 +86,14 @@ fn activated() -> String {
     "activated".into()
 }
 
+/// Заряженная машина включилась (`ChargedMachineActivatedEvent`). На машине.
+#[derive(Debug, Clone, Copy)]
+pub struct ChargedMachineActivated;
+
+/// Заряженная машина выключилась (`ChargedMachineDeactivatedEvent`). На машине.
+#[derive(Debug, Clone, Copy)]
+pub struct ChargedMachineDeactivated;
+
 /// Машина, которая копит заряд от питания (`PowerChargeComponent`).
 #[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -417,7 +425,11 @@ fn update_charges(world: &mut World) {
             world.set_ui_state(machine, POWER_CHARGE_UI_KEY, &state);
         }
         if active != was_active {
-            on_activated(world, machine, active);
+            if active {
+                world.raise(machine, &mut ChargedMachineActivated);
+            } else {
+                world.raise(machine, &mut ChargedMachineDeactivated);
+            }
             update_state(world, machine);
         }
         // Свет ядра генератора (`GravityGeneratorSystem.Update`).
@@ -465,6 +477,12 @@ pub fn install(world: &mut World, side: Side) {
         refresh_weightless(world, entity);
     });
     world.subscribe::<Gravity, MapInit>(|world, grid, _| refresh_gravity(world, grid));
+    world.subscribe::<GravityGenerator, ChargedMachineActivated>(|world, machine, _| {
+        on_activated(world, machine, true);
+    });
+    world.subscribe::<GravityGenerator, ChargedMachineDeactivated>(|world, machine, _| {
+        on_activated(world, machine, false);
+    });
     world.subscribe::<PowerCharge, MapInit>(|world, machine, _| {
         update_power_state(world, machine);
         update_state(world, machine);
