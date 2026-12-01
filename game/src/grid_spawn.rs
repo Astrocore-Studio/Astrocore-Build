@@ -15,8 +15,8 @@
 //!
 //! Как в SS14: компоненты `GridFill` добавляются, только если их ещё нет, даже если
 //! пристыковать не удалось.
-//! Нет пока: подземелий (`DungeonSpawnGroup`) — вместе с утилем; скрытия метки на радаре
-//! (`Hide`, `IFFComponent`) — вместе с радаром.
+//! Скрытая группа (`Hide`) получает флаг IFF «скрыть метку».
+//! Нет пока: подземелий (`DungeonSpawnGroup`) — вместе с утилем.
 
 use astrocore_console::{CVarDef, CVarFlags, ConfigWorldExt};
 use astrocore_data::DataNode;
@@ -204,6 +204,13 @@ pub fn grid_spawns(world: &mut World, station: Entity) {
             {
                 let name = crate::examine::loc(world, &key, &[]);
                 crate::stations::set_name(world, grid, &name);
+            }
+            if group.hide {
+                crate::shuttles::iff::add_iff_flag(
+                    world,
+                    grid,
+                    crate::shuttles::iff::flags::HIDE_LABEL,
+                );
             }
             if group.station_grid {
                 crate::stations::add_grid_to_station(world, station, grid, None);

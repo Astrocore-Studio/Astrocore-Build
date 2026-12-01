@@ -138,6 +138,8 @@ pub mod health_analyzer;
 pub mod health_examinable;
 pub mod hitscan;
 pub mod id_console;
+#[cfg(feature = "client")]
+pub mod iff_console_ui;
 pub mod implants;
 pub mod ingestion;
 pub mod injector;

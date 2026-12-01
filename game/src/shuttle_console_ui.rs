@@ -7,13 +7,14 @@
 //!
 //! Шлюзы своего грида — кнопками «Undock» у состыкованных и «Dock» к чужим шлюзам, к
 //! которым можно пристыковаться (`DockingScreen`).
-//! Отличие: список гридов текстом вместо рисованного радара (`ShuttleNavControl`); маяки —
+//! Гриды, скрытые IFF совсем, в списке не видны, без метки — без имени (`GetIFFLabel`).
+//! Отличие: список гридов текстом вместо рисованного радара (`ShuttleNavControl`); лёгкие
+//! гриды не отбрасываются (масса гридов считается на сервере); маяки —
 //! кнопками с поворотом 0 вместо выбора на карте (`ShuttleMapControl`); шлюзы — кнопками
 //! вместо выбора на рисунке стыковки (`ShuttleDockControl`).
 //! Нет пока: радара, выбора точки и угла на карте, зон запрета на карте.
 
 use astrocore_client::{Bindings, Game, UiAction, UiStyle, WindowKinds, spawn_button, spawn_label};
-use astrocore_loc::EntityNameWorldExt;
 use astrocore_map::{MapGrid, Transform, TransformWorldExt};
 use astrocore_net::ClientNet;
 use astrocore_ui::{OpenUi, UiWorldExt};
@@ -31,6 +32,7 @@ use crate::shuttles::console::{
 };
 use crate::shuttles::console_dock::{DockRequest, DockingPortState, DockingUiState, UndockRequest};
 use crate::shuttles::console_ftl::ShuttleConsoleFtlBeacon;
+use crate::shuttles::iff::{Iff, flags as iff_flags, get_iff_label};
 use astrocore_math::{Angle, Vec2};
 use astrocore_net::{NetEntities, NetEntity};
 
@@ -61,10 +63,17 @@ pub fn grids_in_range(world: &GameWorld, console: GameEntity, range: f32) -> Vec
         .unwrap_or_default()
         .into_iter()
         .filter(|grid| Some(*grid) != own)
+        // Скрытые совсем не видны, без метки — без имени (`CanDraw`, `GetIFFLabel`).
+        .filter(|grid| {
+            world
+                .get::<Iff>(*grid)
+                .is_none_or(|iff| iff.flags & iff_flags::HIDE == 0)
+        })
         .filter_map(|grid| {
             let at = world.world_transform(grid)?;
             let distance = at.position.distance(origin.position);
-            (distance <= range).then(|| (world.entity_name(grid), distance))
+            let label = get_iff_label(world, grid, false).unwrap_or_default();
+            (distance <= range).then_some((label, distance))
         })
         .collect();
     grids.sort_by(|a, b| a.1.total_cmp(&b.1));
@@ -242,7 +251,7 @@ fn nav_lines(
             commands,
             content,
             style,
-            &format!("{name} — {distance:.0} m"),
+            format!("{name} — {distance:.0} m").trim_start_matches(" — "),
         );
     }
 }

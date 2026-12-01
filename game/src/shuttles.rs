@@ -15,7 +15,8 @@
 //! - `ftl` — прыжок FTL по стадиям (`ShuttleSystem.FasterThanLight`);
 //! - `ftl_effects` — сбивание с ног, оставленное на месте, раздавливание при прибытии;
 //! - `ftl_destinations` — назначения, маяки, зоны запрета, `CanFTL`;
-//! - `impact` — удары гридов (`ShuttleSystem.Impact`).
+//! - `impact` — удары гридов (`ShuttleSystem.Impact`);
+//! - `iff` — опознавание гридов на радаре и консоль IFF (`ShuttleSystem.IFF`).
 
 pub mod console;
 pub mod console_dock;
@@ -23,6 +24,7 @@ pub mod console_ftl;
 pub mod ftl;
 pub mod ftl_destinations;
 pub mod ftl_effects;
+pub mod iff;
 pub mod impact;
 pub mod mover;
 pub mod shuttle;
@@ -49,6 +51,7 @@ pub fn install(world: &mut World, side: Side) {
     console::register(world);
     console_ftl::register(world);
     console_dock::register(world);
+    iff::register(world);
     ftl_destinations::register(world);
     world.register_data_component::<PreventPilot>();
     if !side.is_server() {
@@ -66,6 +69,7 @@ pub fn install(world: &mut World, side: Side) {
     ftl::install(world);
     ftl_destinations::install(world);
     impact::install(world);
+    iff::install(world);
 }
 
 #[cfg(test)]

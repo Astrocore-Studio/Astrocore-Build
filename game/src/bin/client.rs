@@ -968,6 +968,7 @@ fn run() -> Result<(), String> {
     .add_plugins(astrocore_game::drag_drop_view::DragDropViewPlugin)
     .add_plugins(astrocore_game::jitter_view::JitterViewPlugin)
     .add_plugins(astrocore_game::shuttle_console_ui::ShuttleConsoleUiPlugin)
+    .add_plugins(astrocore_game::iff_console_ui::IffConsoleUiPlugin)
     .add_plugins(astrocore_game::stealth_view::StealthViewPlugin)
     .add_plugins(astrocore_game::melee_view::MeleeViewPlugin)
     .add_plugins(astrocore_game::mouse_rotator_view::MouseRotatorViewPlugin)

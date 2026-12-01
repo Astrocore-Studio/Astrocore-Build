@@ -922,3 +922,96 @@ fn fast_impact_breaks_tiles_hurts_and_slows_both_grids() {
         .linear_velocity;
     assert_eq!(left_v.x, 60.0);
 }
+
+const IFF_CONSOLES: &str = r##"
+- type: entity
+  id: TestIffConsole
+  components:
+  - type: Transform
+    anchored: true
+  - type: IFFConsole
+    allowedFlags:
+    - HideLabel
+    - Hide
+- type: entity
+  id: TestStealthConsole
+  components:
+  - type: Transform
+    anchored: true
+  - type: IFFConsole
+    hideOnInit: true
+- type: entity
+  id: TestHiddenGridMarker
+  components:
+  - type: IFF
+    flags: [ HideLabel ]
+    color: "#ff0000"
+"##;
+
+#[test]
+fn iff_labels_colours_and_drawing_follow_flags() {
+    use iff::{can_draw, flags, get_iff_color, get_iff_label};
+    let mut world = world_with(&format!("{PROTOTYPES}{IFF_CONSOLES}"));
+    let grid = shuttle(&mut world);
+    crate::stations::set_name(&mut world, grid, "Bob");
+    // Свой — зелёный с именем; чужой без IFF — золотой с именем.
+    assert_eq!(get_iff_color(&world, grid, true), iff::SELF_COLOR);
+    assert_eq!(get_iff_color(&world, grid, false), iff::IFF_COLOR);
+    assert_eq!(get_iff_label(&world, grid, false).as_deref(), Some("Bob"));
+    // Лёгкий (12 тайлов) свободный грид не рисуется, закреплённый — рисуется.
+    assert!(!can_draw(&world, grid));
+    astrocore_physics::PhysicsWorldExt::set_body_type(
+        &mut world,
+        grid,
+        astrocore_physics::BodyType::Static,
+    );
+    assert!(can_draw(&world, grid));
+    // Скрыть метку — без метки, но рисуется; скрыть совсем — не рисуется.
+    iff::add_iff_flag(&mut world, grid, flags::HIDE_LABEL);
+    assert_eq!(get_iff_label(&world, grid, false), None);
+    assert_eq!(get_iff_label(&world, grid, true).as_deref(), Some("Bob"));
+    assert!(can_draw(&world, grid));
+    assert!(iff::has_iff_flag(&mut world, grid, flags::HIDE_LABEL));
+    iff::add_iff_flag(&mut world, grid, flags::HIDE);
+    assert!(!can_draw(&world, grid));
+    // Как в SS14: флаги сравниваются целиком.
+    assert!(!iff::has_iff_flag(&mut world, grid, flags::HIDE_LABEL));
+    iff::set_iff_color(&mut world, grid, "#123456");
+    assert_eq!(get_iff_color(&world, grid, false), "#123456");
+    // Из данных.
+    let marker = crate::testing::spawn_at(&mut world, "TestHiddenGridMarker", grid, 0, 0);
+    let parsed = world.get::<iff::Iff>(marker).unwrap();
+    assert_eq!(parsed.flags, flags::HIDE_LABEL);
+    assert_eq!(parsed.color, "#ff0000");
+}
+
+#[test]
+fn iff_console_hides_and_shows_its_grid() {
+    use astrocore_ecs::EventWorldExt;
+    use iff::flags;
+    let mut world = world_with(&format!("{PROTOTYPES}{IFF_CONSOLES}"));
+    let grid = shuttle(&mut world);
+    let console = crate::testing::spawn_at(&mut world, "TestIffConsole", grid, 1, 1);
+    let send = |world: &mut World, show: bool| {
+        let mut message = astrocore_ui::BoundUiMessage {
+            entity: console,
+            key: iff::IFF_CONSOLE_UI_KEY.to_owned(),
+            actor: console,
+            message: iff::IffShowIff { show },
+        };
+        world.raise(console, &mut message);
+    };
+    let bits = |world: &World| world.get::<iff::Iff>(grid).map_or(0, |iff| iff.flags);
+    send(&mut world, false);
+    assert_eq!(bits(&world), flags::HIDE_LABEL | flags::HIDE);
+    send(&mut world, true);
+    assert_eq!(bits(&world), flags::NONE);
+    // Консоль со скрытием при появлении: только разрешённое (метка).
+    let other = shuttle(&mut world);
+    let stealth = crate::testing::spawn_at(&mut world, "TestStealthConsole", other, 1, 1);
+    let _ = stealth;
+    assert_eq!(
+        world.get::<iff::Iff>(other).map(|iff| iff.flags),
+        Some(flags::HIDE_LABEL)
+    );
+}
