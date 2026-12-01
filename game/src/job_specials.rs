@@ -40,6 +40,8 @@ pub enum JobSpecial {
     RemoveComponents { components: Vec<String> },
     /// Наложить статус-эффекты без срока (`ApplyStatusEffectSpecial`).
     ApplyStatusEffects { effects: Vec<String> },
+    /// Вживить импланты (`AddImplantSpecial`).
+    AddImplants { implants: Vec<String> },
     /// Особенность, которой ещё нет.
     Other(String),
 }
@@ -73,6 +75,12 @@ impl JobSpecial {
             },
             "ApplyStatusEffectSpecial" => Self::ApplyStatusEffects {
                 effects: list("statusEffects")
+                    .iter()
+                    .filter_map(|e| e.as_str().map(str::to_owned))
+                    .collect(),
+            },
+            "AddImplantSpecial" => Self::AddImplants {
+                implants: list("implants")
                     .iter()
                     .filter_map(|e| e.as_str().map(str::to_owned))
                     .collect(),
@@ -179,6 +187,9 @@ pub fn after_equip(world: &mut World, special: &JobSpecial, mob: Entity) {
                     world, mob, effect, None, None,
                 );
             }
+        }
+        JobSpecial::AddImplants { implants } => {
+            crate::implants::add_implants(world, mob, implants);
         }
         JobSpecial::Other(_) => {}
     }

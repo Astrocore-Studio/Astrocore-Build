@@ -3,8 +3,8 @@
 //! инвентаре или руках. Образец — `UplinkSystem` SS14 @ 2f4a2aad.
 //!
 //! Как в SS14: при выдаче магазина разыгрываются скидки по доступным владельцу товарам;
-//! если КПК нет и вживить имплант нельзя, магазин удаляется. Нет пока: имплантов —
-//! запасной имплант-аплинк (`TryImplantUplink`) не выдаётся.
+//! без КПК вживляется имплант-аплинк за цену его товара; если нельзя и это, магазин
+//! удаляется.
 
 use astrocore_ecs::{EventWorldExt, LifecycleWorldExt};
 use astrocore_prototypes::PrototypeWorldExt;
@@ -137,15 +137,40 @@ pub fn set_uplink(
     });
 }
 
-/// Имплант-аплинк (`TryImplantUplink`): имплантов пока нет.
+/// Запасной имплант (`FallbackUplinkImplant`).
+pub const FALLBACK_UPLINK_IMPLANT: &str = "UplinkImplant";
+/// Товар, цена которого вычитается за имплант (`FallbackUplinkCatalog`).
+pub const FALLBACK_UPLINK_CATALOG: &str = "UplinkUplinkImplanter";
+
+/// Имплант-аплинк (`TryImplantUplink`): баланс за вычетом цены импланта.
 pub fn try_implant_uplink(
-    _world: &mut World,
-    _user: Entity,
-    _store: Entity,
-    _balance: FixedPoint2,
-    _give_discounts: bool,
+    world: &mut World,
+    user: Entity,
+    store: Entity,
+    balance: FixedPoint2,
+    give_discounts: bool,
 ) -> bool {
-    false
+    let Some(catalog) = crate::store::data::listing_prototype(world, FALLBACK_UPLINK_CATALOG)
+    else {
+        return false;
+    };
+    let Some(cost) = catalog.original_cost.get(TELECRYSTAL).copied() else {
+        return false;
+    };
+    let balance = if balance < cost {
+        FixedPoint2::ZERO
+    } else {
+        balance - cost
+    };
+    set_uplink(world, user, store, balance, give_discounts);
+    let Some(implant) = crate::implants::add_implant(world, user, FALLBACK_UPLINK_IMPLANT) else {
+        return false;
+    };
+    if world.get::<RemoteStore>(implant).is_none() {
+        eprintln!("имплант {implant:?} без магазина");
+        return false;
+    }
+    true
 }
 
 fn is_uplink_pda(world: &World, entity: Entity) -> bool {

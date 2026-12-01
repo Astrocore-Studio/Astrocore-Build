@@ -288,6 +288,10 @@ trigger_on!(
     /// Спуск при появлении (`TriggerOnSpawnComponent`).
     TriggerOnSpawn {}
 );
+trigger_on!(
+    /// Спуск действием импланта (`TriggerOnActivateImplantComponent`).
+    TriggerOnActivateImplant {}
+);
 /// Спуск касанием фикстуры (`TriggerOnCollideComponent`).
 #[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -617,6 +621,7 @@ pub fn install(world: &mut World, side: Side) {
     world.register_data_component::<TriggerOnActivate>();
     world.register_data_component::<TriggerOnLand>();
     world.register_data_component::<TriggerOnSpawn>();
+    world.register_data_component::<TriggerOnActivateImplant>();
     world.register_data_component::<TriggerOnCollide>();
     world.register_data_component::<DeleteOnTrigger>();
     world.register_data_component::<SpawnOnTrigger>();

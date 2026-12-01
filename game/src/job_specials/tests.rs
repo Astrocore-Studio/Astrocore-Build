@@ -46,7 +46,12 @@ fn job_specials_add_replace_and_remove_components() {
     let mob = spawn_at(&mut world, "Mob", grid, 1, 1);
     let specials = job_specials(&world, "Jester");
     assert_eq!(specials.len(), 4);
-    assert_eq!(specials[3], JobSpecial::Other("AddImplantSpecial".into()));
+    assert_eq!(
+        specials[3],
+        JobSpecial::AddImplants {
+            implants: vec!["SadTromboneImplant".into()]
+        }
+    );
     do_job_specials(&mut world, "Jester", mob);
     // Постоянный эффект наложен при появлении компонента.
     assert!(crate::status_effect::has_status_effect(

@@ -128,6 +128,7 @@ pub mod health_analyzer;
 pub mod health_examinable;
 pub mod hitscan;
 pub mod id_console;
+pub mod implants;
 pub mod ingestion;
 pub mod injector;
 pub mod input_contexts;
@@ -347,6 +348,8 @@ pub mod hand_labeler_ui;
 pub mod hands_hud;
 #[cfg(feature = "client")]
 pub mod health_analyzer_ui;
+#[cfg(feature = "client")]
+pub mod implants_ui;
 #[cfg(feature = "client")]
 pub mod inhands;
 #[cfg(feature = "client")]
@@ -592,6 +595,7 @@ pub fn install_content(world: &mut World, side: Side) {
     antag_selection::install(world, side);
     codewords::install(world, side);
     store::install(world, side);
+    implants::install(world, side);
     pda::install(world, side);
     uplink::install(world, side);
     traitor::install(world, side);
