@@ -22,7 +22,7 @@
 //! метателем при ударе (`AttemptMeleeThrowOnHit`) и раскачки аномалии ударом
 //! (`MeleeThrowOnHitStart`, `Land`) — вместе с отбрасыванием ударом.
 
-use astrocore_audio::{AmbientSound, AudioParams, AudioWorldExt, SoundSpecifier, SoundStream};
+use astrocore_audio::{AudioParams, AudioWorldExt, SoundSpecifier, SoundStream};
 use astrocore_console::{CVarDef, CVarFlags, ConfigWorldExt};
 use astrocore_ecs::{
     EventWorldExt, GameTime, GameWorldExt, LifeStage, MapInit, MetaData, RegistryWorldExt, Update,
@@ -300,14 +300,6 @@ fn now(world: &World) -> f64 {
     world.resource::<GameTime>().cur_time().as_secs_f64()
 }
 
-fn set_ambience(world: &mut World, entity: Entity, enabled: bool) {
-    if let Some(mut ambient) = world.get_mut::<AmbientSound>(entity)
-        && ambient.enabled != enabled
-    {
-        ambient.enabled = enabled;
-    }
-}
-
 fn set_radiation(world: &mut World, entity: Entity, enabled: bool) {
     if let Some(mut source) = world.get_mut::<crate::radiation::RadiationSource>(entity) {
         source.enabled = enabled;
@@ -338,7 +330,7 @@ pub fn update_vessel_appearance(world: &mut World, vessel: Entity) {
         VESSEL_SEVERITY,
         visual.name(),
     );
-    set_ambience(world, vessel, on);
+    crate::ambient_sound::set_ambience(world, vessel, on);
 }
 
 /// Привязать аномалию сканером (`OnVesselInteractUsing`).
@@ -904,7 +896,7 @@ pub fn install(world: &mut World, side: Side) {
     // Генератор.
     world.subscribe::<AnomalyGenerator, PowerChanged>(|world, generator, event| {
         let powered = event.powered;
-        set_ambience(world, generator, powered);
+        crate::ambient_sound::set_ambience(world, generator, powered);
     });
     world.subscribe::<AnomalyGenerator, BoundUiOpened>(|world, generator, _| {
         update_generator_ui(world, generator)

@@ -6,7 +6,7 @@
 //! Как в SS14: засосанное добавляется в буфер напрямую и проводится разом в конце шага; доля
 //! каждой лужи — от числа луж в радиусе, даже если какие-то из них уже пусты.
 
-use astrocore_audio::{AmbientSound, AudioWorldExt, SoundSpecifier};
+use astrocore_audio::{AudioWorldExt, SoundSpecifier};
 use astrocore_ecs::{
     EventWorldExt, GameTime, GameWorldExt, LifecycleWorldExt, MapInit, RegistryWorldExt, Update,
 };
@@ -102,14 +102,6 @@ fn now(world: &World) -> f64 {
     world.resource::<GameTime>().cur_time().as_secs_f64()
 }
 
-fn set_ambience(world: &mut World, entity: Entity, enabled: bool) {
-    if let Some(mut ambient) = world.get_mut::<AmbientSound>(entity)
-        && ambient.enabled != enabled
-    {
-        ambient.enabled = enabled;
-    }
-}
-
 fn buffer(world: &mut World, drain: Entity) -> Option<(Entity, Solution)> {
     containers::solution_named(world, drain, SOLUTION_NAME)
 }
@@ -150,7 +142,7 @@ pub fn empty(world: &mut World, drain: Entity, user: Entity, container: Entity) 
         if let Some(sound) = sound {
             world.play_entity(&sound, drain, None);
         }
-        set_ambience(world, drain, true);
+        crate::ambient_sound::set_ambience(world, drain, true);
     }
     if to_spill > FixedPoint2::ZERO {
         let spilled = containers::split_solution(world, container_soln, to_spill);
@@ -183,7 +175,7 @@ fn update(world: &mut World) {
             continue;
         };
         if drain_solution.volume <= FixedPoint2::ZERO && !drain.auto_drain {
-            set_ambience(world, uid, false);
+            crate::ambient_sound::set_ambience(world, uid, false);
             continue;
         }
         // Часть буфера уходит.
@@ -203,10 +195,10 @@ fn update(world: &mut World) {
             let drain_volume =
                 containers::solution(world, drain_soln).map_or(FixedPoint2::ZERO, |s| s.volume);
             if puddles.is_empty() && drain_volume <= FixedPoint2::ZERO {
-                set_ambience(world, uid, false);
+                crate::ambient_sound::set_ambience(world, uid, false);
                 continue;
             }
-            set_ambience(world, uid, true);
+            crate::ambient_sound::set_ambience(world, uid, true);
             amount /= puddles.len() as f64;
             for puddle in puddles {
                 let Some(name) = world.get::<Puddle>(puddle).map(|p| p.solution_name.clone())

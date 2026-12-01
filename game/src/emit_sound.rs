@@ -420,11 +420,7 @@ pub fn install(world: &mut World, side: Side) {
             spam.enabled = event.new_state == MobState::Alive;
         }
         let alive = event.new_state != MobState::Dead;
-        if let Some(mut ambient) = world.get_mut::<astrocore_audio::AmbientSound>(entity)
-            && ambient.enabled != alive
-        {
-            ambient.enabled = alive;
-        }
+        crate::ambient_sound::set_ambience(world, entity, alive);
     });
     world.add_game_systems(Update, update);
 }

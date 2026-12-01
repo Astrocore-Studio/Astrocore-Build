@@ -22,6 +22,7 @@ pub mod admins;
 pub mod airtight;
 pub mod alert_level;
 pub mod alerts;
+pub mod ambient_sound;
 pub mod ame;
 pub mod anchorable;
 pub mod anomaly;

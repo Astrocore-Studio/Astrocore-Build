@@ -7,13 +7,14 @@
 //!
 //! Как в SS14: плотность ставится всем гридам, шаттл с отключением при удалении грида не
 //! выключается.
-//! Нет пока: неявной крыши (`ImplicitRoof`) и тяги (поля двигателей — вместе с ними).
+//! Нет пока: неявной крыши (`ImplicitRoof`). Тягу собирают двигатели — `super::thruster`.
 
 use astrocore_ecs::{
     ComponentShutdown, ComponentStartup, EventWorldExt, LifeStage, LifecycleWorldExt, MetaData,
     RegistryWorldExt,
 };
 use astrocore_map::{Map, MapGrid};
+use astrocore_math::Vec2;
 use astrocore_physics::{BodyStatus, BodyType, Physics, PhysicsWorldExt};
 use bevy_ecs::component::Component;
 use bevy_ecs::entity::Entity;
@@ -49,7 +50,30 @@ pub struct Shuttle {
     /// Не повреждается при ударе.
     #[serde(default)]
     pub invulnerable: bool,
+    /// Центр тяги по сторонам: юг, восток, север, запад (`CenterOfThrust`).
+    #[serde(skip)]
+    pub center_of_thrust: [Vec2; 4],
+    /// Тяга по сторонам (`LinearThrust`).
+    #[serde(skip)]
+    pub linear_thrust: [f32; 4],
+    /// Двигатели по сторонам (`LinearThrusters`).
+    #[serde(skip)]
+    pub linear_thrusters: [Vec<Entity>; 4],
+    /// Гироскопы (`AngularThrusters`).
+    #[serde(skip)]
+    pub angular_thrusters: Vec<Entity>,
+    /// Вращающая тяга (`AngularThrust`).
+    #[serde(skip)]
+    pub angular_thrust: f32,
+    /// Стороны, в которые сейчас работает тяга (`ThrustDirections`, `DirectionFlag`).
+    #[serde(skip)]
+    pub thrust_directions: u8,
 }
+
+/// Множитель торможения (`BrakeCoefficient`).
+pub const BRAKE_COEFFICIENT: f32 = 1.5;
+/// Наибольшая угловая скорость (`MaxAngularVelocity`).
+pub const MAX_ANGULAR_VELOCITY: f32 = 4.0;
 
 impl Default for Shuttle {
     fn default() -> Self {
@@ -61,6 +85,12 @@ impl Default for Shuttle {
             ftl_cooldown_override: None,
             harmless: false,
             invulnerable: false,
+            center_of_thrust: [Vec2::ZERO; 4],
+            linear_thrust: [0.0; 4],
+            linear_thrusters: Default::default(),
+            angular_thrusters: Vec::new(),
+            angular_thrust: 0.0,
+            thrust_directions: 0,
         }
     }
 }

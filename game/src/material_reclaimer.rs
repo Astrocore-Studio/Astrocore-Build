@@ -18,7 +18,7 @@
 //! разрушаемо; после этого машина в крови. Поломка снимает взлом. Нет пока: ремонта (`RepairedEvent`), самоубийства в утилизаторе
 //! (`SuicideByEnvironmentEvent`), тайников и раздатчиков (`SecretStash`, `EntityProvider`).
 
-use astrocore_audio::{AmbientSound, AudioWorldExt, SoundSpecifier, SoundStream};
+use astrocore_audio::{AudioWorldExt, SoundSpecifier, SoundStream};
 use astrocore_ecs::{
     ComponentRemove, ComponentStartup, EventWorldExt, GameTime, GameWorldExt, LifecycleWorldExt,
     MapInit, RegistryWorldExt, Update,
@@ -207,16 +207,8 @@ pub fn set_reclaimer_enabled(world: &mut World, reclaimer: Entity, enabled: bool
     if let Some(mut c) = world.get_mut::<MaterialReclaimer>(reclaimer) {
         c.enabled = enabled;
     }
-    set_ambience(world, reclaimer, enabled && powered);
+    crate::ambient_sound::set_ambience(world, reclaimer, enabled && powered);
     true
-}
-
-fn set_ambience(world: &mut World, entity: Entity, enabled: bool) {
-    if let Some(mut ambient) = world.get_mut::<AmbientSound>(entity)
-        && ambient.enabled != enabled
-    {
-        ambient.enabled = enabled;
-    }
 }
 
 /// Длительность обработки (`GetReclaimingDuration`), секунды.
@@ -585,7 +577,7 @@ pub fn install(world: &mut World, side: Side) {
         let enabled = world
             .get::<MaterialReclaimer>(reclaimer)
             .is_some_and(|c| c.enabled);
-        set_ambience(world, reclaimer, enabled && powered);
+        crate::ambient_sound::set_ambience(world, reclaimer, enabled && powered);
         if let Some(mut c) = world.get_mut::<MaterialReclaimer>(reclaimer) {
             c.powered = powered;
         }

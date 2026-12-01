@@ -159,3 +159,120 @@ fn ftl_removes_shuttle_friction_until_arrival() {
     world.raise(grid, &mut FtlCompleted { map: None });
     assert_eq!(world.get::<Shuttle>(grid).unwrap().damping_modifier, 0.25);
 }
+
+const THRUSTERS: &str = r#"
+- type: damageType
+  id: Heat
+  name: damage-type-heat
+- type: entity
+  id: TestThruster
+  components:
+  - type: Appearance
+  - type: Physics
+  - type: Thruster
+    damage:
+      types:
+        Heat: 40
+- type: entity
+  id: TestGyroscope
+  components:
+  - type: Thruster
+    thrusterType: Angular
+    thrust: 2000
+    requireSpace: false
+- type: entity
+  id: Victim
+  components:
+  - type: Damageable
+  - type: Injurable
+"#;
+
+/// Двигатель в клетке `(x, y)` шаттла, сопло на запад: тянет на восток.
+fn thruster_at(world: &mut World, proto: &str, grid: Entity, x: i32, y: i32) -> Entity {
+    crate::docking::tests::dock_at(world, proto, grid, x, y, FRAC_PI_2)
+}
+
+fn thruster_world() -> World {
+    world_with(&format!("{PROTOTYPES}{THRUSTERS}"))
+}
+
+#[test]
+fn thruster_adds_thrust_to_its_side_until_its_nozzle_is_covered() {
+    use astrocore_map::{MapWorldExt, Tile};
+    use astrocore_physics::Fixtures;
+    let mut world = thruster_world();
+    let grid = shuttle(&mut world);
+    let engine = thruster_at(&mut world, "TestThruster", grid, 0, 1);
+    let comp = world.get::<Thruster>(engine).unwrap();
+    assert!(comp.is_on);
+    let ship = world.get::<Shuttle>(grid).unwrap();
+    assert_eq!(ship.linear_thrust, [0.0, 160_000.0, 0.0, 0.0]);
+    assert_eq!(ship.linear_thrusters[1], vec![engine]);
+    // Центр тяги восточной стороны — двигатель; у пустых сторон — не число.
+    // Сумма положений × тяга / (число двигателей × суммарная тяга).
+    assert_eq!(ship.center_of_thrust[1], Vec2::new(0.5, 1.5));
+    assert!(ship.center_of_thrust[0].x.is_nan());
+    assert!(
+        world
+            .get::<Fixtures>(engine)
+            .unwrap()
+            .fixtures
+            .contains_key(thruster::BURN_FIXTURE)
+    );
+    // Тайл перед соплом выключает двигатель.
+    world.set_tile(grid, TileCoord::new(-1, 1, 0), Tile::new(1));
+    assert!(!world.get::<Thruster>(engine).unwrap().is_on);
+    assert_eq!(world.get::<Shuttle>(grid).unwrap().linear_thrust[1], 0.0);
+}
+
+#[test]
+fn gyroscope_thrust_scales_with_grid_inertia_and_thruster_toggles() {
+    use astrocore_ecs::EventWorldExt;
+    let mut world = thruster_world();
+    let grid = shuttle(&mut world);
+    let gyro = thruster_at(&mut world, "TestGyroscope", grid, 1, 1);
+    let scale = thruster::inertia_threshold_scale(&world, gyro, Some(grid));
+    assert!(scale > 0.0 && scale < 1.0);
+    let ship = world.get::<Shuttle>(grid).unwrap();
+    assert!((ship.angular_thrust - 2000.0 * scale).abs() < 1e-3);
+    assert_eq!(ship.angular_thrusters, vec![gyro]);
+    // «Использовать» выключает и снова включает.
+    let mut activate = crate::interaction::ActivateInWorld {
+        user: gyro,
+        target: gyro,
+        complex: true,
+        handled: false,
+    };
+    world.raise(gyro, &mut activate);
+    assert!(activate.handled);
+    assert_eq!(world.get::<Shuttle>(grid).unwrap().angular_thrust, 0.0);
+    activate.handled = false;
+    world.raise(gyro, &mut activate);
+    assert!(world.get::<Thruster>(gyro).unwrap().is_on);
+}
+
+#[test]
+fn firing_thruster_burns_whoever_stands_in_the_exhaust() {
+    use crate::damage::DamageableWorldExt;
+    let mut world = thruster_world();
+    let grid = shuttle(&mut world);
+    let engine = thruster_at(&mut world, "TestThruster", grid, 0, 1);
+    let victim = crate::testing::spawn_at(&mut world, "Victim", grid, 1, 1);
+    world
+        .get_mut::<Thruster>(engine)
+        .unwrap()
+        .colliding
+        .push(victim);
+    thruster::enable_linear_thrust_direction(&mut world, grid, 2);
+    assert!(world.get::<Thruster>(engine).unwrap().firing);
+    assert_eq!(world.get::<Shuttle>(grid).unwrap().thrust_directions, 2);
+    advance(&mut world, 2.0);
+    thruster::update(&mut world);
+    assert_eq!(
+        world.total_damage(victim),
+        crate::fixed_point::FixedPoint2::new(40)
+    );
+    thruster::disable_linear_thrusters(&mut world, grid);
+    assert!(!world.get::<Thruster>(engine).unwrap().firing);
+    assert_eq!(world.get::<Shuttle>(grid).unwrap().thrust_directions, 0);
+}
