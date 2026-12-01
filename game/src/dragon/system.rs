@@ -4,7 +4,7 @@
 //! Как в SS14: разломов не больше трёх и по одному за раз; без нового разлома за
 //! `riftMaxAccumulator` секунд живой дракон взрывается; таймер стоит, пока последний
 //! разлом заряжается, и у мёртвого.
-//! Нет пока: фракции NPC зомби-дракону (`NpcFactionSystem`).
+//! Зомби-дракон снова вступает во фракцию драконов, чтобы карпы его не трогали.
 
 use astrocore_audio::AudioWorldExt;
 use astrocore_ecs::{ComponentRemove, EventWorldExt, GameTime, LifecycleWorldExt, MapInit};
@@ -257,6 +257,12 @@ pub(super) fn install(world: &mut World) {
         }
     });
     world.subscribe::<Dragon, ComponentRemove>(|world, uid, _| delete_rifts(world, uid, false));
+    // Карпы не нападают на зомби-дракона (`OnZombified`).
+    world.subscribe::<Dragon, crate::zombies::components::EntityZombified>(|world, uid, _| {
+        if let Some(faction) = world.get::<Dragon>(uid).map(|d| d.faction.clone()) {
+            crate::npc_faction::add_faction(world, uid, &faction, true);
+        }
+    });
     world.subscribe::<Dragon, ActionEvent>(on_spawn_rift);
     world.subscribe::<Dragon, RefreshMovementSpeedModifiers>(|world, uid, event| {
         if world.get::<Dragon>(uid).is_some_and(Dragon::weakened) {

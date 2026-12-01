@@ -11,8 +11,9 @@
 //! положения в мире (ADR-0022), поэтому при переселении разума действие не переходит;
 //! звук покупки — без положения, только покупателю; событие товара — общее
 //! [`ListingProductEvent`] с видом из данных.
-//! Нет пока: улучшений действий (`ActionUpgradeSystem`: улучшение не проходит),
-//! фракций NPC и щита разума в журнале покупки (запись всегда с низкой важностью).
+//! Покупатель не из ожидаемой фракции NPC пишется в журнал строже (со щитом разума —
+//! ещё строже).
+//! Нет пока: улучшений действий (`ActionUpgradeSystem`: улучшение не проходит).
 
 use astrocore_audio::AudioWorldExt;
 use astrocore_data::DataNode;
@@ -148,21 +149,29 @@ pub fn buy(world: &mut World, store: Entity, buyer: Entity, message: &StoreBuyLi
     if listing.disable_refund {
         disable_refund(world, store);
     }
+    // Покупатель не из ожидаемой фракции — запись строже, со щитом разума — ещё строже.
+    let mut impact = LogImpact::Low;
+    let mut extra = String::new();
+    let expected = world
+        .get::<Store>(store)
+        .and_then(|s| s.expected_faction.clone())
+        .unwrap_or_default();
+    if !expected.is_empty() && !crate::npc_faction::is_member_of_any(world, buyer, &expected) {
+        impact = LogImpact::High;
+        extra = ", but was not from an expected faction".into();
+        if crate::mindshield::mindshield_status(world, buyer).0 {
+            impact = LogImpact::Extreme;
+            extra += " while also possessing a mindshield";
+        }
+    }
     let name = listing_name(world, &listing);
     let text = format!(
-        "{} purchased listing \"{name}\" from {}.",
+        "{} purchased listing \"{name}\" from {}{extra}.",
         world.entity_name(buyer),
         world.entity_name(store)
     );
     let players: Vec<_> = player_of(world, buyer).into_iter().collect();
-    add_admin_log(
-        world,
-        LogType::StorePurchase,
-        LogImpact::Low,
-        &text,
-        &[],
-        &players,
-    );
+    add_admin_log(world, LogType::StorePurchase, impact, &text, &[], &players);
     let sound = world.get_mut::<Store>(store).map(|mut comp| {
         if let Some(stored) = comp.full_listings_catalog.get_mut(index) {
             stored.purchase_amount += 1;

@@ -14,6 +14,9 @@ use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 use serde::{Deserialize, Serialize};
 
+/// Фракция NPC зомби (`ZombieFaction`).
+pub const ZOMBIE_NPC_FACTION: &str = "Zombie";
+
 use crate::body::OrganProfileData;
 use crate::damage::DamageSpecifier;
 use crate::fixed_point::FixedPoint2;

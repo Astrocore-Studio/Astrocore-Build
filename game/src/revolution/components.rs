@@ -8,6 +8,9 @@ use astrocore_audio::SoundSpecifier;
 use bevy_ecs::component::Component;
 use serde::{Deserialize, Serialize};
 
+/// Фракция NPC революционеров (`RevolutionaryNpcFaction`).
+pub const REVOLUTIONARY_NPC_FACTION: &str = "Revolutionary";
+
 fn rev_icon() -> String {
     "RevolutionaryFaction".into()
 }

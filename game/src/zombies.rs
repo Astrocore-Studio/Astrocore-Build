@@ -3,7 +3,7 @@
 //! `Content.Shared/Zombies`, `Content.Server/Zombies`, `ZombieRuleSystem`,
 //! `ServerZombieRuleSystem` SS14 @ 2f4a2aad; подмодули повторяют их части.
 //!
-//! Нет пока: фракций NPC и ИИ мобов, акцента, эмоций, значков зомби над людьми.
+//! Нет пока: ИИ мобов, акцента, эмоций, значков зомби над людьми.
 
 pub mod components;
 pub mod infection;

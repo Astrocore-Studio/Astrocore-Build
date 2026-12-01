@@ -7,7 +7,8 @@
 //!
 //! Как в SS14: шанс заражения не ниже минимального; неизлечимый получает действие
 //! превращения и отсрочку 12,5–15 минут; заражённый уже мёртвым превращается сразу.
-//! Нет пока: фракций NPC, эмоций зомби (стоны, крик при уроне), запрета сна.
+//! Неизлечимый сразу вступает во фракцию NPC `Zombie`. Нет пока: эмоций зомби (стоны, крик
+//! при уроне), запрета сна.
 
 use std::sync::Arc;
 
@@ -16,7 +17,7 @@ use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 
 use super::components::{
-    IncurableZombie, NonSpreaderZombie, PendingZombie, Zombie, ZombieImmune,
+    IncurableZombie, NonSpreaderZombie, PendingZombie, ZOMBIE_NPC_FACTION, Zombie, ZombieImmune,
     ZombificationResistance, ZombifyOnDeath, resistance_effectiveness,
 };
 use super::transform::zombify_entity;
@@ -257,6 +258,7 @@ pub(super) fn install(world: &mut World) {
         if let Some(mut c) = world.get_mut::<IncurableZombie>(entity) {
             c.action = action;
         }
+        crate::npc_faction::add_faction(world, entity, ZOMBIE_NPC_FACTION, true);
         if world.get::<Zombie>(entity).is_some() || world.get::<ZombieImmune>(entity).is_some() {
             return;
         }

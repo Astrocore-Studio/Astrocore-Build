@@ -7,8 +7,8 @@
 //! Как в SS14: брифинг роли (окно персонажа) — короткий, в чат — полный; корпорация
 //! выбирается из набора `TraitorCorporations` на каждого предателя; кодовые слова общие на
 //! всех предателей раунда; аплинк — в КПК со стартовым балансом за вычетом преимущества
-//! должности и скидками, код-мелодия — в брифинге. Нет пока: фракций NPC
-//! (`NanoTrasen` → `Syndicate`), объявления о предателях (`AnnounceAt`).
+//! должности и скидками, код-мелодия — в брифинге; фракция NPC меняется с `NanoTrasen` на
+//! `Syndicate`. Нет пока: объявления о предателях (`AnnounceAt`).
 
 use astrocore_audio::SoundSpecifier;
 use astrocore_ecs::{EventWorldExt, MetaData, RegistryWorldExt};
@@ -211,6 +211,11 @@ pub fn make_traitor(world: &mut World, traitor: Entity, rule: Entity) -> bool {
             }
         }
         set_role_codewords(world, role, faction_codewords, TRAITOR_CODEWORD_COLOR);
+    }
+    // Смена фракции.
+    if let Some(comp) = world.get::<TraitorRule>(rule).cloned() {
+        crate::npc_faction::remove_faction(world, traitor, &comp.nano_trasen_faction, false);
+        crate::npc_faction::add_faction(world, traitor, &comp.syndicate_faction, true);
     }
     true
 }

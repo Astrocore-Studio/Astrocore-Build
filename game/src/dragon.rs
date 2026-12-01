@@ -4,8 +4,8 @@
 //! `DragonRuleSystem`, `CarpRiftsConditionSystem` SS14 @ 2f4a2aad; подмодули
 //! повторяют их части. Пожирание — `crate::devour`, вид разлома — `crate::dragon_view`.
 //!
-//! Нет пока: дыхания огнём (`ProjectileSpellEvent`), фракций NPC, ИИ карпов и
-//! следования за драконом, окраски карпов под дракона.
+//! Нет пока: дыхания огнём (`ProjectileSpellEvent`), ИИ карпов и следования за драконом,
+//! окраски карпов под дракона.
 
 pub mod components;
 pub mod rift;

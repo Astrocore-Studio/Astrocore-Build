@@ -182,6 +182,7 @@ pub mod name_modifier;
 pub mod network_configurator;
 pub mod ninja;
 pub mod node_container;
+pub mod npc_faction;
 pub mod nuke;
 pub mod objective_conditions;
 pub mod objectives;
@@ -637,6 +638,7 @@ pub fn install_content(world: &mut World, side: Side) {
     mind::install(world, side);
     roles::install(world, side);
     objectives::install(world, side);
+    npc_faction::install(world, side);
     antag_selection::install(world, side);
     codewords::install(world, side);
     store::install(world, side);

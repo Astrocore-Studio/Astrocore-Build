@@ -7,7 +7,8 @@
 //!
 //! Как в SS14: игрок с запретом роли зомби становится призраком; зомби не обращается в
 //! революцию; уже зомби и иммунные не превращаются. Отличие: цвет меток (хвост, уши)
-//! не меняется. Нет пока: акцента зомби, фракций NPC и ИИ мобов (`HTN`), эмоций.
+//! не меняется. Зомби выходит из всех фракций NPC и вступает в `Zombie`. Нет пока: акцента
+//! зомби, ИИ мобов (`HTN`), эмоций.
 
 use astrocore_ecs::{ComponentRegistry, EventWorldExt, LifecycleWorldExt};
 use astrocore_loc::{EntityNameWorldExt, LocArg};
@@ -15,7 +16,9 @@ use astrocore_map::ContainerWorldExt;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 
-use super::components::{EntityZombified, PendingZombie, Zombie, ZombieImmune, ZombifyOnDeath};
+use super::components::{
+    EntityZombified, PendingZombie, ZOMBIE_NPC_FACTION, Zombie, ZombieImmune, ZombifyOnDeath,
+};
 use crate::body::{OrganProfileData, apply_organ_profiles, organ_profiles};
 use crate::cloning_settings::CloningEvent;
 use crate::combat::{CombatMode, MeleeWeapon};
@@ -182,6 +185,8 @@ pub fn zombify_entity(world: &mut World, target: Entity) {
     }
     world.clear_all_damage(target);
     world.change_mob_state(target, MobState::Alive, None);
+    crate::npc_faction::clear_factions(world, target, false);
+    crate::npc_faction::add_faction(world, target, ZOMBIE_NPC_FACTION, true);
     crate::name_modifier::refresh_name_modifiers(world, target);
     let mind = crate::mind::mind_of(world, target);
     let session = mind

@@ -5,7 +5,8 @@
 //! SS14 @ 2f4a2aad.
 //!
 //! Как в SS14: обращает только удар вспышкой самого главы; без разума — только
-//! «всегда обращаемые». Нет пока: фракций NPC (`Revolutionary`), значков фракции.
+//! «всегда обращаемые»; обращённый вступает во фракцию NPC `Revolutionary`. Нет пока: значков
+//! фракции.
 
 use astrocore_ecs::{EventWorldExt, LifecycleWorldExt};
 use astrocore_loc::EntityNameWorldExt;
@@ -13,8 +14,8 @@ use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 
 use super::components::{
-    AlwaysRevolutionaryConvertible, AttemptConvertRevolutionary, HeadRevolutionary, Revolutionary,
-    RevolutionaryConverter, RevolutionaryImmune,
+    AlwaysRevolutionaryConvertible, AttemptConvertRevolutionary, HeadRevolutionary,
+    REVOLUTIONARY_NPC_FACTION, Revolutionary, RevolutionaryConverter, RevolutionaryImmune,
 };
 use crate::admin_logs::{LogImpact, LogType, add_admin_log};
 use crate::body::HumanoidProfile;
@@ -54,6 +55,7 @@ pub fn on_post_flash(world: &mut World, head: Entity, event: &AfterFlashed) {
     if attempt.cancelled || shielded {
         return;
     }
+    crate::npc_faction::add_faction(world, target, REVOLUTIONARY_NPC_FACTION, true);
     world.ensure_comp::<Revolutionary>(target);
     let text = format!(
         "{} converted {} into a Revolutionary",

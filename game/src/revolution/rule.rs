@@ -6,8 +6,8 @@
 //!
 //! Как в SS14: исход — по двум проверкам (командование проиграло, революция
 //! проиграла); главе революции наручников мало — нужно убить; брифинг роли — для главы
-//! или рядового. Отличие: в сообщениях — имя, а не опознанная личность. Нет пока:
-//! фракций NPC.
+//! или рядового; освобождённый выходит из фракции NPC `Revolutionary`. Отличие: в
+//! сообщениях — имя, а не опознанная личность.
 
 use std::time::Duration;
 
@@ -18,7 +18,9 @@ use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 use serde::{Deserialize, Serialize};
 
-use super::components::{CommandStaff, HeadRevolutionary, Revolutionary, RevolutionaryRule};
+use super::components::{
+    CommandStaff, HeadRevolutionary, REVOLUTIONARY_NPC_FACTION, Revolutionary, RevolutionaryRule,
+};
 use crate::admin_logs::{LogImpact, LogType, add_admin_log};
 use crate::examine::loc;
 use crate::game_ticker::{ActiveGameRule, GameRuleEvent, GameTicker, RoundEndTextAppend};
@@ -111,6 +113,7 @@ pub fn check_command_lose(world: &mut World) -> bool {
 
 /// Освободить рядового революционера.
 fn deconvert(world: &mut World, uid: Entity, stun: Duration) {
+    crate::npc_faction::remove_faction(world, uid, REVOLUTIONARY_NPC_FACTION, true);
     crate::stun::try_update_paralyze_duration(world, uid, Some(stun), true);
     world.remove_comp::<Revolutionary>(uid);
     let name = LocArg::from(world.entity_name(uid));
