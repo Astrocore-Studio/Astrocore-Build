@@ -178,6 +178,8 @@ fn hotplate_heats_what_lies_on_it() {
         other_entity: beaker,
         our_fixture: "itemcollide".into(),
         other_fixture: "fix1".into(),
+        world_points: Vec::new(),
+        world_normal: astrocore_math::Vec2::ZERO,
     };
     world.raise(plate, &mut placed);
     assert!(world.get::<ActiveSolutionHeater>(plate).is_some());

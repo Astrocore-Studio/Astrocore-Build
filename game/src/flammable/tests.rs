@@ -151,6 +151,8 @@ fn hot_item_ignites_and_burning_spreads() {
             other_entity: second,
             our_fixture: "flammable".into(),
             other_fixture: "fix1".into(),
+            world_points: Vec::new(),
+            world_normal: astrocore_math::Vec2::ZERO,
         },
     );
     assert!(flammable(&world, other).on_fire);

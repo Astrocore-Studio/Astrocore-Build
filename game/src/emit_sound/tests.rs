@@ -119,6 +119,8 @@ fn collisions_need_speed_and_respect_the_cooldown() {
             other_entity: wall,
             our_fixture: "fix1".into(),
             other_fixture: "fix1".into(),
+            world_points: Vec::new(),
+            world_normal: astrocore_math::Vec2::ZERO,
         };
         world.raise(ball, &mut event);
         world.get::<EmitSoundOnCollide>(ball).unwrap().next_sound

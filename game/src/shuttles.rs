@@ -14,7 +14,8 @@
 //! - `thruster` — двигатели и гироскопы (`ThrusterSystem`);
 //! - `ftl` — прыжок FTL по стадиям (`ShuttleSystem.FasterThanLight`);
 //! - `ftl_effects` — сбивание с ног, оставленное на месте, раздавливание при прибытии;
-//! - `ftl_destinations` — назначения, маяки, зоны запрета, `CanFTL`.
+//! - `ftl_destinations` — назначения, маяки, зоны запрета, `CanFTL`;
+//! - `impact` — удары гридов (`ShuttleSystem.Impact`).
 
 pub mod console;
 pub mod console_dock;
@@ -22,6 +23,7 @@ pub mod console_ftl;
 pub mod ftl;
 pub mod ftl_destinations;
 pub mod ftl_effects;
+pub mod impact;
 pub mod mover;
 pub mod shuttle;
 pub mod station_anchor;
@@ -63,6 +65,7 @@ pub fn install(world: &mut World, side: Side) {
     world.add_game_systems(Update, mover::handle_shuttle_movement);
     ftl::install(world);
     ftl_destinations::install(world);
+    impact::install(world);
 }
 
 #[cfg(test)]

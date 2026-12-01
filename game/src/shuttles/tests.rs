@@ -786,3 +786,137 @@ fn console_undocks_and_docks_ports_by_request() {
     world.raise(console, &mut message);
     assert_eq!(docked(&world), None);
 }
+
+const IMPACTS: &str = r#"
+- type: damageType
+  id: Blunt
+  name: damage-type-blunt
+- type: damageType
+  id: Structural
+  name: damage-type-structural
+- type: entity
+  id: Victim
+  components:
+  - type: Damageable
+  - type: Injurable
+"#;
+
+/// Два шаттла 4×3 вплотную на одной карте: левый в начале, правый — в `(4, 0)`.
+fn impact_scene() -> (World, Entity, Entity) {
+    let mut world = world_with(&format!("{PROTOTYPES}{IMPACTS}"));
+    let left = shuttle(&mut world);
+    let map = map_of(&world, left).unwrap();
+    let right = astrocore_map::MapWorldExt::create_grid(&mut world, map);
+    astrocore_map::MapWorldExt::set_tiles(
+        &mut world,
+        right,
+        (0..4).flat_map(|x| {
+            (0..3).map(move |y| (TileCoord::new(x, y, 0), astrocore_map::Tile::new(1)))
+        }),
+    );
+    world
+        .set_coordinates(
+            right,
+            astrocore_map::EntityCoordinates::new(map, Vec2::new(4.0, 0.0)),
+            None,
+        )
+        .unwrap();
+    (world, left, right)
+}
+
+fn collide(world: &mut World, ours: Entity, other: Entity, point: Vec2, normal: Vec2) {
+    use astrocore_ecs::EventWorldExt;
+    let mut event = astrocore_physics::StartCollide {
+        our_entity: ours,
+        other_entity: other,
+        our_fixture: astrocore_physics::GRID_FIXTURE.into(),
+        other_fixture: astrocore_physics::GRID_FIXTURE.into(),
+        world_points: vec![point],
+        world_normal: normal,
+    };
+    world.raise(ours, &mut event);
+}
+
+#[test]
+fn slow_grid_bumps_do_nothing() {
+    use astrocore_physics::PhysicsWorldExt;
+    let (mut world, left, right) = impact_scene();
+    world.set_linear_velocity(left, Vec2::new(2.0, 0.0));
+    collide(
+        &mut world,
+        left,
+        right,
+        Vec2::new(4.0, 1.5),
+        Vec2::new(1.0, 0.0),
+    );
+    let body = world.get::<astrocore_physics::Physics>(left).unwrap();
+    assert_eq!(body.linear_velocity, Vec2::new(2.0, 0.0));
+    assert!(world.resource::<impact::ImpactedAt>().0.is_empty());
+}
+
+#[test]
+fn fast_impact_breaks_tiles_hurts_and_slows_both_grids() {
+    use astrocore_physics::PhysicsWorldExt;
+    let (mut world, left, right) = impact_scene();
+    let victim = crate::testing::spawn_at(&mut world, "Victim", left, 2, 1);
+    world.set_linear_velocity(left, Vec2::new(60.0, 0.0));
+    collide(
+        &mut world,
+        left,
+        right,
+        Vec2::new(4.0, 1.5),
+        Vec2::new(1.0, 0.0),
+    );
+    // Оба грида получили толчок к общей скорости.
+    let left_v = world
+        .get::<astrocore_physics::Physics>(left)
+        .unwrap()
+        .linear_velocity;
+    let right_v = world
+        .get::<astrocore_physics::Physics>(right)
+        .unwrap()
+        .linear_velocity;
+    assert!(left_v.x < 60.0, "{left_v:?}");
+    assert!(right_v.x > 0.0, "{right_v:?}");
+    // Тайлы у точки удара сломаны, дальние целы.
+    let left_grid = world.get::<MapGrid>(left).unwrap();
+    assert!(left_grid.tile(TileCoord::new(3, 1, 0)).is_empty());
+    assert!(!left_grid.tile(TileCoord::new(0, 1, 0)).is_empty());
+    let right_grid = world.get::<MapGrid>(right).unwrap();
+    assert!(right_grid.tile(TileCoord::new(0, 1, 0)).is_empty());
+    // Стоявшего рядом ударило.
+    use crate::damage::DamageableWorldExt;
+    assert!(world.total_damage(victim) > crate::fixed_point::FixedPoint2::new(0));
+    assert_eq!(world.resource::<impact::ImpactedAt>().0.len(), 2);
+    // Оба неуязвимы — как в SS14, только звук: без разрушений и без торможения.
+    let (mut world, left, right) = impact_scene();
+    world.get_mut::<Shuttle>(left).unwrap().invulnerable = true;
+    world.get_mut::<Shuttle>(right).unwrap().invulnerable = true;
+    world.set_linear_velocity(left, Vec2::new(60.0, 0.0));
+    collide(
+        &mut world,
+        left,
+        right,
+        Vec2::new(4.0, 1.5),
+        Vec2::new(1.0, 0.0),
+    );
+    assert!(
+        !world
+            .get::<MapGrid>(left)
+            .unwrap()
+            .tile(TileCoord::new(3, 1, 0))
+            .is_empty()
+    );
+    assert!(
+        !world
+            .get::<MapGrid>(right)
+            .unwrap()
+            .tile(TileCoord::new(0, 1, 0))
+            .is_empty()
+    );
+    let left_v = world
+        .get::<astrocore_physics::Physics>(left)
+        .unwrap()
+        .linear_velocity;
+    assert_eq!(left_v.x, 60.0);
+}

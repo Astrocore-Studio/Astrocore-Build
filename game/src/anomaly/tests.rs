@@ -181,6 +181,8 @@ fn particles_change_anomaly_by_type() {
             other_entity: particle,
             our_fixture: "fix1".into(),
             other_fixture: fixture.into(),
+            world_points: Vec::new(),
+            world_normal: astrocore_math::Vec2::ZERO,
         };
         world.raise(anomaly, &mut event);
     };

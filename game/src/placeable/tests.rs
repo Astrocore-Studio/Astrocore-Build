@@ -87,6 +87,8 @@ fn placer_counts_items_up_to_its_limit() {
             other_entity: other,
             our_fixture: "itemcollide".into(),
             other_fixture: "fix1".into(),
+            world_points: Vec::new(),
+            world_normal: astrocore_math::Vec2::ZERO,
         };
         world.raise(plate, &mut event);
     };
