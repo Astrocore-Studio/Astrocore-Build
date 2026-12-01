@@ -287,6 +287,20 @@ pub struct ChangelingTransform {
     pub transform_examine: Option<String>,
 }
 
+impl Default for ChangelingTransform {
+    fn default() -> Self {
+        Self {
+            changeling_transform_action: transform_action(),
+            changeling_transform_action_entity: None,
+            transform_windup: four(),
+            transform_attempt_noise: transform_noise(),
+            transform_cloning_settings: cloning_settings(),
+            manual_drop: yes(),
+            transform_examine: transform_examine(),
+        }
+    }
+}
+
 /// Превращение начинается (`BeforeChangelingTransformEvent`). На генокраде.
 #[derive(Debug, Clone, Copy)]
 pub struct BeforeChangelingTransform {
@@ -351,10 +365,117 @@ pub struct ChangelingTransformIdentityDrop {
     pub identity: u64,
 }
 
+fn screech() -> String {
+    "AdminInstantEffectScreechLarge".into()
+}
+fn time_alert() -> String {
+    "ChangelingHorrorTime".into()
+}
+fn grace() -> f64 {
+    5.0
+}
+fn three() -> f64 {
+    3.0
+}
+fn ten_dna() -> i32 {
+    10
+}
+
+/// Форма ужаса (`ChangelingHorrorComponent`). Времена — секунды; `endTime` — время
+/// игры.
+#[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangelingHorror {
+    #[serde(default)]
+    pub spawn_sound: Option<SoundSpecifier>,
+    #[serde(default = "screech")]
+    pub spawn_screech: String,
+    #[serde(default)]
+    pub end_time: f64,
+    #[serde(default = "time_alert")]
+    pub time_alert: String,
+    #[serde(default = "grace")]
+    pub grace_period: f64,
+    #[serde(default = "three", rename = "secondPerDNA")]
+    pub second_per_dna: f64,
+    /// Эффекты при появлении (`EntityEffect[]`), как в записи.
+    #[serde(default)]
+    pub spawn_effects: Option<astrocore_data::DataNode>,
+    #[serde(skip)]
+    pub last_identity: Option<Entity>,
+    #[serde(default = "ten")]
+    pub stun_time: f64,
+    #[serde(default = "ten_dna")]
+    pub minimum_dna: i32,
+    #[serde(default)]
+    pub actions: Option<Vec<String>>,
+    #[serde(skip)]
+    pub stored_actions: Vec<Entity>,
+}
+
+/// Действие выключается в форме ужаса (`ChangelingHorrorDisableComponent`).
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ChangelingHorrorDisable {
+    pub toggle_off: bool,
+}
+
+fn biodegrade_popup() -> String {
+    "changeling-biodegrade-used-popup".into()
+}
+fn biodegrade_popup_self() -> String {
+    "changeling-biodegrade-used-popup-self".into()
+}
+fn splat() -> SoundSpecifier {
+    SoundSpecifier::path("/Audio/Effects/Fluids/splat.ogg")
+}
+fn acid() -> Option<Solution> {
+    Some(Solution::of("SulfuricAcid", FixedPoint2::new(30)))
+}
+
+/// Растворение пут (`ChangelingBiodegradeAbilityComponent`). Время — секунды.
+#[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangelingBiodegradeAbility {
+    #[serde(default = "three")]
+    pub puller_stun_duration: f64,
+    #[serde(default = "biodegrade_popup")]
+    pub activated_popup: String,
+    #[serde(default = "biodegrade_popup_self")]
+    pub activated_popup_self: String,
+    #[serde(default = "splat")]
+    pub activated_sound: SoundSpecifier,
+    #[serde(default = "acid")]
+    pub spill_solution: Option<Solution>,
+}
+
+fn enabled() -> bool {
+    true
+}
+
+/// Не разрушается (`DestructionResistanceComponent`).
+#[derive(Component, Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DestructionResistance {
+    #[serde(default = "enabled")]
+    pub enabled: bool,
+}
+
+/// Растворить путы (`ChangelingBiodegradeActionEvent`).
+pub const BIODEGRADE_EVENT: &str = "ChangelingBiodegradeActionEvent";
+/// Жало ДНК (`ChangelingStingDnaEvent`).
+pub const STING_DNA_EVENT: &str = "ChangelingStingDnaEvent";
+/// Открыть форму ужаса покупкой (`ChangelingUnlockHorrorEvent`).
+pub const UNLOCK_HORROR_EVENT: &str = "ChangelingUnlockHorrorEvent";
+
 pub(super) fn register(world: &mut World) {
     world.register_data_component::<ChangelingIdentity>();
     world.register_data_component::<ChangelingDevour>();
     world.register_data_component::<ChangelingTransform>();
+    world.register_data_component::<ChangelingHorror>();
+    world.register_data_component::<ChangelingHorrorDisable>();
+    world.register_data_component::<ChangelingBiodegradeAbility>();
+    world.register_data_component::<DestructionResistance>();
     astrocore_ui::UiWorldExt::register_ui_message::<ChangelingTransformIdentitySelect>(world);
     astrocore_ui::UiWorldExt::register_ui_message::<ChangelingTransformIdentityDrop>(world);
     register_markers(world);

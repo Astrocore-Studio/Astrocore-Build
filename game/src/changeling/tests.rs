@@ -32,6 +32,15 @@ const PROTOTYPES: &str = r#"
   id: ChangelingCloningSettings
   components:
   - Dna
+  - ChangelingHorror
+- type: currency
+  id: ChangelingDNA
+- type: entity
+  id: MobHorror
+  parent: MobHuman
+  components:
+  - type: ChangelingHorror
+    minimumDna: 10
 - type: entity
   id: ActionChangelingDevour
   components:
@@ -55,6 +64,8 @@ const PROTOTYPES: &str = r#"
     maxStoredDisguises: 2
   - type: ChangelingDevour
   - type: ChangelingTransform
+  - type: Store
+    currencyWhitelist: [ ChangelingDNA ]
 - type: entity
   id: ActionChangelingTransform
   components:
@@ -245,4 +256,99 @@ fn transform_takes_name_and_drop_frees_slot() {
     };
     world.raise(ling, &mut drop);
     assert!(!has_identity(&world, ling, victim));
+}
+
+#[test]
+fn horror_form_costs_dna_and_ends_by_itself() {
+    use super::components::{ChangelingHorror, ChangelingTransformIdentitySelect};
+    use super::horror::{dna_to_time, time_to_dna, unlock_horror, update};
+    use crate::fixed_point::FixedPoint2;
+    use astrocore_ecs::GameTime;
+    assert_eq!(dna_to_time(FixedPoint2::new(20), 3.0, 5.0), 65.0);
+    assert_eq!(time_to_dna(35.0, 3.0, 5.0), FixedPoint2::new(10));
+    assert_eq!(time_to_dna(2.0, 3.0, 5.0), FixedPoint2::ZERO);
+    let (mut world, ling, _) = setup();
+    unlock_horror(&mut world, ling);
+    let horror = world
+        .get::<ChangelingIdentity>(ling)
+        .unwrap()
+        .consumed_identities
+        .iter()
+        .filter_map(|d| d.identity)
+        .find(|i| world.get::<ChangelingHorror>(*i).is_some())
+        .expect("личность ужаса");
+    assert!(
+        world
+            .get::<super::components::ChangelingUnremovableIdentity>(horror)
+            .is_some()
+    );
+    assert!(!super::identity::is_safe(&mut world, horror));
+    let select = |world: &mut World| {
+        let mut message = astrocore_ui::BoundUiMessage {
+            entity: ling,
+            key: super::components::TRANSFORM_UI_KEY.to_owned(),
+            actor: ling,
+            message: ChangelingTransformIdentitySelect {
+                identity: horror.to_bits(),
+            },
+        };
+        world.raise(ling, &mut message);
+    };
+    // Без ДНК — нельзя.
+    select(&mut world);
+    assert!(world.get::<ChangelingHorror>(ling).is_none());
+    world
+        .get_mut::<crate::store::Store>(ling)
+        .unwrap()
+        .balance
+        .insert("ChangelingDNA".into(), FixedPoint2::new(20));
+    select(&mut world);
+    let comp = world.get::<ChangelingHorror>(ling).expect("в форме ужаса");
+    let start = world.resource::<GameTime>().cur_time().as_secs_f64();
+    assert!((comp.end_time - (start + 65.0)).abs() < 1e-6);
+    assert_eq!(
+        world.get::<crate::store::Store>(ling).unwrap().balance["ChangelingDNA"],
+        FixedPoint2::ZERO
+    );
+    // Время вышло — обратно в свой облик.
+    let rate = f64::from(world.resource::<GameTime>().tick_rate);
+    world.resource_mut::<GameTime>().tick.0 += (rate * 66.0) as u32;
+    update(&mut world);
+    assert!(world.get::<ChangelingHorror>(ling).is_none());
+    let own = super::identity::data_from_original(&world, ling, ling)
+        .unwrap()
+        .identity;
+    assert_eq!(
+        world
+            .get::<ChangelingIdentity>(ling)
+            .unwrap()
+            .current_identity,
+        own
+    );
+}
+
+#[test]
+fn dna_sting_takes_identity_from_the_living() {
+    use super::components::{DestructionResistance, STING_DNA_EVENT};
+    let (mut world, ling, victim) = setup();
+    let mut sting = ActionEvent {
+        kind: STING_DNA_EVENT.into(),
+        data: DataNode::null(),
+        performer: ling,
+        action: ling,
+        target: Some(victim),
+        coordinates: None,
+        handled: false,
+        toggle: false,
+    };
+    world.raise(ling, &mut sting);
+    assert!(sting.handled);
+    assert!(has_identity(&world, ling, victim));
+    // Стойкость к разрушению.
+    world
+        .entity_mut(victim)
+        .insert(DestructionResistance { enabled: true });
+    let mut attempt = crate::destructible::DestructionAttempt::default();
+    world.raise(victim, &mut attempt);
+    assert!(attempt.cancelled);
 }

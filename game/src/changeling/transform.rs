@@ -3,11 +3,10 @@
 //! клонирования), имя и описание; лишнюю личность можно выбросить из окна. Образец —
 //! `ChangelingTransformSystem` (с `.UI`) SS14 @ 2f4a2aad.
 //!
-//! Как в SS14: без ручного выброса прежняя личность выбрасывается сама; хранилище пустеет,
-//! если у новой личности его нет.
+//! Как в SS14: в форму ужаса — сразу, без задержки; без ручного выброса прежняя личность
+//! выбрасывается сама; хранилище пустеет, если у новой личности его нет.
 //! Отличие: окно — список кнопок, а не круговое меню; личности в сообщениях окна — номер
 //! сущности копии.
-//! Нет пока: мгновенного превращения в форму ужаса (`ChangelingHorrorComponent`).
 
 use astrocore_audio::AudioWorldExt;
 use astrocore_ecs::{ComponentRemove, EventWorldExt, LifecycleWorldExt, MapInit, MetaData};
@@ -161,6 +160,13 @@ pub fn transform_into(world: &mut World, ling: Entity, target: Entity) {
     let Some(comp) = world.get::<ChangelingTransform>(ling).cloned() else {
         return;
     };
+    if world
+        .get::<super::components::ChangelingHorror>(target)
+        .is_some()
+    {
+        transform_into_now(world, ling, target);
+        return;
+    }
     let user = [("user", LocArg::from(world.entity_name(ling)))];
     let own = loc(world, "changeling-transform-attempt-self", &user);
     let others = loc(world, "changeling-transform-attempt-others", &user);

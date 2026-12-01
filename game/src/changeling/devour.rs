@@ -7,7 +7,6 @@
 //! и тогда, когда второе условие не выполнено.
 //! Отличие: в сообщениях — имя, а не опознанная личность; гниения у нас нет — проверка
 //! только на зомби.
-//! Нет пока: запрета поглощать форму ужаса (`ChangelingHorrorComponent`).
 
 use astrocore_audio::AudioWorldExt;
 use astrocore_ecs::{ComponentRemove, EventWorldExt, LifecycleWorldExt, MapInit};
@@ -57,6 +56,18 @@ pub fn is_target_protected(world: &World, target: Entity, comp: &ChangelingDevou
 
 /// Можно ли поглотить (`CanDevour`).
 pub fn can_devour(world: &mut World, ling: Entity, victim: Entity, popup: bool) -> bool {
+    can_devour_with(world, ling, victim, true, true, popup)
+}
+
+/// Можно ли поглотить с выбором проверок (`CanDevour(checkDead, checkProtected)`).
+pub fn can_devour_with(
+    world: &mut World,
+    ling: Entity,
+    victim: Entity,
+    check_dead: bool,
+    check_protected: bool,
+    popup: bool,
+) -> bool {
     let Some(comp) = world.get::<ChangelingDevour>(ling).cloned() else {
         return false;
     };
@@ -69,20 +80,23 @@ pub fn can_devour(world: &mut World, ling: Entity, victim: Entity, popup: bool) 
         }
         false
     };
-    // Форма ужаса (`ChangelingHorrorComponent`) появится вместе с ней.
-    if world.get::<HumanoidProfile>(victim).is_none() {
+    if world.get::<HumanoidProfile>(victim).is_none()
+        || world
+            .get::<super::components::ChangelingHorror>(victim)
+            .is_some()
+    {
         return fail(world, "changeling-devour-attempt-failed-cannot-devour");
     }
     if world.get::<RecentlyDevoured>(victim).is_some() {
         return fail(world, "changeling-devour-attempt-failed-devoured-recently");
     }
-    if !world.is_mob_dead(victim) {
+    if check_dead && !world.is_mob_dead(victim) {
         return fail(world, "changeling-devour-attempt-failed-not-dead");
     }
     if world.get::<crate::zombies::Zombie>(victim).is_some() {
         return fail(world, "changeling-devour-attempt-failed-rotting");
     }
-    if is_target_protected(world, victim, &comp) {
+    if check_protected && is_target_protected(world, victim, &comp) {
         return fail(world, "changeling-devour-attempt-failed-protected");
     }
     if !has_identity(world, ling, victim) && !has_free_disguise_slot(world, ling) {

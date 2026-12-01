@@ -213,7 +213,8 @@ fn popup_observers(world: &mut World, text: &str, target: Entity, user: Entity) 
     }
 }
 
-fn cuffs_of(world: &World, uid: Entity) -> Vec<Entity> {
+/// Наручники на сущности (`TryGetAllCuffs`), по порядку надевания.
+pub fn cuffs_of(world: &World, uid: Entity) -> Vec<Entity> {
     world
         .container(uid, CUFF_CONTAINER)
         .map(|c| c.entities().to_vec())
