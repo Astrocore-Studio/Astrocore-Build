@@ -161,8 +161,15 @@ fn in_range_unoccluded(
     occluders.visible(a, b)
 }
 
+/// Можно ли осмотреть (`ExamineAttemptEvent`). На осматриваемом.
+#[derive(Debug, Clone, Copy)]
+pub struct ExamineAttempt {
+    pub examiner: Entity,
+    pub cancelled: bool,
+}
+
 /// Может ли сущность осмотреть цель (`CanExamine`).
-pub fn can_examine(world: &World, examiner: Entity, examined: Entity) -> bool {
+pub fn can_examine(world: &mut World, examiner: Entity, examined: Entity) -> bool {
     if !world.is_alive(examined) {
         return false;
     }
@@ -179,6 +186,14 @@ pub fn can_examine(world: &World, examiner: Entity, examined: Entity) -> bool {
             .is_none_or(|other| other.owner != container.owner)
         && container.owner != examined
     {
+        return false;
+    }
+    let mut attempt = ExamineAttempt {
+        examiner,
+        cancelled: false,
+    };
+    world.raise(examined, &mut attempt);
+    if attempt.cancelled {
         return false;
     }
     if !own.check_in_range_unoccluded {
@@ -388,15 +403,15 @@ mod tests {
         let near = spawn_at(&mut world, "Crowbar", grid, 3, 2);
         let behind = spawn_at(&mut world, "Crowbar", grid, 2, 6);
         spawn_at(&mut world, "Wall", grid, 2, 4);
-        assert!(can_examine(&world, user, near));
-        assert!(!can_examine(&world, user, behind));
+        assert!(can_examine(&mut world, user, near));
+        assert!(!can_examine(&mut world, user, behind));
         // 12 тайлов — видно, 18 по диагонали — дальше 16.
         let far = spawn_at(&mut world, "Crowbar", grid, 14, 2);
-        assert!(can_examine(&world, user, far));
+        assert!(can_examine(&mut world, user, far));
         let too_far = spawn_at(&mut world, "Crowbar", grid, 15, 15);
-        assert!(!can_examine(&world, user, too_far));
+        assert!(!can_examine(&mut world, user, too_far));
         // Без Examiner осматривать нельзя.
-        assert!(!can_examine(&world, near, user));
+        assert!(!can_examine(&mut world, near, user));
 
         let lines = examine_text(&mut world, user, near);
         assert_eq!(lines[0], "A steel crowbar.");

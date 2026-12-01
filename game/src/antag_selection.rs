@@ -1001,6 +1001,23 @@ fn try_initialize_antag(
     true
 }
 
+/// Убрать компоненты, названные узлами `- type: Имя` (`RemoveComponents`).
+pub fn remove_components(world: &mut World, entity: Entity, components: &[DataNode]) {
+    let ids: Vec<_> = world
+        .get_resource::<ComponentRegistry>()
+        .map(|registry| {
+            components
+                .iter()
+                .filter_map(|node| node.get("type").and_then(DataNode::as_str))
+                .filter_map(|name| registry.get(name).map(|info| info.id))
+                .collect()
+        })
+        .unwrap_or_default();
+    for id in ids {
+        world.remove_comp_id(entity, id);
+    }
+}
+
 /// Добавить компоненты из узлов `- type: Имя` (`AddComponents`, с заменой).
 pub fn add_components(world: &mut World, entity: Entity, components: &[DataNode]) {
     for node in components {

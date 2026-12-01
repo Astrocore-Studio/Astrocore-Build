@@ -200,19 +200,7 @@ fn on_remove(world: &mut World, implant: Entity) {
     if is_terminating(world, owner) {
         return;
     }
-    let ids: Vec<_> = world
-        .get_resource::<astrocore_ecs::ComponentRegistry>()
-        .map(|registry| {
-            comp.implant_components
-                .iter()
-                .filter_map(|node| node.get("type").and_then(DataNode::as_str))
-                .filter_map(|name| registry.get(name).map(|info| info.id))
-                .collect()
-        })
-        .unwrap_or_default();
-    for id in ids {
-        world.remove_comp_id(owner, id);
-    }
+    crate::antag_selection::remove_components(world, owner, &comp.implant_components);
     if let Some(action) = comp.action {
         world.remove_action(owner, action);
     }

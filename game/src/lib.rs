@@ -240,6 +240,7 @@ pub mod stations;
 pub mod status_effect;
 pub mod status_effect_kinds;
 pub mod status_effects;
+pub mod stealth;
 pub mod step_trigger;
 pub mod stethoscope;
 pub mod storage;
@@ -250,6 +251,7 @@ pub mod temperature;
 pub mod throwing;
 pub mod tile_reaction_kinds;
 pub mod tile_reactions;
+pub mod toggle_clothing;
 pub mod tool_refinable;
 pub mod tools;
 pub mod traitor;
@@ -429,6 +431,8 @@ pub mod solution_transfer_ui;
 pub mod solution_visuals;
 #[cfg(feature = "client")]
 pub mod stack_visuals;
+#[cfg(feature = "client")]
+pub mod stealth_view;
 #[cfg(feature = "client")]
 pub mod storage_hud;
 #[cfg(feature = "client")]
@@ -615,6 +619,8 @@ pub fn install_content(world: &mut World, side: Side) {
     station_events::install(world, side);
     devour::install(world, side);
     dragon::install(world, side);
+    stealth::install(world, side);
+    toggle_clothing::install(world, side);
     traitor::install(world, side);
     ghost::install(world, side);
     ghost_roles::install(world, side);
