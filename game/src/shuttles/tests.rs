@@ -1,7 +1,8 @@
 use std::f32::consts::FRAC_PI_2;
 
-use astrocore_ecs::GameTime;
-use astrocore_map::{MapGrid, TileCoord, Transform, TransformWorldExt};
+use astrocore_console::ConfigWorldExt;
+use astrocore_ecs::{GameTime, LifecycleWorldExt};
+use astrocore_map::{MapGrid, SpawnWorldExt, TileCoord, Transform, TransformWorldExt};
 use astrocore_math::Vec2;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
@@ -28,23 +29,37 @@ fn ftl_waits_for_startup_travels_then_docks() {
     let shuttle = shuttle(&mut world);
     let shuttle_dock = dock_at(&mut world, "TestDock", shuttle, 3, 1, FRAC_PI_2);
     let home = map_of(&world, shuttle);
+    world.set_cvar(&FTL_ARRIVAL_TIME, 1.0).unwrap();
+    world.set_cvar(&FTL_COOLDOWN, 3.0).unwrap();
     ftl_to_dock(&mut world, shuttle, station, Some(1.0), Some(2.0), None);
     update(&mut world);
-    assert_eq!(world.get::<Ftl>(shuttle).unwrap().state, FtlState::Starting);
+    let state = |world: &World| world.get::<Ftl>(shuttle).map(|ftl| ftl.state);
+    assert_eq!(state(&world), Some(FtlState::Starting));
     assert_eq!(map_of(&world, shuttle), home);
-    // Разгон кончился — шаттл на карте перехода.
+    // Разгон кончился — шаттл летит по карте перехода на север.
     advance(&mut world, 1.0);
     update(&mut world);
-    assert_eq!(
-        world.get::<Ftl>(shuttle).unwrap().state,
-        FtlState::Travelling
-    );
+    assert_eq!(state(&world), Some(FtlState::Travelling));
     let ftl_map = map_of(&world, shuttle).unwrap();
     assert!(world.get::<FtlMap>(ftl_map).is_some());
-    // Переход кончился — шаттл у станции, шлюзы состыкованы.
-    advance(&mut world, 2.0);
+    let body = world.get::<astrocore_physics::Physics>(shuttle).unwrap();
+    assert_eq!(body.linear_velocity, Vec2::new(0.0, 20.0));
+    // Переход — время перехода минус время прибытия, затем прибытие.
+    advance(&mut world, 1.0);
     update(&mut world);
-    assert!(world.get::<Ftl>(shuttle).is_none());
+    assert_eq!(state(&world), Some(FtlState::Arriving));
+    assert_eq!(map_of(&world, shuttle), Some(ftl_map));
+    // Прибыл — у станции, шлюзы состыкованы, перезарядка; пилотировать уже можно.
+    advance(&mut world, 1.0);
+    update(&mut world);
+    assert_eq!(state(&world), Some(FtlState::Cooldown));
+    let body = world.get::<astrocore_physics::Physics>(shuttle).unwrap();
+    assert_eq!(body.linear_velocity, Vec2::ZERO);
+    assert!(can_ftl(&mut world, shuttle).is_err());
+    advance(&mut world, 3.0);
+    update(&mut world);
+    assert_eq!(state(&world), None);
+    assert!(can_ftl(&mut world, shuttle).is_ok());
     assert_eq!(map_of(&world, shuttle), map_of(&world, station));
     assert_eq!(
         world.get::<Docking>(shuttle_dock).unwrap().docked_with,
@@ -368,4 +383,159 @@ fn pilot_input_thrusts_brakes_and_turns_the_shuttle() {
     console::handle_shuttle_input(&mut world, pilot, console::buttons::ROTATE_RIGHT, true);
     mover::handle_shuttle_movement(&mut world);
     assert!(world.get::<Physics>(grid).unwrap().angular_velocity < 0.0);
+}
+
+const FTL_EFFECTS: &str = r#"
+- type: entity
+  parent: Mob
+  id: TestRider
+  components:
+  - type: Buckle
+- type: entity
+  id: TestChair
+  components:
+  - type: Transform
+    anchored: true
+  - type: Strap
+- type: entity
+  id: TestBody
+  components:
+  - type: Body
+- type: entity
+  id: TestJunk
+- type: entity
+  id: TestImmune
+  components:
+  - type: FTLSmashImmune
+- type: entity
+  id: TestNoFtl
+  components:
+  - type: NoFTL
+"#;
+
+fn effects_world() -> World {
+    world_with(&format!(
+        "{PROTOTYPES}{}{FTL_EFFECTS}",
+        crate::stun::tests::PROTOTYPES
+    ))
+}
+
+#[test]
+fn ftl_knocks_down_the_unbuckled_and_leaves_no_ftl_behind() {
+    use crate::stun::KnockedDown;
+    let mut world = effects_world();
+    let station = station(&mut world);
+    let grid = shuttle(&mut world);
+    let home = map_of(&world, grid).unwrap();
+    let standing = crate::testing::spawn_at(&mut world, "TestRider", grid, 1, 1);
+    let seated = crate::testing::spawn_at(&mut world, "TestRider", grid, 2, 1);
+    let chair = crate::testing::spawn_at(&mut world, "TestChair", grid, 2, 1);
+    assert!(crate::buckle::try_buckle(
+        &mut world,
+        seated,
+        Some(seated),
+        chair,
+        true
+    ));
+    let anchor = crate::testing::spawn_at(&mut world, "TestNoFtl", grid, 3, 2);
+    let anchor_at = world.world_transform(anchor).unwrap().position;
+    ftl_to_dock(&mut world, grid, station, Some(0.0), Some(10.0), None);
+    update(&mut world);
+    assert!(world.get::<KnockedDown>(standing).is_some());
+    assert!(world.get::<KnockedDown>(seated).is_none());
+    // Якорь остался на старой карте на прежнем месте.
+    assert_ne!(map_of(&world, grid), Some(home));
+    assert_eq!(map_of(&world, anchor), Some(home));
+    assert_eq!(world.parent(anchor), Some(home));
+    let at = world.world_transform(anchor).unwrap().position;
+    assert!(at.distance(anchor_at) < 1e-4, "{at:?} {anchor_at:?}");
+}
+
+#[test]
+fn arriving_shuttle_smashes_what_floats_under_it() {
+    let mut world = effects_world();
+    let grid = shuttle(&mut world);
+    let (target_map, _) = astrocore_map::MapWorldExt::create_map(&mut world, true);
+    let spawn = |world: &mut World, proto: &str, x: f32, y: f32| {
+        world
+            .spawn_attached(
+                proto,
+                astrocore_map::EntityCoordinates::new(target_map, Vec2::new(x, y)),
+            )
+            .unwrap()
+    };
+    // Шаттл 4×3 встанет в (10, 10): под ним мусор, тело и неразрушимое, рядом — ещё мусор.
+    let junk = spawn(&mut world, "TestJunk", 11.0, 11.0);
+    let body = spawn(&mut world, "TestBody", 12.5, 10.5);
+    let immune = spawn(&mut world, "TestImmune", 13.5, 12.5);
+    let edge = spawn(&mut world, "TestJunk", 14.1, 11.0);
+    let far = spawn(&mut world, "TestJunk", 15.0, 11.0);
+    world.set_cvar(&FTL_ARRIVAL_TIME, 0.0).unwrap();
+    ftl_to_coordinates(
+        &mut world,
+        grid,
+        astrocore_map::EntityCoordinates::new(target_map, Vec2::new(10.0, 10.0)),
+        astrocore_math::Angle::ZERO,
+        Some(0.0),
+        Some(0.0),
+    );
+    for _ in 0..3 {
+        update(&mut world);
+    }
+    assert_eq!(
+        world.get::<Ftl>(grid).map(|ftl| ftl.state),
+        Some(FtlState::Cooldown)
+    );
+    world.flush_deletions();
+    assert!(world.get_entity(junk).is_err());
+    assert!(world.get_entity(body).is_err());
+    assert!(world.get_entity(edge).is_err());
+    assert!(world.get_entity(immune).is_ok());
+    assert!(world.get_entity(far).is_ok());
+}
+
+#[test]
+fn ftl_is_refused_while_prevented_or_too_heavy() {
+    let mut world = world_with(PROTOTYPES);
+    let grid = shuttle(&mut world);
+    assert!(can_ftl(&mut world, grid).is_ok());
+    world.entity_mut(grid).insert(ftl::PreventFtl {});
+    assert!(can_ftl(&mut world, grid).is_err());
+    world.entity_mut(grid).remove::<ftl::PreventFtl>();
+    world.entity_mut(grid).insert(PreventPilot {});
+    assert!(can_ftl(&mut world, grid).is_err());
+    world.entity_mut(grid).remove::<PreventPilot>();
+    let mass = world.get::<astrocore_physics::Physics>(grid).unwrap().mass;
+    assert!(mass > 0.0);
+    world.set_cvar(&FTL_MASS_LIMIT, mass / 2.0).unwrap();
+    assert!(can_ftl(&mut world, grid).is_err());
+    world.set_cvar(&FTL_MASS_LIMIT, 0.0).unwrap();
+    assert!(can_ftl(&mut world, grid).is_ok());
+}
+
+#[test]
+fn ftl_destinations_open_maps_by_whitelist() {
+    let mut world = world_with(PROTOTYPES);
+    let grid = shuttle(&mut world);
+    let (other, _) = astrocore_map::MapWorldExt::create_map(&mut world, true);
+    // Своя карта — всегда; чужая — только открытая.
+    assert!(can_ftl_to(&world, grid, map_of(&world, grid).unwrap()));
+    assert!(!can_ftl_to(&world, grid, other));
+    assert!(ftl_destinations::try_add_ftl_destination(
+        &mut world, other, true, false, false
+    ));
+    assert!(can_ftl_to(&world, grid, other));
+    world.get_mut::<FtlDestination>(other).unwrap().whitelist =
+        Some(crate::whitelist::EntityWhitelist {
+            components: Some(vec!["NoFTL".into()]),
+            ..Default::default()
+        });
+    assert!(!can_ftl_to(&world, grid, other));
+    world.entity_mut(grid).insert(ftl::NoFtl {});
+    assert!(can_ftl_to(&world, grid, other));
+    ftl_destinations::try_add_ftl_destination(&mut world, other, true, true, false);
+    assert!(!can_ftl_to(&world, grid, other));
+    let ftl_map = ensure_ftl_map(&mut world);
+    ftl_destinations::try_add_ftl_destination(&mut world, ftl_map, true, false, false);
+    assert!(!can_ftl_to(&world, grid, ftl_map));
 }

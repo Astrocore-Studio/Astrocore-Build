@@ -1,25 +1,38 @@
-//! Прыжок шаттла (FTL) без полёта: разгон (`shuttle.startup_time`), затем шаттл переносится
-//! на карту перехода `FTL` и через время перехода — к цели: стыковкой к гриду
-//! (`GetDockingConfigAt`), рядом с ним (`TryFTLProximity`) или в точку. Стыковка без прыжка
-//! (`TryFTLDock`): сразу к шлюзам, иначе рядом. Образец — `ShuttleSystem.FasterThanLight`,
-//! `FTLComponent`, `FTLMapComponent`, `FTLStartedEvent`, `FTLCompletedEvent` SS14 @ 2f4a2aad.
+//! Прыжок шаттла (FTL) по состояниям SS14: разгон (`shuttle.startup_time`; двигатели «на
+//! север», расстыковка), переход — шаттл на карте перехода `FTL` летит со скоростью 20 на
+//! время перехода минус время прибытия, прибытие (`shuttle.arrival_time`; двигатели «на юг»),
+//! затем шаттл ставится к цели — стыковкой к гриду (`GetDockingConfigAt`), рядом с ним
+//! (`TryFTLProximity`) или в точку — и перезаряжается (`shuttle.cooldown`). При уходе в
+//! переход и прибытии всех непристёгнутых на гриде сбивает с ног (стоящих над космосом ещё и
+//! отбрасывает), при прибытии всё в космосе под гридом раздавливается (тела — разрываются).
+//! Стыковка без прыжка (`TryFTLDock`): сразу к шлюзам, иначе рядом. Образец —
+//! `ShuttleSystem.FasterThanLight`, `FTLComponent`, `FTLMapComponent`, `NoFTLComponent`,
+//! `FTLSmashImmuneComponent`, `FTLStartedEvent`, `FTLCompletedEvent` SS14 @ 2f4a2aad.
 //!
-//! Телепорт вместо полёта, без состояний прибытия и перезарядки (ADR-0015 Build). Сбивание с
-//! ног (`DoTheDinosaur`), раздавливание под гридом (`Smimsh`), двигатели, назначения FTL и
-//! фон гиперпространства — вместе с полётом.
+//! Как в SS14: переход длится не меньше времени прибытия; пропавшая цель — в первое
+//! открытое назначение; на гриде-планете шаттл выключается.
+//! Отличие: раздавливается то, что стоит в рамке занятых тайлов каждого чанка с запасом 0,2
+//! (фикстуры гридов SS14 — многоугольники по чанкам).
+//! Нет пока: призрака места прибытия (`FtlVisualizer`), фона перехода (`Parallax`),
+//! звука разгона, оставшегося на старом месте, освобождения тайлов биомов
+//! (`ShuttleFlattenEvent`).
 
 use std::time::Duration;
 
 use astrocore_audio::{AudioWorldExt, SoundSpecifier};
 use astrocore_console::{CVarDef, CVarFlags, ConfigWorldExt};
 use astrocore_ecs::{EventWorldExt, GameTime, GameWorldExt, MetaData, Update};
-use astrocore_map::{EntityCoordinates, Map, MapWorldExt, Transform, TransformWorldExt};
+use astrocore_map::{EntityCoordinates, Map, MapGrid, MapWorldExt, Transform, TransformWorldExt};
 use astrocore_math::{Angle, Box2, Vec2};
 use bevy_ecs::component::Component;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::resource::Resource;
 use bevy_ecs::world::World;
 
+use astrocore_physics::PhysicsWorldExt;
+
+use super::mover::flags;
+use super::{ftl_destinations, ftl_effects, thruster};
 use crate::docking::{self, DockingConfig, Placement};
 
 pub const FTL_STARTUP_TIME: CVarDef<f32> = CVarDef::new(
@@ -33,6 +46,37 @@ pub const FTL_TRAVEL_TIME: CVarDef<f32> = CVarDef::new(
     20.0,
     CVarFlags::SERVERONLY,
     "Сколько секунд длится переход по умолчанию.",
+);
+
+pub const FTL_ARRIVAL_TIME: CVarDef<f32> = CVarDef::new(
+    "shuttle.arrival_time",
+    5.0,
+    CVarFlags::SERVERONLY,
+    "Сколько секунд длится прибытие из прыжка.",
+);
+pub const FTL_COOLDOWN: CVarDef<f32> = CVarDef::new(
+    "shuttle.cooldown",
+    60.0,
+    CVarFlags::SERVERONLY,
+    "Перезарядка прыжка, с.",
+);
+pub const ARRIVALS_FTL_COOLDOWN: CVarDef<f32> = CVarDef::new(
+    "shuttle.arrivals_ftl_cooldown",
+    10.0,
+    CVarFlags::SERVERONLY,
+    "Перезарядка прыжка шаттла прибытия, с.",
+);
+pub const FTL_MASS_LIMIT: CVarDef<f32> = CVarDef::new(
+    "shuttle.mass_limit",
+    480_000.0,
+    CVarFlags::SERVERONLY,
+    "Наибольшая масса шаттла для прыжка; 0 — без предела.",
+);
+pub const HYPERSPACE_KNOCKDOWN_TIME: CVarDef<f32> = CVarDef::new(
+    "shuttle.hyperspace_knockdown_time",
+    5.0,
+    CVarFlags::SERVERONLY,
+    "На сколько секунд сбивает с ног при прыжке.",
 );
 
 /// Промежуток между шаттлами на карте перехода (`Buffer`).
@@ -51,24 +95,53 @@ const ARRIVAL_SOUND: &str = "/Audio/Effects/Shuttle/hyperspace_end.ogg";
 pub struct FtlMap;
 
 /// Стадия прыжка (`FTLState`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum FtlState {
+    /// Прыжок доступен (для окна консоли).
+    Available,
     /// Разгон.
     Starting,
     /// На карте перехода.
     Travelling,
+    /// Прибытие.
+    Arriving,
+    /// Перезарядка.
+    Cooldown,
 }
 
 /// Шаттл в прыжке (`FTLComponent`).
 #[derive(Component, Debug, Clone, PartialEq)]
 pub struct Ftl {
     pub state: FtlState,
-    /// Когда кончается стадия.
+    /// Когда началась и кончается стадия (`StateTime`).
+    pub state_start: Duration,
     pub state_end: Duration,
+    pub startup_time: f32,
     pub travel_time: f32,
     /// Куда прибыть: грид (стыковка) или карта.
     pub target: EntityCoordinates,
     pub target_angle: Angle,
+    pub priority_tag: Option<String>,
+}
+
+/// Остаётся на месте, когда грид уходит в прыжок (`NoFTLComponent`).
+#[derive(Component, Debug, Clone, Copy, Default, serde::Serialize, serde::Deserialize)]
+pub struct NoFtl {}
+
+/// Не раздавливается прибывшим шаттлом (`FTLSmashImmuneComponent`).
+#[derive(Component, Debug, Clone, Copy, Default, serde::Serialize, serde::Deserialize)]
+pub struct FtlSmashImmune {}
+
+/// Прыгать нельзя (`PreventFTLComponent`).
+#[derive(Component, Debug, Clone, Copy, Default, serde::Serialize, serde::Deserialize)]
+pub struct PreventFtl {}
+
+/// Можно ли прыгнуть (`ConsoleFTLAttemptEvent`). На шаттле и широковещательно.
+#[derive(Debug, Clone)]
+pub struct ConsoleFtlAttempt {
+    pub shuttle: Entity,
+    pub cancelled: bool,
+    pub reason: String,
 }
 
 /// Шаттл ушёл в переход (`FTLStartedEvent`). На шаттле.
@@ -260,16 +333,45 @@ pub fn try_ftl_proximity(world: &mut World, shuttle: Entity, target: Entity) -> 
         .is_ok()
 }
 
-/// Начать прыжок (`TrySetupFTL`): расстыковка, карта перехода, звук разгона.
+/// Начать прыжок (`TrySetupFTL`): двигатели «на север», расстыковка, звук разгона, карта
+/// перехода.
 fn setup_ftl(world: &mut World, shuttle: Entity) -> bool {
     if world.get::<Ftl>(shuttle).is_some() {
         eprintln!("шаттл {shuttle:?} уже в прыжке");
         return false;
     }
+    thruster::disable_linear_thrusters(world, shuttle);
+    thruster::enable_linear_thrust_direction(world, shuttle, flags::NORTH);
+    thruster::set_angular_thrust_visual_state(world, shuttle, false);
     docking::undock_docks(world, shuttle);
     world.play_entity(&SoundSpecifier::path(STARTUP_SOUND), shuttle, None);
     ensure_ftl_map(world);
     true
+}
+
+/// Состояние разгона по найденной цели.
+fn start(
+    world: &mut World,
+    shuttle: Entity,
+    startup_time: Option<f32>,
+    travel_time: Option<f32>,
+    target: EntityCoordinates,
+    target_angle: Angle,
+    priority_tag: Option<&str>,
+) {
+    let startup = startup_time.unwrap_or_else(|| world.cvar(&FTL_STARTUP_TIME));
+    let travel = travel_time.unwrap_or_else(|| world.cvar(&FTL_TRAVEL_TIME));
+    let time = now(world);
+    world.entity_mut(shuttle).insert(Ftl {
+        state: FtlState::Starting,
+        state_start: time,
+        state_end: time + seconds(startup),
+        startup_time: startup,
+        travel_time: travel,
+        target,
+        target_angle,
+        priority_tag: priority_tag.map(str::to_owned),
+    });
 }
 
 /// Прыжок к гриду со стыковкой (`FTLToDock`): место выбирается сейчас.
@@ -284,8 +386,6 @@ pub fn ftl_to_dock(
     if !setup_ftl(world, shuttle) {
         return;
     }
-    let startup = startup_time.unwrap_or_else(|| world.cvar(&FTL_STARTUP_TIME));
-    let travel = travel_time.unwrap_or_else(|| world.cvar(&FTL_TRAVEL_TIME));
     let (target_coordinates, target_angle) =
         match docking::get_docking_config(world, shuttle, target, priority_tag) {
             Some(config) => (config.coordinates, config.angle),
@@ -303,14 +403,15 @@ pub fn ftl_to_dock(
                 }
             }
         };
-    let state_end = now(world) + seconds(startup);
-    world.entity_mut(shuttle).insert(Ftl {
-        state: FtlState::Starting,
-        state_end,
-        travel_time: travel,
-        target: target_coordinates,
+    start(
+        world,
+        shuttle,
+        startup_time,
+        travel_time,
+        target_coordinates,
         target_angle,
-    });
+        priority_tag,
+    );
 }
 
 /// Прыжок в точку карты (`FTLToCoordinates`).
@@ -322,59 +423,89 @@ pub fn ftl_to_coordinates(
     startup_time: Option<f32>,
     travel_time: Option<f32>,
 ) {
+    if world.get_entity(coordinates.parent).is_err() || !angle.0.is_finite() {
+        eprintln!("неверная цель прыжка шаттла {shuttle:?}");
+        return;
+    }
     if !setup_ftl(world, shuttle) {
         return;
     }
-    let startup = startup_time.unwrap_or_else(|| world.cvar(&FTL_STARTUP_TIME));
-    let travel = travel_time.unwrap_or_else(|| world.cvar(&FTL_TRAVEL_TIME));
-    let state_end = now(world) + seconds(startup);
-    world.entity_mut(shuttle).insert(Ftl {
-        state: FtlState::Starting,
-        state_end,
-        travel_time: travel,
-        target: coordinates,
-        target_angle: angle,
-    });
+    start(
+        world,
+        shuttle,
+        startup_time,
+        travel_time,
+        coordinates,
+        angle,
+        None,
+    );
 }
 
-/// Конец разгона (`UpdateFTLStarting`): шаттл на карте перехода.
+fn set_state(world: &mut World, shuttle: Entity, state: FtlState, duration: f32) {
+    let time = now(world);
+    if let Some(mut ftl) = world.get_mut::<Ftl>(shuttle) {
+        ftl.state = state;
+        ftl.state_start = time;
+        ftl.state_end = time + seconds(duration);
+    }
+}
+
+/// Конец разгона (`UpdateFTLStarting`): шаттл летит по карте перехода.
 fn start_travelling(world: &mut World, shuttle: Entity) {
+    ftl_effects::do_the_dinosaur(world, shuttle);
     let from_map = world.get::<Transform>(shuttle).and_then(Transform::map);
     let ftl_map = ensure_ftl_map(world);
     let aabb = docking::grid_local_aabb(world, shuttle).unwrap_or_default();
     let index = world.get_resource_or_insert_with(FtlIndex::default).0;
     let start = Vec2::new(index + aabb.size().x / 2.0, 0.0) - aabb.center();
+    let left = ftl_effects::collect_no_ftl(world, shuttle);
     let _ = world.set_coordinates(
         shuttle,
         EntityCoordinates::new(ftl_map, start),
         Some(Angle::ZERO),
     );
+    ftl_effects::leave_no_ftl_behind(world, from_map, left);
     world.resource_mut::<FtlIndex>().0 += aabb.size().x + BUFFER;
+    let travel = world.get::<Ftl>(shuttle).map_or(0.0, |ftl| ftl.travel_time);
+    let arrival = world.cvar(&FTL_ARRIVAL_TIME);
+    set_state(world, shuttle, FtlState::Travelling, travel - arrival);
+    super::shuttle::enable(world, shuttle);
+    world.set_linear_velocity(shuttle, Vec2::new(0.0, 20.0));
+    world.set_angular_velocity(shuttle, 0.0);
     docking::set_dock_bolts(world, shuttle, true);
-    let time = now(world);
-    let Some(mut ftl) = world.get_mut::<Ftl>(shuttle) else {
+    let Some(target) = world.get::<Ftl>(shuttle).map(|ftl| ftl.target) else {
         return;
     };
-    ftl.state = FtlState::Travelling;
-    ftl.state_end = time + seconds(ftl.travel_time);
-    let target = ftl.target;
     world.raise(shuttle, &mut FtlStarted { from_map, target });
     world.play_entity(&SoundSpecifier::path(TRAVEL_SOUND), shuttle, None);
 }
 
-/// Конец перехода (`UpdateFTLArriving`): к гриду со стыковкой, рядом или в точку.
+/// Конец перехода (`UpdateFTLTravelling`): прибытие, двигатели «на юг».
+fn start_arriving(world: &mut World, shuttle: Entity) {
+    let arrival = world.cvar(&FTL_ARRIVAL_TIME);
+    set_state(world, shuttle, FtlState::Arriving, arrival);
+    thruster::disable_linear_thrusters(world, shuttle);
+    thruster::enable_linear_thrust_direction(world, shuttle, flags::SOUTH);
+}
+
+/// Прибыл (`UpdateFTLArriving`): к гриду со стыковкой, рядом или в точку; перезарядка.
 fn arrive(world: &mut World, shuttle: Entity) {
-    let Some(ftl) = world.entity_mut(shuttle).take::<Ftl>() else {
+    let Some(ftl) = world.get::<Ftl>(shuttle).cloned() else {
         return;
     };
+    ftl_effects::do_the_dinosaur(world, shuttle);
     docking::set_dock_bolts(world, shuttle, false);
+    world.set_linear_velocity(shuttle, Vec2::ZERO);
+    world.set_angular_velocity(shuttle, 0.0);
     let target = ftl.target.parent;
-    let mut map = None;
+    let map;
     if world.get_entity(target).is_err() {
-        eprintln!("цель прыжка шаттла {shuttle:?} исчезла");
-    } else if world.get::<astrocore_map::MapGrid>(target).is_some()
-        && world.get::<Map>(target).is_none()
-    {
+        // Цель исчезла — первое открытое назначение.
+        map = ftl_destinations::first_destination_map(world, shuttle);
+        if let Some(map) = map {
+            try_ftl_proximity(world, shuttle, map);
+        }
+    } else if world.get::<MapGrid>(target).is_some() && world.get::<Map>(target).is_none() {
         match docking::get_docking_config_at(
             world,
             shuttle,
@@ -390,10 +521,42 @@ fn arrive(world: &mut World, shuttle: Entity) {
         }
         map = world.get::<Transform>(target).and_then(Transform::map);
     } else {
+        map = if world.get::<Map>(target).is_some() {
+            Some(target)
+        } else {
+            world.get::<Transform>(target).and_then(Transform::map)
+        };
         let _ = world.set_coordinates(shuttle, ftl.target, Some(ftl.target_angle));
-        map = world.get::<Transform>(shuttle).and_then(Transform::map);
     }
+    world.set_linear_velocity(shuttle, Vec2::ZERO);
+    world.set_angular_velocity(shuttle, 0.0);
+    // На планете (карта — грид) шаттл стоит.
+    let on_planet = world
+        .get::<Transform>(shuttle)
+        .and_then(Transform::map)
+        .is_some_and(|map| world.get::<MapGrid>(map).is_some());
+    if on_planet {
+        super::shuttle::disable(world, shuttle);
+    } else {
+        super::shuttle::enable(world, shuttle);
+    }
+    thruster::disable_linear_thrusters(world, shuttle);
     world.play_entity(&SoundSpecifier::path(ARRIVAL_SOUND), shuttle, None);
+    if let Some(mut destination) = world.get_mut::<ftl_destinations::FtlDestination>(shuttle) {
+        destination.enabled = true;
+    }
+    let cooldown = match world
+        .get::<super::shuttle::Shuttle>(shuttle)
+        .and_then(|s| s.ftl_cooldown_override)
+    {
+        Some(value) => value as f32,
+        None => world.cvar(&FTL_COOLDOWN),
+    };
+    set_state(world, shuttle, FtlState::Cooldown, cooldown);
+    if let Some(map) = map {
+        world.set_map_paused(map, false);
+    }
+    ftl_effects::smimsh(world, shuttle);
     world.raise(shuttle, &mut FtlCompleted { map });
 }
 
@@ -409,7 +572,15 @@ pub fn update(world: &mut World) {
     for (shuttle, state) in due {
         match state {
             FtlState::Starting => start_travelling(world, shuttle),
-            FtlState::Travelling => arrive(world, shuttle),
+            FtlState::Travelling => start_arriving(world, shuttle),
+            FtlState::Arriving => arrive(world, shuttle),
+            FtlState::Cooldown => {
+                world.entity_mut(shuttle).remove::<Ftl>();
+            }
+            FtlState::Available => {
+                eprintln!("неверная стадия прыжка у {shuttle:?}");
+                world.entity_mut(shuttle).remove::<Ftl>();
+            }
         }
     }
 }
@@ -417,6 +588,11 @@ pub fn update(world: &mut World) {
 pub(super) fn install(world: &mut World) {
     world.register_cvar(&FTL_STARTUP_TIME);
     world.register_cvar(&FTL_TRAVEL_TIME);
+    world.register_cvar(&FTL_ARRIVAL_TIME);
+    world.register_cvar(&FTL_COOLDOWN);
+    world.register_cvar(&ARRIVALS_FTL_COOLDOWN);
+    world.register_cvar(&FTL_MASS_LIMIT);
+    world.register_cvar(&HYPERSPACE_KNOCKDOWN_TIME);
     world.init_resource::<FtlIndex>();
     world.subscribe_broadcast::<crate::game_ticker::RoundRestartCleanup>(|world, _| {
         world.insert_resource(FtlIndex::default());

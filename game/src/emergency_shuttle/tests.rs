@@ -111,8 +111,14 @@ fn countdown_end_docks_the_shuttle_then_it_leaves_and_the_round_ends() {
     update_emergency_console(&mut world, 5.0);
     assert!(state(&mut world).left);
     assert!(state(&mut world).round_end_at.is_some());
-    // Переход — 20 с, затем стыковка с ЦК.
-    advance(&mut world, 20.0);
+    // Переход — 20 с: 15 с полёта и 5 с прибытия, затем стыковка с ЦК.
+    advance(&mut world, 15.0);
+    shuttles::update(&mut world);
+    assert_eq!(
+        world.get::<shuttles::Ftl>(shuttle).map(|ftl| ftl.state),
+        Some(shuttles::FtlState::Arriving)
+    );
+    advance(&mut world, 5.0);
     shuttles::update(&mut world);
     assert_eq!(map_of(&world, shuttle), map_of(&world, centcomm));
     assert!(

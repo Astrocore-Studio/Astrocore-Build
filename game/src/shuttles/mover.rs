@@ -5,7 +5,7 @@
 //! Шаттл без пилотов гасит струи. Образец — `MoverController.HandleShuttleMovement`,
 //! `ObtainMaxVel`, `CanPilot` SS14 @ 2f4a2aad.
 //!
-//! Как в SS14: `CanPilot` на деле значит «нельзя пилотировать» (прыжок или
+//! Как в SS14: `CanPilot` на деле значит «нельзя пилотировать» (прыжок, кроме перезарядки, или
 //! `PreventPilot`); предельная скорость по направлению делит тягу стороны на неё же
 //! (1, а у стороны без двигателей — не число).
 //! Отличие: сила за такт — импульс `сила × dt`; шаг физики идёт после систем такта, как
@@ -26,7 +26,7 @@ use bevy_ecs::world::World;
 use serde::{Deserialize, Serialize};
 
 use super::console::{Pilot, pilot_velocity_input};
-use super::ftl::Ftl;
+use super::ftl::{Ftl, FtlState};
 use super::shuttle::{BRAKE_COEFFICIENT, MAX_ANGULAR_VELOCITY, Shuttle};
 use super::thruster::{
     disable_linear_thrust_direction, disable_linear_thrusters, enable_linear_thrust_direction,
@@ -95,7 +95,12 @@ pub fn obtain_max_vel(vel: Vec2, shuttle: &Shuttle) -> Vec2 {
 
 /// Пилотировать нельзя: прыжок или запрет (`CanPilot`).
 fn cannot_pilot(world: &World, shuttle: Entity) -> bool {
-    world.get::<Ftl>(shuttle).is_some() || world.get::<PreventPilot>(shuttle).is_some()
+    world.get::<Ftl>(shuttle).is_some_and(|ftl| {
+        matches!(
+            ftl.state,
+            FtlState::Starting | FtlState::Travelling | FtlState::Arriving
+        )
+    }) || world.get::<PreventPilot>(shuttle).is_some()
 }
 
 fn set_sleeping_allowed(world: &mut World, uid: Entity, allowed: bool) {

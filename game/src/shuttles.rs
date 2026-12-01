@@ -1,7 +1,7 @@
 //! Шаттлы: каждый грид, кроме карт, — шаттл; включённый шаттл — свободное тело, которое
 //! летает и вращается (ADR-0023 Build и движка) тягой двигателей и гироскопов, якорь
 //! станции держит станцию на месте;
-//! прыжок FTL — карта перехода и прибытие (ADR-0015). Образец —
+//! прыжок FTL — разгон, полёт по карте перехода, прибытие и перезарядка (ADR-0015, ADR-0023). Образец —
 //! `Content.Server/Shuttles`, `Content.Shared/Shuttles` SS14 @ 2f4a2aad.
 //!
 //! Подмодули:
@@ -10,10 +10,14 @@
 //! - `mover` — полёт по вводу пилотов (`MoverController.HandleShuttleMovement`);
 //! - `station_anchor` — якорь станции (`StationAnchorSystem`);
 //! - `thruster` — двигатели и гироскопы (`ThrusterSystem`);
-//! - `ftl` — прыжок FTL (`ShuttleSystem.FasterThanLight`).
+//! - `ftl` — прыжок FTL по стадиям (`ShuttleSystem.FasterThanLight`);
+//! - `ftl_effects` — сбивание с ног, оставленное на месте, раздавливание при прибытии;
+//! - `ftl_destinations` — назначения, маяки, зоны запрета, `CanFTL`.
 
 pub mod console;
 pub mod ftl;
+pub mod ftl_destinations;
+pub mod ftl_effects;
 pub mod mover;
 pub mod shuttle;
 pub mod station_anchor;
@@ -21,6 +25,7 @@ pub mod thruster;
 
 pub use console::{Pilot, RadarConsole, ShuttleConsole};
 pub use ftl::*;
+pub use ftl_destinations::{FtlBeacon, FtlDestination, FtlExclusion, can_ftl, can_ftl_to};
 pub use mover::PreventPilot;
 pub use shuttle::{Shuttle, TILE_DENSITY_MULTIPLIER, disable, enable, toggle};
 pub use station_anchor::StationAnchor;
@@ -36,6 +41,7 @@ pub fn install(world: &mut World, side: Side) {
     station_anchor::register(world);
     thruster::register(world);
     console::register(world);
+    ftl_destinations::register(world);
     world.register_data_component::<PreventPilot>();
     if !side.is_server() {
         return;
@@ -48,6 +54,7 @@ pub fn install(world: &mut World, side: Side) {
     world.add_game_systems(Update, console::update);
     world.add_game_systems(Update, mover::handle_shuttle_movement);
     ftl::install(world);
+    ftl_destinations::install(world);
 }
 
 #[cfg(test)]
