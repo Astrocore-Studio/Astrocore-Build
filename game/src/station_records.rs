@@ -417,12 +417,10 @@ pub fn synchronize(world: &mut World, key: StationRecordKey) {
     }
 }
 
-/// Порядок должности для показа (`JobUIComparer.GetWeight`): веса `Default`, поверх — веса
-/// карты станции; нет веса — ноль.
-fn display_priority(world: &World, station: Entity, job: &str) -> i32 {
-    let Some(prototypes) = world.get_resource::<Prototypes>() else {
-        return 0;
-    };
+/// Веса должностей для показа (`JobUIComparer.TryCreate`): веса `Default`, поверх — веса
+/// карты станции; без `Default` — нет.
+pub fn job_ui_weights(world: &World, station: Entity) -> Option<BTreeMap<String, i32>> {
+    let prototypes = world.get_resource::<Prototypes>()?;
     let weights = |id: &str| -> BTreeMap<String, i32> {
         prototypes
             .resolved_node("jobWeight", id)
@@ -435,9 +433,7 @@ fn display_priority(world: &World, station: Entity, job: &str) -> i32 {
             })
             .unwrap_or_default()
     };
-    if prototypes.resolved_node("jobWeight", "Default").is_none() {
-        return 0;
-    }
+    prototypes.resolved_node("jobWeight", "Default")?;
     let mut all = weights("Default");
     if let Some(map) = world
         .get::<crate::stations::StationData>(station)
@@ -445,7 +441,14 @@ fn display_priority(world: &World, station: Entity, job: &str) -> i32 {
     {
         all.extend(weights(&map));
     }
-    all.get(job).copied().unwrap_or(0)
+    Some(all)
+}
+
+/// Порядок должности для показа (`JobUIComparer.GetWeight`); нет веса — ноль.
+fn display_priority(world: &World, station: Entity, job: &str) -> i32 {
+    job_ui_weights(world, station)
+        .and_then(|w| w.get(job).copied())
+        .unwrap_or(0)
 }
 
 /// Создать общую запись (`CreateGeneralRecord`).

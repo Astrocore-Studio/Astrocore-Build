@@ -934,6 +934,7 @@ fn run() -> Result<(), String> {
     .add_plugins(astrocore_game::forensic_scanner_ui::ForensicScannerUiPlugin)
     .add_plugins(astrocore_game::nuke_ui::NukeUiPlugin)
     .add_plugins(astrocore_game::cartridge_loader_ui::CartridgeLoaderUiPlugin)
+    .add_plugins(astrocore_game::cartridges_ui::CartridgesUiPlugin)
     .add_plugins(astrocore_game::pinpointer_view::PinpointerViewPlugin)
     .add_plugins(astrocore_game::war_declarator_ui::WarDeclaratorUiPlugin)
     .add_plugins(astrocore_game::text_field_ui::TextFieldPlugin)

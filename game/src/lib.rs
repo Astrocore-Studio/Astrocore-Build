@@ -54,6 +54,9 @@ pub mod cargo_ui;
 pub mod cartridge_loader;
 #[cfg(feature = "client")]
 pub mod cartridge_loader_ui;
+pub mod cartridges;
+#[cfg(feature = "client")]
+pub mod cartridges_ui;
 pub mod chameleon_clothing;
 pub mod changeling;
 pub mod character_editor;
@@ -76,6 +79,7 @@ pub mod containment;
 pub mod content;
 pub mod content_eye;
 pub mod conveyor;
+pub mod crew_manifest;
 pub mod criminal_records;
 pub mod crit_actions;
 pub mod cryo_pod;
@@ -655,6 +659,8 @@ pub fn install_content(world: &mut World, side: Side) {
     store::install(world, side);
     implants::install(world, side);
     cartridge_loader::install(world, side);
+    cartridges::install(world, side);
+    crew_manifest::install(world, side);
     pda::install(world, side);
     uplink::install(world, side);
     mindshield::install(world, side);

@@ -75,6 +75,16 @@ pub struct HealthAnalyzer {
     pub silent: bool,
 }
 
+impl Default for HealthAnalyzer {
+    /// Значения по умолчанию из данных (`EnsureComp`).
+    fn default() -> Self {
+        astrocore_data::from_node(&astrocore_data::DataNode::map(
+            astrocore_data::DataMap::new(),
+        ))
+        .expect("пустой медсканер разбирается")
+    }
+}
+
 /// Сканирование закончено (`HealthAnalyzerDoAfterEvent`).
 #[derive(Debug, Clone, Copy)]
 pub struct HealthAnalyzerDoAfter;

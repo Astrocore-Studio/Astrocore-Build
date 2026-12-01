@@ -1,6 +1,6 @@
 //! Многострочное поле ввода текста в окнах: щелчок — набор с клавиатуры (буквы, пробел,
-//! Backspace, Enter — новая строка, Escape — конец набора); у каждого вида окна своё поле,
-//! набор кончается, когда окно закрыто. Образец — `TextEdit` Robust @ 1afd692 (по
+//! Backspace, Enter — новая строка, Escape — конец набора); у поля свой идентификатор
+//! (обычно — вид окна), набор кончается, когда окно поля закрыто. Образец — `TextEdit` Robust @ 1afd692 (по
 //! назначению; у нас — свой набор в окнах).
 //!
 //! Отличие: курсора и выделения нет — текст набирается в конец.
@@ -18,11 +18,13 @@ use bevy_ecs::world::World as GameWorld;
 const FIELD: Color = Color::srgba(0.05, 0.06, 0.08, 1.0);
 const FIELD_FOCUSED: Color = Color::srgba(0.10, 0.12, 0.18, 1.0);
 
-/// Поле одного вида окна.
+/// Поле окна.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TextField {
     pub text: String,
     pub focused: bool,
+    /// Вид окна поля: закрылось — набор кончается.
+    pub window: &'static str,
 }
 
 /// Поля окон по видам окон.
@@ -57,7 +59,7 @@ pub fn take_text(world: &mut GameWorld, kind: &'static str) -> String {
     std::mem::take(&mut field.text)
 }
 
-/// Поле в окне: набранный текст с «курсором», без текста — подсказка.
+/// Поле в окне вида `kind` (поле зовётся так же, как вид окна).
 pub fn spawn_text_field(
     commands: &mut Commands,
     parent: Entity,
@@ -66,6 +68,20 @@ pub fn spawn_text_field(
     kind: &'static str,
     placeholder: &str,
 ) -> Entity {
+    spawn_text_field_in(commands, parent, world, style, kind, kind, placeholder)
+}
+
+/// Поле `id` в окне вида `window`: набранный текст с «курсором», без текста — подсказка.
+pub fn spawn_text_field_in(
+    commands: &mut Commands,
+    parent: Entity,
+    world: &GameWorld,
+    style: &UiStyle,
+    id: &'static str,
+    window: &'static str,
+    placeholder: &str,
+) -> Entity {
+    let kind = id;
     let typed = field(world, kind);
     let shown = if typed.focused {
         format!("{}_", typed.text)
@@ -93,7 +109,9 @@ pub fn spawn_text_field(
                         field.focused = false;
                     }
                 }
-                field_mut(world, kind).focused = true;
+                let mut field = field_mut(world, kind);
+                field.focused = true;
+                field.window = window;
                 redraw(world);
             }),
             children![style.text(shown, 14.0)],
@@ -134,8 +152,8 @@ fn keys(
         .get_resource_mut::<TextFields>()
         .and_then(|mut fields| {
             // Окно закрыто — набор кончается.
-            for (kind, field) in fields.0.iter_mut() {
-                if field.focused && !open.iter().any(|k| k == kind) {
+            for field in fields.0.values_mut() {
+                if field.focused && !open.iter().any(|k| k == field.window) {
                     field.focused = false;
                 }
             }
