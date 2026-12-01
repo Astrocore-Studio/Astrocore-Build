@@ -250,6 +250,7 @@ pub fn command_flags(command: &str) -> Option<&'static [u32]> {
         | "dockemergencyshuttle"
         | "launchemergencyshuttle"
         | "delayroundend"
+        | "arrivals"
         | "setalertlevel"
         | "faxui"
         | "pulseanomaly"

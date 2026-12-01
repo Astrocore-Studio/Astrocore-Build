@@ -151,6 +151,9 @@ pub struct ConsoleFtlAttempt {
 pub struct FtlStarted {
     pub from_map: Option<Entity>,
     pub target: EntityCoordinates,
+    /// Место и поворот грида на старой карте (`FTLFrom`, `FromRotation`).
+    pub from_position: Vec2,
+    pub from_rotation: Angle,
 }
 
 /// Шаттл прибыл (`FTLCompletedEvent`). На шаттле.
@@ -458,6 +461,9 @@ fn set_state(world: &mut World, shuttle: Entity, state: FtlState, duration: f32)
 fn start_travelling(world: &mut World, shuttle: Entity) {
     ftl_effects::do_the_dinosaur(world, shuttle);
     let from_map = world.get::<Transform>(shuttle).and_then(Transform::map);
+    let from = world.world_transform(shuttle);
+    let (from_position, from_rotation) =
+        from.map_or((Vec2::ZERO, Angle::ZERO), |at| (at.position, at.rotation));
     let ftl_map = ensure_ftl_map(world);
     let aabb = docking::grid_local_aabb(world, shuttle).unwrap_or_default();
     let index = world.get_resource_or_insert_with(FtlIndex::default).0;
@@ -480,7 +486,15 @@ fn start_travelling(world: &mut World, shuttle: Entity) {
     let Some(target) = world.get::<Ftl>(shuttle).map(|ftl| ftl.target) else {
         return;
     };
-    world.raise(shuttle, &mut FtlStarted { from_map, target });
+    world.raise(
+        shuttle,
+        &mut FtlStarted {
+            from_map,
+            target,
+            from_position,
+            from_rotation,
+        },
+    );
     world.play_entity(&SoundSpecifier::path(TRAVEL_SOUND), shuttle, None);
 }
 
@@ -554,6 +568,12 @@ fn arrive(world: &mut World, shuttle: Entity) {
         .and_then(|s| s.ftl_cooldown_override)
     {
         Some(value) => value as f32,
+        None if world
+            .get::<crate::arrivals::ArrivalsShuttle>(shuttle)
+            .is_some() =>
+        {
+            world.cvar(&ARRIVALS_FTL_COOLDOWN)
+        }
         None => world.cvar(&FTL_COOLDOWN),
     };
     set_state(world, shuttle, FtlState::Cooldown, cooldown);

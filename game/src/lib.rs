@@ -29,6 +29,7 @@ pub mod anomaly;
 pub mod anomaly_effects;
 pub mod anomaly_equipment;
 pub mod antag_selection;
+pub mod arrivals;
 pub mod atmos;
 pub mod atmos_alarms;
 pub mod atmos_devices;
@@ -613,6 +614,7 @@ pub fn install_content(world: &mut World, side: Side) {
     voting::install(world, side);
     round_end::install(world, side);
     emergency_shuttle::install(world, side);
+    arrivals::install(world, side);
     communications::install(world, side);
     station_records::install(world, side);
     criminal_records::install(world, side);

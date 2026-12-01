@@ -727,6 +727,9 @@ pub fn is_entity_valid(world: &World, entity: Option<Entity>, def: &AntagSpecifi
     {
         return false;
     }
+    if crate::arrivals::is_on_arrivals(world, entity) {
+        return false;
+    }
     if world.get::<Ghost>(entity).is_some() {
         return false;
     }

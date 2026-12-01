@@ -624,6 +624,10 @@ pub fn spawn_player_character_on_station(
     profile: Option<&HumanoidCharacterProfile>,
     in_round: bool,
 ) -> Option<Entity> {
+    // Прибытие — раньше точек появления (`ArrivalsSystem.HandlePlayerSpawning`).
+    if let Some(mob) = crate::arrivals::handle_player_spawning(world, station, job, profile) {
+        return Some(mob);
+    }
     let positions = spawn_positions(world, station, job, in_round);
     if positions.is_empty() {
         eprintln!("нет ни одной точки появления");

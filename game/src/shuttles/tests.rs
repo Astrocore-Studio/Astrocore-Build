@@ -168,6 +168,8 @@ fn ftl_removes_shuttle_friction_until_arrival() {
         &mut FtlStarted {
             from_map: None,
             target,
+            from_position: Vec2::ZERO,
+            from_rotation: astrocore_math::Angle::ZERO,
         },
     );
     assert_eq!(world.get::<Shuttle>(grid).unwrap().damping_modifier, 0.0);
