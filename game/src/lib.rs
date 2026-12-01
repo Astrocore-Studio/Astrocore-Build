@@ -40,6 +40,7 @@ pub mod bloodstream;
 pub mod blueprint;
 pub mod body;
 pub mod botany;
+pub mod buckle;
 pub mod bwoink;
 pub mod cables;
 pub mod cargo;
@@ -644,6 +645,7 @@ pub fn install_content(world: &mut World, side: Side) {
     ninja::install(world, side);
     action_relay::install(world, side);
     confirmable_action::install(world, side);
+    buckle::install(world, side);
     chameleon_clothing::install(world, side);
     changeling::install(world, side);
     traitor::install(world, side);
