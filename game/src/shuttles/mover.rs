@@ -10,7 +10,7 @@
 //! (1, а у стороны без двигателей — не число).
 //! Отличие: сила за такт — импульс `сила × dt`; шаг физики идёт после систем такта, как
 //! `UpdateBeforeSolve`.
-//! Нет пока: консоли дрона (`DroneConsole`).
+//! Пилот консоли дрона ведёт шаттл запомненной ею консоли (`drone::piloted_console`).
 
 use std::collections::BTreeMap;
 
@@ -130,7 +130,10 @@ fn collect_pilots(world: &mut World) -> BTreeMap<Entity, Vec<(Pilot, Angle)>> {
         .collect();
     let mut result: BTreeMap<Entity, Vec<(Pilot, Angle)>> = BTreeMap::new();
     for pilot in pilots {
-        let Some(console) = pilot.console else {
+        let Some(console) = pilot
+            .console
+            .and_then(|console| super::drone::piloted_console(world, console))
+        else {
             continue;
         };
         let Some(transform) = world.get::<Transform>(console) else {

@@ -14,6 +14,9 @@
 //! (`cargo.enable_lockbox_cut`); без изменений ничего не делается. В состоянии окна — счета и
 //! доли станции (в SS14 окно читает компонент счетов).
 //!
+//! Шаттл карго (`CargoShuttleComponent`) — пустая метка грида, по ней консоль дрона
+//! находит шаттл.
+//!
 //! Нет пока: штрафа за угон (`HijackBeaconSuccessEvent`) — вместе с маяком угона.
 
 use std::collections::BTreeMap;
@@ -508,7 +511,12 @@ pub fn set_funding_allocation(
     update_funding_consoles(world, station);
 }
 
+/// Метка шаттла карго (`CargoShuttleComponent`).
+#[derive(Component, Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct CargoShuttle {}
+
 pub fn install(world: &mut World, side: Side) {
+    world.register_data_component::<CargoShuttle>();
     world.register_data_component::<StationBankAccount>();
     world.register_data_component::<PriceGun>();
     world.register_data_component::<FundingAllocationConsole>();

@@ -43,10 +43,12 @@ pub struct MapScreen {
     pub angle: f32,
 }
 
-/// Картинка карты в окне.
+/// Картинка карты в окне: `console` — открытая консоль (ей идут сообщения), `shown` —
+/// консоль, вокруг которой карта (у консоли дрона — консоль управляемого шаттла).
 #[derive(Component, Clone)]
 struct MapCanvas {
     console: GameEntity,
+    shown: GameEntity,
     map: GameEntity,
     view: MapView,
     state: MapUiState,
@@ -71,17 +73,18 @@ fn grid_of(world: &GameWorld, entity: GameEntity) -> Option<GameEntity> {
     world.get::<Transform>(entity).and_then(Transform::grid)
 }
 
-/// Экран карты под строкой стадии прыжка.
+/// Экран карты под строкой стадии прыжка; `shown` — консоль, вокруг которой карта.
 pub fn map_screen(
     commands: &mut Commands,
     content: Entity,
     ui: &OpenUi,
+    shown: GameEntity,
     world: &GameWorld,
     style: &UiStyle,
     state: &MapUiState,
 ) {
     let console = ui.entity;
-    let own_map = world.get::<Transform>(console).and_then(Transform::map);
+    let own_map = world.get::<Transform>(shown).and_then(Transform::map);
     let current = world
         .get_resource::<MapScreen>()
         .cloned()
@@ -192,7 +195,7 @@ pub fn map_screen(
         );
     }
     let center = if Some(map) == own_map {
-        grid_of(world, console)
+        grid_of(world, shown)
             .and_then(|grid| world.world_transform(grid))
             .map_or(Vec2::ZERO, |at| at.position)
     } else {
@@ -211,6 +214,7 @@ pub fn map_screen(
         RelativeCursorPosition::default(),
         MapCanvas {
             console,
+            shown,
             map,
             view: MapView {
                 center,
@@ -249,7 +253,7 @@ fn draw_maps(
     *since = 0.0;
     for (entity, canvas, image, children) in &canvases {
         let world = &mut game.0;
-        let shuttle = grid_of(world, canvas.console);
+        let shuttle = grid_of(world, canvas.shown);
         let frame = render_map(
             world,
             canvas.map,

@@ -10,13 +10,17 @@
 //! Как в SS14: повторное открытие той же консоли пилотом ставит его, но не сажает снова.
 //! Отличие: ввод без долей такта (`subTick`): кнопка действует целый такт.
 //! Экран карты с прыжками — `console_ftl`, экран стыковки — `console_dock`.
-//! Нет пока: консоли дрона (`DroneConsole`), масштаба видимости (`PvsScale`).
+//! Консоль дрона работает через найденную консоль шаттла (`drone`): окно получает её
+//! дальность и её грид.
+//! Отличие: вместо координат и угла консоли (`Coordinates`, `Angle`) окно получает саму
+//! консоль, место клиент берёт сам; без консоли клиент рисует вокруг открытой.
+//! Нет пока: масштаба видимости (`PvsScale`).
 
 use astrocore_ecs::{ComponentShutdown, EventWorldExt, MapInit, RegistryWorldExt};
 use astrocore_input::{BoundKeyState, InputWorldExt};
 use astrocore_map::{AnchorStateChanged, EntityCoordinates, Transform, TransformWorldExt};
 use astrocore_math::Vec2;
-use astrocore_net::NetRegistryWorldExt;
+use astrocore_net::{NetEntity, NetRegistryWorldExt};
 use astrocore_ui::{BoundUiClosed, UiWorldExt};
 use bevy_ecs::component::Component;
 use bevy_ecs::entity::Entity;
@@ -145,11 +149,13 @@ fn piloting_alert() -> String {
     "PilotingShuttle".into()
 }
 
-/// Состояние окна навигации (`NavInterfaceState`): дальность, вращать ли с консолью.
+/// Состояние окна навигации (`NavInterfaceState`): дальность, вращать ли с консолью и
+/// консоль, вокруг которой радар.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct NavUiState {
     pub max_range: f32,
     pub rotate_with_entity: bool,
+    pub console: Option<NetEntity>,
 }
 
 /// Ввод пилота за такт (`GetPilotVelocityInput`): смещение, поворот, тормоз.
@@ -304,6 +310,7 @@ pub fn nav_state(world: &World, console: Entity) -> NavUiState {
     NavUiState {
         max_range: radar.map_or(DEFAULT_MAX_RANGE, |r| r.max_range),
         rotate_with_entity: radar.is_none_or(|r| !r.follow_entity),
+        console: world.get::<NetEntity>(console).copied(),
     }
 }
 
@@ -315,17 +322,19 @@ pub struct ShuttleConsoleUiState {
     pub dock: super::console_dock::DockingUiState,
 }
 
-/// Обновить окно консоли (`UpdateState`); вне грида — нулевая дальность и карта без прыжка.
+/// Обновить окно консоли (`UpdateState`): данные — консоли, за которую она работает
+/// (`ConsoleShuttleEvent`); вне грида — нулевая дальность и карта без прыжка.
 pub fn update_state(world: &mut World, console: Entity) {
-    let grid = world.get::<Transform>(console).and_then(Transform::grid);
+    let entity = super::drone::get_drone_console(world, console);
+    let grid = entity.and_then(|entity| world.get::<Transform>(entity).and_then(Transform::grid));
     let dock = super::console_dock::get_dock_state(world);
-    let state = match grid {
-        Some(grid) => ShuttleConsoleUiState {
-            nav: nav_state(world, console),
+    let state = match (grid, entity) {
+        (Some(grid), Some(entity)) => ShuttleConsoleUiState {
+            nav: nav_state(world, entity),
             map: super::console_ftl::get_map_state(world, grid),
             dock,
         },
-        None => ShuttleConsoleUiState {
+        _ => ShuttleConsoleUiState {
             dock,
             ..ShuttleConsoleUiState::default()
         },

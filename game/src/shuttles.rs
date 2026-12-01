@@ -8,6 +8,8 @@
 //! - `shuttle` — шаттл как тело (`ShuttleSystem`: появление грида, включение, трение);
 //! - `console` — консоль шаттла, пилот, радар (`ShuttleConsoleSystem`, `RadarConsoleSystem`);
 //! - `console_ftl` — экран карты и прыжки с консоли (`ShuttleConsoleSystem.FTL`);
+//! - `drone` — консоль дрона, работающая через консоль шаттла станции
+//!   (`ShuttleConsoleSystem.Drone`);
 //! - `console_dock` — экран стыковки и ручная стыковка (`DockingSystem`, `GetAllDocks`);
 //! - `mover` — полёт по вводу пилотов (`MoverController.HandleShuttleMovement`);
 //! - `station_anchor` — якорь станции (`StationAnchorSystem`);
@@ -25,6 +27,7 @@ pub mod console;
 pub mod console_dock;
 pub mod console_ftl;
 pub mod dock_view;
+pub mod drone;
 pub mod ftl;
 pub mod ftl_destinations;
 pub mod ftl_effects;
@@ -38,6 +41,7 @@ pub mod station_anchor;
 pub mod thruster;
 
 pub use console::{Pilot, RadarConsole, ShuttleConsole};
+pub use drone::DroneConsole;
 pub use ftl::*;
 pub use ftl_destinations::{FtlBeacon, FtlDestination, FtlExclusion, can_ftl, can_ftl_to};
 pub use mover::PreventPilot;
@@ -57,6 +61,7 @@ pub fn install(world: &mut World, side: Side) {
     console::register(world);
     console_ftl::register(world);
     console_dock::register(world);
+    drone::register(world);
     iff::register(world);
     ftl_destinations::register(world);
     world.register_data_component::<PreventPilot>();
@@ -69,6 +74,7 @@ pub fn install(world: &mut World, side: Side) {
     console::install(world);
     console_ftl::install(world);
     console_dock::install(world);
+    drone::install(world);
     world.add_game_systems(Update, thruster::update);
     world.add_game_systems(Update, console::update);
     world.add_game_systems(Update, mover::handle_shuttle_movement);

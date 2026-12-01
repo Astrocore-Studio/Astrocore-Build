@@ -125,6 +125,10 @@ fn fail(world: &mut World, actor: Entity, id: &str) {
 /// Состыковать по просьбе с консоли (`OnRequestDock`).
 fn on_dock_request(world: &mut World, console: Entity, event: &mut BoundUiMessage<DockRequest>) {
     let actor = event.actor;
+    let Some(console) = super::drone::get_drone_console(world, console) else {
+        fail(world, actor, "shuttle-console-dock-fail");
+        return;
+    };
     let shuttle = world.get::<Transform>(console).and_then(Transform::grid);
     if !can_shuttle_dock(world, shuttle) {
         fail(world, actor, "shuttle-console-dock-fail");

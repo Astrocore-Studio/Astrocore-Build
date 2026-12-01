@@ -1182,3 +1182,73 @@ fn dock_view_draws_the_viewed_dock_and_alignment_lines() {
     assert_eq!(count(&frame, &green), 0);
     assert!(count(&frame, &red) > 0);
 }
+
+const DRONE: &str = r#"
+- type: entity
+  id: TestDroneConsole
+  components:
+  - type: Transform
+    anchored: true
+  - type: ShuttleConsole
+  - type: DroneConsole
+    components:
+    - type: CargoShuttle
+"#;
+
+#[test]
+fn drone_console_pilots_the_station_cargo_shuttle() {
+    use astrocore_ecs::EventWorldExt;
+    use astrocore_physics::Physics;
+    let mut world = world_with(&format!("{PROTOTYPES}{THRUSTERS}{PILOTING}{DRONE}"));
+    let station_grid = station(&mut world);
+    let station = world.spawn_entity();
+    world
+        .entity_mut(station)
+        .insert(crate::stations::StationData::default());
+    crate::stations::add_grid_to_station(&mut world, station, station_grid, None);
+    let drone = crate::testing::spawn_at(&mut world, "TestDroneConsole", station_grid, 4, 4);
+    let pilot = crate::testing::spawn_at(&mut world, "TestPilot", station_grid, 4, 5);
+    // Шаттл станции без метки карго не подходит; шаттл карго — подходит.
+    let other = shuttle(&mut world);
+    crate::stations::add_grid_to_station(&mut world, station, other, None);
+    crate::testing::spawn_at(&mut world, "TestConsole", other, 2, 1);
+    assert_eq!(drone::get_drone_console(&world, drone), None);
+    let cargo = shuttle(&mut world);
+    world
+        .entity_mut(cargo)
+        .insert(crate::cargo::CargoShuttle {});
+    crate::stations::add_grid_to_station(&mut world, station, cargo, None);
+    thruster_at(&mut world, "TestThruster", cargo, 0, 1);
+    let cargo_console = crate::testing::spawn_at(&mut world, "TestConsole", cargo, 2, 1);
+    assert_eq!(drone::get_drone_console(&world, drone), Some(cargo_console));
+    // Обычная консоль работает за себя; консоль дрона до открытия окна никого не ведёт.
+    assert_eq!(
+        drone::get_drone_console(&world, cargo_console),
+        Some(cargo_console)
+    );
+    assert_eq!(drone::piloted_console(&world, drone), None);
+    // Открыл окно — сел за консоль дрона, она запомнила консоль шаттла карго.
+    world.raise(
+        drone,
+        &mut crate::activatable_ui::AfterActivatableUiOpen { user: pilot },
+    );
+    assert_eq!(world.get::<Pilot>(pilot).unwrap().console, Some(drone));
+    assert_eq!(drone::piloted_console(&world, drone), Some(cargo_console));
+    // Ввод ведёт шаттл карго, станция стоит.
+    console::handle_shuttle_input(&mut world, pilot, console::buttons::STRAFE_RIGHT, true);
+    mover::handle_shuttle_movement(&mut world);
+    let velocity = world.get::<Physics>(cargo).unwrap().linear_velocity;
+    assert!(velocity.x > 0.0, "{velocity:?}");
+    assert_eq!(
+        world.get::<Physics>(station_grid).unwrap().linear_velocity,
+        Vec2::ZERO
+    );
+    // Последний закрыл окно — консоль забыта.
+    let mut closed = astrocore_ui::BoundUiClosed {
+        entity: drone,
+        key: console::SHUTTLE_CONSOLE_UI_KEY.to_owned(),
+        actor: pilot,
+    };
+    world.raise(drone, &mut closed);
+    assert_eq!(drone::piloted_console(&world, drone), None);
+}

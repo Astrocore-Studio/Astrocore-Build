@@ -26,6 +26,7 @@ use bevy_ecs::world::World;
 use serde::{Deserialize, Serialize};
 
 use super::console::{self, ShuttleConsole};
+use super::drone::DroneConsole;
 use super::ftl::{self, Ftl, FtlState};
 use super::ftl_destinations::{self, FtlBeacon, FtlDestination, FtlExclusion};
 use super::shuttle::Shuttle;
@@ -186,7 +187,13 @@ pub fn get_map_state(world: &mut World, shuttle: Entity) -> MapUiState {
 pub fn refresh_shuttle_consoles_for(world: &mut World, grid: Entity) {
     let consoles: Vec<Entity> = consoles(world)
         .into_iter()
-        .filter(|console| world.parent(*console) == Some(grid))
+        .filter(|console| {
+            world.parent(*console) == Some(grid)
+                || world
+                    .get::<DroneConsole>(*console)
+                    .and_then(|drone| drone.entity)
+                    .is_some_and(|puppet| world.parent(puppet) == Some(grid))
+        })
         .collect();
     for console in consoles {
         console::update_state(world, console);
@@ -217,7 +224,10 @@ pub fn console_ftl(
     angle: Angle,
     target_map: Entity,
 ) -> bool {
-    let Some(shuttle) = world.get::<Transform>(console).and_then(Transform::grid) else {
+    let Some(puppet) = super::drone::get_drone_console(world, console) else {
+        return false;
+    };
+    let Some(shuttle) = world.get::<Transform>(puppet).and_then(Transform::grid) else {
         return false;
     };
     if !world.get::<Shuttle>(shuttle).is_some_and(|s| s.enabled) {

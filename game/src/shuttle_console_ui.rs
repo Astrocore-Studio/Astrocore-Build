@@ -13,6 +13,8 @@
 //! гридов поверх; под ним — список гридов текстом.
 //! Экран карты с прыжком щелчком — `shuttle_map_ui.rs`; маяки ещё и кнопками быстрого
 //! прыжка с поворотом 0.
+//! Радар, список гридов, шлюзы и карта — вокруг консоли из состояния окна: у консоли дрона
+//! это консоль управляемого шаттла.
 //! Отличие: лёгкие гриды не отбрасываются (масса гридов считается на сервере); кнопки
 //! стыковки — под картинкой, а не у шлюзов на ней (`ShuttleDockControl`).
 
@@ -92,8 +94,9 @@ fn radar_window(
     style: &UiStyle,
 ) {
     let state = ui.state::<NavUiState>().unwrap_or_default();
-    radar_canvas(commands, content, ui, &state);
-    nav_lines(commands, content, ui, world, style, &state);
+    let console = shown_console(world, ui, &state);
+    radar_canvas(commands, content, console, &state);
+    nav_lines(commands, content, console, world, style, &state);
 }
 
 /// Сторона картинки радара, пикселей.
@@ -112,7 +115,15 @@ struct RadarCanvas {
 #[derive(Component)]
 struct RadarLabelNode;
 
-fn radar_canvas(commands: &mut Commands, content: Entity, ui: &OpenUi, state: &NavUiState) {
+/// Консоль, вокруг которой окно (`NavInterfaceState.Coordinates`): из состояния, иначе открытая.
+fn shown_console(world: &GameWorld, ui: &OpenUi, state: &NavUiState) -> GameEntity {
+    state
+        .console
+        .and_then(|net| world.get_resource::<NetEntities>()?.entity(net))
+        .unwrap_or(ui.entity)
+}
+
+fn radar_canvas(commands: &mut Commands, content: Entity, console: GameEntity, state: &NavUiState) {
     let range = state.max_range.min(256.0);
     commands.spawn((
         ChildOf(content),
@@ -124,7 +135,7 @@ fn radar_canvas(commands: &mut Commands, content: Entity, ui: &OpenUi, state: &N
         },
         BackgroundColor(Color::BLACK),
         RadarCanvas {
-            console: ui.entity,
+            console,
             range,
             rotate: state.rotate_with_entity,
         },
@@ -210,9 +221,10 @@ fn console_window(
     style: &UiStyle,
 ) {
     let state = ui.state::<ShuttleConsoleUiState>().unwrap_or_default();
-    radar_canvas(commands, content, ui, &state.nav);
-    nav_lines(commands, content, ui, world, style, &state.nav);
-    dock_lines(commands, content, ui, world, style, &state.dock);
+    let console = shown_console(world, ui, &state.nav);
+    radar_canvas(commands, content, console, &state.nav);
+    nav_lines(commands, content, console, world, style, &state.nav);
+    dock_lines(commands, content, ui, console, world, style, &state.dock);
     let map = &state.map;
     let label = loc(world, "shuttle-console-ftl-label", &[]);
     let ftl_state = loc(
@@ -221,7 +233,7 @@ fn console_window(
         &[],
     );
     spawn_label(commands, content, style, &format!("{label}: {ftl_state}"));
-    crate::shuttle_map_ui::map_screen(commands, content, ui, world, style, map);
+    crate::shuttle_map_ui::map_screen(commands, content, ui, console, world, style, map);
     // Прыгать можно только из доступного состояния (`IsFTLBlocked`).
     if map.ftl_state != FtlState::Available {
         return;
@@ -270,13 +282,14 @@ fn dock_lines(
     commands: &mut Commands,
     content: Entity,
     ui: &OpenUi,
+    console: GameEntity,
     world: &GameWorld,
     style: &UiStyle,
     state: &DockingUiState,
 ) {
     let uid = ui.entity;
     let Some(own_grid) = world
-        .get::<Transform>(ui.entity)
+        .get::<Transform>(console)
         .and_then(Transform::grid)
         .and_then(|grid| world.get::<NetEntity>(grid).copied())
     else {
@@ -456,14 +469,14 @@ fn draw_dock_views(
 fn nav_lines(
     commands: &mut Commands,
     content: Entity,
-    ui: &OpenUi,
+    console: GameEntity,
     world: &GameWorld,
     style: &UiStyle,
     state: &NavUiState,
 ) {
     let range = state.max_range;
     spawn_label(commands, content, style, &format!("{range:.0} m"));
-    for (name, distance) in grids_in_range(world, ui.entity, range) {
+    for (name, distance) in grids_in_range(world, console, range) {
         spawn_label(
             commands,
             content,
