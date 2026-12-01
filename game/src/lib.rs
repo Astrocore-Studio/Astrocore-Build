@@ -222,6 +222,7 @@ pub mod salvage_jobs;
 pub mod salvage_magnet;
 #[cfg(feature = "client")]
 pub mod salvage_magnet_ui;
+pub mod screens;
 pub mod server;
 pub mod shakeable;
 pub mod shuttles;
@@ -662,6 +663,7 @@ pub fn install_content(world: &mut World, side: Side) {
     network_configurator::install(world, side);
     signal_devices::install(world, side);
     signal_timer::install(world, side);
+    screens::install(world, side);
     atmos_devices::install(world, side);
     atmos_portables::install(world, side);
     gas_analyzer::install(world, side);

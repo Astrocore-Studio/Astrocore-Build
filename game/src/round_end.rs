@@ -226,6 +226,21 @@ pub fn request_round_end(
     }
     activate_cooldown(world);
     changed(world);
+    // Таймеры шаттла эвакуации.
+    if let Some(shuttle) = crate::emergency_shuttle::get_shuttle(world) {
+        let transit = crate::emergency_shuttle::transit_time(world)
+            + world.cvar(&crate::emergency_shuttle::EMERGENCY_SHUTTLE_DOCK_TIME);
+        let payload = crate::screens::ScreenShuttlePayload {
+            shuttle: Some(shuttle),
+            source_map: crate::emergency_shuttle::centcomm_map(world),
+            destination_map: crate::emergency_shuttle::station_map(world),
+            shuttle_time: countdown,
+            source_time: countdown + Duration::from_secs_f32(transit.max(0.0)),
+            destination_time: countdown,
+            ..Default::default()
+        };
+        crate::screens::send_shuttle_timer(world, shuttle, payload);
+    }
 }
 
 /// Что сделать, когда режим решил закончить раунд (`RoundEndBehavior`).
@@ -321,6 +336,16 @@ pub fn cancel_round_end_countdown(
     }
     activate_cooldown(world);
     changed(world);
+    // Таймеры шаттла эвакуации — в ноль.
+    if let Some(shuttle) = crate::emergency_shuttle::get_shuttle(world) {
+        let payload = crate::screens::ScreenShuttlePayload {
+            shuttle: Some(shuttle),
+            source_map: crate::emergency_shuttle::centcomm_map(world),
+            destination_map: crate::emergency_shuttle::station_map(world),
+            ..Default::default()
+        };
+        crate::screens::send_shuttle_timer(world, shuttle, payload);
+    }
 }
 
 /// Закончить раунд (`EndRound`): итоги и объявление о перезапуске через `countdown` (по

@@ -9,7 +9,7 @@
 //! `CommunicationConsoleCallShuttleAttemptEvent`, `CCVars.EmergencyRecallTurningPoint` SS14
 //! @ 2f4a2aad.
 //!
-//! Нет пока: вывода текста на экраны станции (`ScreenTextPayload`, экранов нет).
+//! Текст на экраны станции по сети устройств (`OnBroadcastMessage`, `ScreenTextPayload`).
 
 use std::time::Duration;
 
@@ -123,6 +123,8 @@ pub const UNKNOWN_ALERT_LEVEL: &str = "Unknown";
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum CommunicationsConsoleMessage {
     Announce(String),
+    /// `CommunicationsConsoleBroadcastMessage`: текст на экраны.
+    Broadcast(String),
     CallEmergencyShuttle,
     RecallEmergencyShuttle,
     /// `CommunicationsConsoleSelectAlertLevelMessage`.
@@ -237,6 +239,33 @@ fn deny(world: &mut World, console: Entity, user: Entity) {
 }
 
 /// Объявление (`OnAnnounceMessage`).
+/// Текст на экраны станции (`OnBroadcastMessage`).
+fn broadcast(world: &mut World, console: Entity, actor: Entity, message: &str) {
+    if !can_use(world, actor, console) {
+        deny(world, console, actor);
+        return;
+    }
+    let Some(frequency) = world
+        .get::<crate::device_network::DeviceNetwork>(console)
+        .map(|net| net.transmit_frequency)
+    else {
+        return;
+    };
+    let payload = crate::screens::ScreenTextPayload {
+        text: Some(message.to_owned()),
+    };
+    crate::device_network::send_packet(world, console, None, payload, frequency, None);
+    let name = world.entity_name(actor);
+    crate::admin_logs::add_admin_log(
+        world,
+        crate::admin_logs::LogType::DeviceNetwork,
+        crate::admin_logs::LogImpact::Low,
+        &format!("{name} has sent the following broadcast: {message}"),
+        &[],
+        &[],
+    );
+}
+
 fn announce(world: &mut World, console: Entity, actor: Option<Entity>, message: &str) {
     let max = world.cvar(&chat::CHAT_MAX_ANNOUNCEMENT_LENGTH).max(0) as usize;
     let text = chat::sanitize_announcement(message, max, 2);
@@ -427,6 +456,9 @@ pub fn install(world: &mut World, side: Side) {
         |world, console, event| match &event.message {
             CommunicationsConsoleMessage::Announce(text) => {
                 announce(world, console, Some(event.actor), text);
+            }
+            CommunicationsConsoleMessage::Broadcast(text) => {
+                broadcast(world, console, event.actor, text);
             }
             CommunicationsConsoleMessage::CallEmergencyShuttle => {
                 call_shuttle(world, console, event.actor);

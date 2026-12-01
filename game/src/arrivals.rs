@@ -22,7 +22,7 @@
 //! принадлежит точка (`GetOwningStation`).
 //! Нет пока: терминала на планете (`shuttle.arrivals_planet`, биомы), неуязвимости на
 //! терминале (`shuttle.godmode_arrivals`, `Godmode`), поворота камеры (`AutoOrient`),
-//! защиты гридов (`ProtectedGrid`), экранов с таймером (`ScreenShuttlePayload`).
+//! защиты гридов (`ProtectedGrid`).
 
 pub mod components;
 pub mod system;
@@ -74,6 +74,9 @@ pub fn install(world: &mut World, side: Side) {
     });
     world.subscribe::<ArrivalsShuttle, crate::shuttles::FtlStarted>(|world, uid, event| {
         system::on_arrivals_ftl(world, uid, event);
+    });
+    world.subscribe::<ArrivalsShuttle, crate::shuttles::FtlCompleted>(|world, uid, event| {
+        system::on_arrivals_docked(world, uid, event.map);
     });
     world.subscribe_broadcast::<crate::game_ticker::PlayerSpawnComplete>(|world, event| {
         system::send_directions(world, event);

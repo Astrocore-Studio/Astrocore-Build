@@ -358,16 +358,82 @@ fn try_teleport_to_map_spawn(world: &mut World, player: Entity, station: Option<
     true
 }
 
+/// Таймер на экранах прибытия при уходе шаттла (часть `OnArrivalsFTL`): на первом рейсе
+/// — отсчёт до станции и обратно с учётом короткого первого перехода.
+fn send_departure_timer(world: &mut World, shuttle: Entity, event: &FtlStarted) {
+    if world
+        .get::<crate::device_network::DeviceNetwork>(shuttle)
+        .is_none()
+    {
+        return;
+    }
+    let travel = world
+        .get::<shuttles::Ftl>(shuttle)
+        .map(|ftl| ftl.travel_time)
+        .unwrap_or_else(|| world.cvar(&shuttles::FTL_TRAVEL_TIME));
+    let ftl_time = secs(travel);
+    let mut payload = crate::screens::ScreenShuttlePayload {
+        shuttle: Some(shuttle),
+        shuttle_time: ftl_time,
+        ..Default::default()
+    };
+    let mut arrivals_delay = world.cvar(&ARRIVALS_COOLDOWN);
+    let first_run = world
+        .get::<ArrivalsShuttle>(shuttle)
+        .is_some_and(|comp| comp.first_run);
+    let source_map = if first_run {
+        let station = world
+            .get::<ArrivalsShuttle>(shuttle)
+            .and_then(|c| c.station);
+        let grid = station.and_then(|s| crate::emergency_shuttle::largest_grid(world, s));
+        arrivals_delay += ROUND_START_FTL_DURATION;
+        if let Some(mut comp) = world.get_mut::<ArrivalsShuttle>(shuttle) {
+            comp.first_run = false;
+        }
+        payload.destination_map = world
+            .get::<Transform>(event.target.parent)
+            .and_then(Transform::map)
+            .or(Some(event.target.parent));
+        payload.destination_time = ftl_time;
+        grid.and_then(|g| world.get::<Transform>(g).and_then(Transform::map))
+    } else {
+        event.from_map
+    };
+    payload.source_map = source_map;
+    payload.source_time = ftl_time + secs(arrivals_delay);
+    crate::screens::send_shuttle_timer(world, shuttle, payload);
+}
+
+/// Таймер на экранах прибытия при стыковке (`OnArrivalsDocked`): до отлёта.
+pub fn on_arrivals_docked(world: &mut World, shuttle: Entity, map: Option<Entity>) {
+    if world
+        .get::<crate::device_network::DeviceNetwork>(shuttle)
+        .is_none()
+    {
+        return;
+    }
+    let Some(comp) = world.get::<ArrivalsShuttle>(shuttle).cloned() else {
+        return;
+    };
+    let startup = world.cvar(&shuttles::FTL_STARTUP_TIME);
+    let dock_time = (comp.next_transfer + secs(startup)).saturating_sub(now(world));
+    let payload = crate::screens::ScreenShuttlePayload {
+        shuttle: Some(shuttle),
+        shuttle_time: dock_time,
+        source_map: map,
+        source_time: dock_time,
+        docked: true,
+        ..Default::default()
+    };
+    crate::screens::send_shuttle_timer(world, shuttle, payload);
+}
+
 /// Шаттл прибытия ушёл в переход (`OnArrivalsFTL`).
 pub fn on_arrivals_ftl(world: &mut World, shuttle: Entity, event: &FtlStarted) {
     let Some(arrivals) = try_get_arrivals(world) else {
         return;
     };
-    if let Some(mut comp) = world.get_mut::<ArrivalsShuttle>(shuttle)
-        && comp.first_run
-    {
-        comp.first_run = false;
-    }
+    send_departure_timer(world, shuttle, event);
     let arrivals_map = world.get::<Transform>(arrivals).and_then(Transform::map);
     // С терминала — ничего.
     if event.from_map == arrivals_map {

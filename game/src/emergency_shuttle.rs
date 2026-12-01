@@ -643,7 +643,52 @@ pub fn announce_shuttle_dock(world: &mut World, result: &ShuttleDockResult, exte
         ],
     );
     crate::chat::dispatch_station_announcement(world, result.station, &text, None, false, None);
+    // Таймеры на шаттле.
+    let time = Duration::from_secs_f32(state(world).console_accumulator.max(0.0));
+    let transit = Duration::from_secs_f32(state(world).transit_time.max(0.0));
+    let payload = crate::screens::ScreenShuttlePayload {
+        shuttle: Some(shuttle),
+        source_map: world.get::<Transform>(target).and_then(Transform::map),
+        destination_map: centcomm_map(world),
+        shuttle_time: time,
+        source_time: time,
+        destination_time: time + transit,
+        docked: true,
+        ..Default::default()
+    };
+    crate::screens::send_shuttle_timer(world, shuttle, payload);
     world.play_global(audio, NetTarget::All);
+}
+
+/// Время перехода шаттла эвакуации к ЦК в этом раунде (`TransitTime`).
+pub fn transit_time(world: &mut World) -> f32 {
+    state(world).transit_time
+}
+
+/// Шаттл эвакуации первой станции (`GetShuttle`).
+pub fn get_shuttle(world: &mut World) -> Option<Entity> {
+    with_component::<StationEmergencyShuttle>(world)
+        .into_iter()
+        .next()
+        .and_then(|station| emergency_shuttle_of(world, station))
+}
+
+/// Карта ЦК первой станции (`RoundEndSystem.GetCentcomm`).
+pub fn centcomm_map(world: &mut World) -> Option<Entity> {
+    with_component::<StationCentcomm>(world)
+        .into_iter()
+        .next()
+        .and_then(|station| world.get::<StationCentcomm>(station))
+        .and_then(|centcomm| centcomm.map_entity)
+}
+
+/// Карта самого большого грида первой станции с шаттлом (`RoundEndSystem.GetStation`).
+pub fn station_map(world: &mut World) -> Option<Entity> {
+    let station = with_component::<StationEmergencyShuttle>(world)
+        .into_iter()
+        .find(|station| world.get::<stations::StationData>(*station).is_some())?;
+    let grid = largest_grid(world, station)?;
+    world.get::<Transform>(grid).and_then(Transform::map)
 }
 
 /// Пригнать шаттлы к станциям и начать отсчёт до отлёта (`DockEmergencyShuttle`); без шаттла
@@ -722,6 +767,21 @@ pub fn early_launch(world: &mut World) -> bool {
     announce_launch(world);
     update_all_emergency_consoles(world);
     world.raise_broadcast(&mut round_end::RoundEndChanged);
+    if let Some(shuttle) = get_shuttle(world) {
+        let time = Duration::from_secs_f32(authorize.max(0.0));
+        let transit = Duration::from_secs_f32(state(world).transit_time.max(0.0));
+        let payload = crate::screens::ScreenShuttlePayload {
+            shuttle: Some(shuttle),
+            source_map: station_map(world),
+            destination_map: centcomm_map(world),
+            shuttle_time: time,
+            source_time: time,
+            destination_time: time + transit,
+            docked: true,
+            ..Default::default()
+        };
+        crate::screens::send_shuttle_timer(world, shuttle, payload);
+    }
     true
 }
 
@@ -1166,6 +1226,53 @@ pub fn install(world: &mut World, side: Side) {
         } else {
             cleanup_emergency_shuttle(world);
         }
+    });
+    // Таймеры: прыжок к ЦК и прибытие (`OnEmergencyFTL`, `OnEmergencyFTLComplete`).
+    world.subscribe::<EmergencyShuttle, shuttles::FtlStarted>(|world, shuttle, event| {
+        let travel = world
+            .get::<shuttles::Ftl>(shuttle)
+            .map(|ftl| ftl.travel_time)
+            .unwrap_or_else(|| world.cvar(&shuttles::FTL_TRAVEL_TIME));
+        let time = Duration::from_secs_f32(travel.max(0.0));
+        let target_map = world
+            .get::<Transform>(event.target.parent)
+            .and_then(Transform::map)
+            .or_else(|| {
+                world
+                    .get::<Map>(event.target.parent)
+                    .map(|_| event.target.parent)
+            });
+        let payload = crate::screens::ScreenShuttlePayload {
+            shuttle: Some(shuttle),
+            source_map: event.from_map,
+            destination_map: target_map,
+            shuttle_time: time,
+            source_time: time,
+            destination_time: time,
+            ..Default::default()
+        };
+        crate::screens::send_shuttle_timer(world, shuttle, payload);
+    });
+    world.subscribe::<EmergencyShuttle, shuttles::FtlCompleted>(|world, shuttle, _| {
+        let countdown =
+            Duration::from_secs_f32(world.cvar(&game_ticker::ROUND_RESTART_TIME).max(0.0));
+        let mut payload = crate::screens::ScreenShuttlePayload {
+            shuttle: Some(shuttle),
+            source_map: centcomm_map(world),
+            destination_map: station_map(world),
+            shuttle_time: countdown,
+            source_time: countdown,
+            destination_time: countdown,
+            ..Default::default()
+        };
+        // По просьбе публики: раз в тысячу — «KILL» красным, иначе «BYE!».
+        if crate::random::random(world).range(0, 1000) == 0 {
+            payload.override_text = Some(loc(world, "shuttle-timer-kill", &[]));
+            payload.override_color = Some("#ff0000".into());
+        } else {
+            payload.override_text = Some(loc(world, "shuttle-timer-bye", &[]));
+        }
+        crate::screens::send_shuttle_timer(world, shuttle, payload);
     });
     world.subscribe::<StationCentcomm, astrocore_ecs::EntityTerminating>(|world, station, _| {
         clear_centcomm(world, station);

@@ -204,6 +204,26 @@ fn comms_window(
             redraw(world);
         }),
     );
+    // Тот же текст — на экраны станции (`BroadcastButton`).
+    button(
+        commands,
+        announce_row,
+        style,
+        &loc(world, "comms-console-menu-broadcast-button", &[]),
+        true,
+        UiAction::new(move |world| {
+            let text = std::mem::take(&mut input(world).text);
+            input(world).focused = false;
+            if !text.trim().is_empty() {
+                world.send_ui_message(
+                    entity,
+                    COMMS_UI_KEY,
+                    &CommunicationsConsoleMessage::Broadcast(text),
+                );
+            }
+            redraw(world);
+        }),
+    );
     alert_level_controls(commands, content, world, style, &state, entity);
     // Шаттл эвакуации.
     spawn_label(
