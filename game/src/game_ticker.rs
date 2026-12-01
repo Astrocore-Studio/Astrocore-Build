@@ -535,10 +535,15 @@ pub enum GameRuleEvent {
     Ended(Entity),
 }
 
+/// Правило пропускается настройкой `game.ignoredpresets` (`IsIgnored`).
+pub fn is_ignored(world: &World, rule: &str) -> bool {
+    let ignored = world.resource::<Config>().get_text(&GAME_IGNORED_PRESETS);
+    ignored.split(',').any(|i| i.trim() == rule)
+}
+
 /// Добавить правило (`AddGameRule`): сущность вне карты; пропущенные настройкой — нет.
 pub fn add_game_rule(world: &mut World, rule: &str, force: bool) -> Option<Entity> {
-    let ignored = world.resource::<Config>().get_text(&GAME_IGNORED_PRESETS);
-    if !force && ignored.split(',').any(|i| i.trim() == rule) {
+    if !force && is_ignored(world, rule) {
         return None;
     }
     let entity = match world.spawn_prototype(rule) {

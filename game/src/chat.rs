@@ -2334,6 +2334,42 @@ pub fn announce_global(world: &mut World, message: &str, options: &Announcement)
     );
 }
 
+/// Объявление выбранным сессиям (`DispatchFilteredAnnouncement`).
+pub fn announce_filtered(
+    world: &mut World,
+    recipients: &[Entity],
+    message: &str,
+    options: &Announcement,
+) {
+    let sender = options.sender.map_or_else(
+        || loc(world, "chat-manager-sender-announcement", &[]),
+        str::to_owned,
+    );
+    let wrapped = wrap_announcement(world, &sender, message, options.signature);
+    chat_message_to_many(
+        world,
+        ChatChannel::RADIO,
+        message,
+        &wrapped,
+        None,
+        false,
+        recipients,
+        options.color.clone(),
+        None,
+    );
+    if options.play_sound {
+        announcement_sound(world, recipients, options.sound.as_ref());
+    }
+    add_admin_log(
+        world,
+        LogType::Chat,
+        LogImpact::Low,
+        &format!("Station Announcement from {sender}: {message}"),
+        &[],
+        &[],
+    );
+}
+
 /// Объявление станции (`DispatchStationAnnouncement`): тем, кто на её гридах.
 pub fn dispatch_station_announcement(
     world: &mut World,

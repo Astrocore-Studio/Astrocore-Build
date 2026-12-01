@@ -231,6 +231,7 @@ pub mod spreader;
 pub mod stack;
 pub mod stamina;
 pub mod standing;
+pub mod station_events;
 pub mod station_records;
 pub mod station_spawning;
 pub mod stations;
@@ -606,6 +607,7 @@ pub fn install_content(world: &mut World, side: Side) {
     mindshield::install(world, side);
     revolution::install(world, side);
     zombies::install(world, side);
+    station_events::install(world, side);
     traitor::install(world, side);
     ghost::install(world, side);
     ghost_roles::install(world, side);

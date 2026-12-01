@@ -60,7 +60,8 @@ fn prototypes(world: &World) -> Option<&Prototypes> {
     world.get_resource::<Prototypes>()
 }
 
-fn player_count(world: &mut World) -> i32 {
+/// Игроков на сервере (`IPlayerManager.PlayerCount`).
+pub fn player_count(world: &mut World) -> i32 {
     world.query::<&Session>().iter(world).count() as i32
 }
 

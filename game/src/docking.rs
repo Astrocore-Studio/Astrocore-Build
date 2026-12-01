@@ -204,7 +204,7 @@ fn can_dock(
 }
 
 /// Мировые границы грида.
-fn world_aabb(world: &mut World, grid: Entity) -> Option<Box2> {
+pub fn grid_world_aabb(world: &mut World, grid: Entity) -> Option<Box2> {
     let local = grid_local_aabb(world, grid)?;
     let placement = world.world_transform(grid)?;
     Some(
@@ -243,7 +243,7 @@ fn get_docking_configs(
         .unwrap_or_default()
         .into_iter()
         .filter(|grid| *grid != target && *grid != shuttle && Some(*grid) != target_map)
-        .filter_map(|grid| world_aabb(world, grid))
+        .filter_map(|grid| grid_world_aabb(world, grid))
         .collect();
     let target_world = Placement {
         position: target_placement.position,
