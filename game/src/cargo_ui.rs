@@ -21,7 +21,8 @@
 //! показывается.
 
 use astrocore_client::{
-    Game, KeyboardFocus, UiAction, UiStyle, UiTexture, WindowKinds, spawn_button, spawn_label,
+    Game, KeyboardFocus, RichText, UiAction, UiStyle, UiTexture, WindowKinds, spawn_button,
+    spawn_label,
 };
 use astrocore_ecs::GameTime;
 use astrocore_loc::LocArg;
@@ -55,7 +56,6 @@ const DIM: Color = Color::srgb(0.6, 0.6, 0.65);
 const SELECTED: Color = Color::srgba(0.20, 0.30, 0.45, 1.0);
 const FIELD: Color = Color::srgba(0.12, 0.14, 0.18, 1.0);
 const FIELD_FOCUSED: Color = Color::srgba(0.20, 0.24, 0.34, 1.0);
-const GOLD: Color = Color::srgb(1.0, 0.84, 0.0);
 
 /// Поле ввода окна.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -339,6 +339,11 @@ fn input(
     }
 }
 
+/// Строка разметки (`RichTextLabel`).
+pub(crate) fn rich_label(commands: &mut Commands, parent: Entity, markup: &str) {
+    commands.spawn((ChildOf(parent), RichText::new(markup, 14.0)));
+}
+
 fn labeled(commands: &mut Commands, parent: Entity, style: &UiStyle, label: &str, value: &str) {
     let line = row(commands, parent);
     spawn_label(commands, line, style, label);
@@ -361,11 +366,14 @@ fn orders_window(
         .unwrap_or_default();
     let account = crate::cargo::cargo_account(world, &state.account);
     let account_name = match &account {
-        Some(a) => text(
+        Some(a) => loc(
             world,
             "cargo-console-menu-account-name-format",
             &[
-                ("color", LocArg::from("white")),
+                (
+                    "color",
+                    LocArg::from(a.color.unwrap_or(astrocore_math::Color::WHITE).to_hex()),
+                ),
                 ("name", LocArg::from(loc(world, &a.name, &[]))),
                 ("code", LocArg::from(loc(world, &a.code, &[]))),
             ],
@@ -379,13 +387,14 @@ fn orders_window(
             &[("amount", LocArg::from(amount.to_string()))],
         )
     };
-    labeled(
+    let line = row(commands, content);
+    spawn_label(
         commands,
-        content,
+        line,
         style,
         &loc(world, "cargo-console-menu-account-name-label", &[]),
-        &account_name,
     );
+    rich_label(commands, line, &account_name);
     labeled(
         commands,
         content,
@@ -704,16 +713,18 @@ fn requests(
         } else {
             order.requester.clone()
         };
-        spawn_label(
+        let account_color = crate::cargo::cargo_account(world, &order.account)
+            .and_then(|a| a.color)
+            .unwrap_or(astrocore_math::Color::WHITE);
+        rich_label(
             commands,
             entry,
-            style,
-            &text(
+            &loc(
                 world,
                 "cargo-console-menu-populate-orders-cargo-order-row-product-name-text",
                 &[
                     ("orderRequester", LocArg::from(requester)),
-                    ("accountColor", LocArg::from("white")),
+                    ("accountColor", LocArg::from(account_color.to_hex())),
                     ("account", LocArg::from(account_code(world, &order.account))),
                 ],
             ),
@@ -796,19 +807,15 @@ fn funds_tab(
         ),
     );
     if state.transfer_unbounded {
-        commands
-            .spawn((
-                ChildOf(limit),
-                style.text(
-                    text(
-                        world,
-                        "cargo-console-menu-account-action-transfer-limit-unlimited-notifier",
-                        &[],
-                    ),
-                    14.0,
-                ),
-            ))
-            .insert(TextColor(GOLD));
+        rich_label(
+            commands,
+            limit,
+            &loc(
+                world,
+                "cargo-console-menu-account-action-transfer-limit-unlimited-notifier",
+                &[],
+            ),
+        );
     }
     spawn_label(
         commands,
@@ -973,7 +980,7 @@ pub fn manifest(world: &GameWorld, bounty: &CargoBounty) -> String {
             )
         })
         .collect();
-    text(
+    loc(
         world,
         "bounty-console-manifest-label",
         &[("item", LocArg::from(items.join(", ")))],
@@ -1060,22 +1067,20 @@ fn bounty_window(
                 continue;
             };
             let entry = column(commands, list);
-            spawn_label(commands, entry, style, &manifest(world, &bounty));
-            spawn_label(
+            rich_label(commands, entry, &manifest(world, &bounty));
+            rich_label(
                 commands,
                 entry,
-                style,
-                &text(
+                &loc(
                     world,
                     "bounty-console-reward-label",
                     &[("reward", LocArg::from(i64::from(bounty.reward)))],
                 ),
             );
-            spawn_label(
+            rich_label(
                 commands,
                 entry,
-                style,
-                &text(
+                &loc(
                     world,
                     "bounty-console-id-label",
                     &[("id", LocArg::from(record.id.clone()))],
@@ -1084,9 +1089,9 @@ fn bounty_window(
             spawn_label(commands, entry, style, &timestamp(record.timestamp));
             let notice = match record.result {
                 BountyResult::Completed => {
-                    text(world, "bounty-console-history-notice-completed-label", &[])
+                    loc(world, "bounty-console-history-notice-completed-label", &[])
                 }
-                BountyResult::Skipped => text(
+                BountyResult::Skipped => loc(
                     world,
                     "bounty-console-history-notice-skipped-label",
                     &[(
@@ -1095,7 +1100,7 @@ fn bounty_window(
                     )],
                 ),
             };
-            spawn_label(commands, entry, style, &notice);
+            rich_label(commands, entry, &notice);
         }
         return;
     }
@@ -1105,22 +1110,20 @@ fn bounty_window(
             continue;
         };
         let entry = column(commands, list);
-        spawn_label(commands, entry, style, &manifest(world, &bounty));
-        spawn_label(
+        rich_label(commands, entry, &manifest(world, &bounty));
+        rich_label(
             commands,
             entry,
-            style,
-            &text(
+            &loc(
                 world,
                 "bounty-console-reward-label",
                 &[("reward", LocArg::from(i64::from(bounty.reward)))],
             ),
         );
-        spawn_label(
+        rich_label(
             commands,
             entry,
-            style,
-            &text(
+            &loc(
                 world,
                 "bounty-console-description-label",
                 &[(
@@ -1129,11 +1132,10 @@ fn bounty_window(
                 )],
             ),
         );
-        spawn_label(
+        rich_label(
             commands,
             entry,
-            style,
-            &text(
+            &loc(
                 world,
                 "bounty-console-id-label",
                 &[("id", LocArg::from(data.id.clone()))],
