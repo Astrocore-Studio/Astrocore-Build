@@ -250,3 +250,25 @@ fn examine_tells_ssd_from_catatonic() {
             .any(|l| l.contains("comp-mind-examined-catatonic") && l.contains("mediumpurple"))
     );
 }
+
+#[test]
+fn players_see_their_own_mind_and_roles() {
+    let mut scene = scene(PROTOTYPES);
+    let (session, user, _, mind) = scene.player(1);
+    let role = scene.world.spawn_uninitialized();
+    with_mind(&mut scene.world, mind, |m| m.roles.push(role));
+    sync_mind_overrides(&mut scene.world);
+    let sent = |world: &World| {
+        world
+            .resource::<astrocore_net::PvsOverrides>()
+            .per_session
+            .get(&session)
+            .cloned()
+            .unwrap_or_default()
+    };
+    assert_eq!(sent(&scene.world), [mind, role]);
+    // Новый разум пользователя сменяет прежний.
+    let fresh = create_mind(&mut scene.world, Some(user), None);
+    sync_mind_overrides(&mut scene.world);
+    assert_eq!(sent(&scene.world), [fresh]);
+}

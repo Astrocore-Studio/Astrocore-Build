@@ -407,3 +407,17 @@ fn announcements_reach_station_crew() {
     assert_eq!(sent[0].recipients.len(), 2);
     assert!(sent[0].recipients.contains(&off_session));
 }
+
+#[test]
+fn tags_wrap_matches_outside_other_tags_as_a_regex() {
+    assert_eq!(
+        inject_tag_around_string("Sec, sec[font=Sec] secur", "sec", "color", "red"),
+        "[color=red]Sec[/color], [color=red]sec[/color][font=Sec] [color=red]sec[/color]ur"
+    );
+    // Как в SS14, строка — регулярное выражение.
+    assert_eq!(
+        inject_tag_around_string("a.b axb", "a.b", "b", "x"),
+        "[b=x]a.b[/b] [b=x]axb[/b]"
+    );
+    assert_eq!(inject_tag_around_string("(x", "(", "b", "x"), "(x");
+}

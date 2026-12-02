@@ -40,3 +40,17 @@ fn codewords_are_generated_once_per_round_without_repeats() {
     // Больше слов, чем в наборах, не бывает.
     assert_eq!(dataset_keys(&world, "Verbs").len(), 2);
 }
+
+#[test]
+fn own_codewords_are_colored_in_chat_outside_tags() {
+    let mut world = world_with(PROTOTYPES);
+    let role = world.spawn_uninitialized();
+    set_role_codewords(&mut world, role, vec!["Red Apple".into()], "#cc3b3b");
+    assert_eq!(
+        color_codewords(
+            &mut world,
+            "[Name]red apple[/Name] says, \"a red APPLE [color=red apple]\""
+        ),
+        "[Name][color=#CC3B3BFF]red apple[/color][/Name] says, \"a [color=#CC3B3BFF]red APPLE[/color] [color=red apple]\""
+    );
+}

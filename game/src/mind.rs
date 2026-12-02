@@ -1,7 +1,8 @@
 //! Разум игрока: сущность, связывающая пользователя с телом и с сущностью, которую он
 //! посещает (призрак с возможностью вернуться). Создание, перенос в другое тело, посещение
 //! и возвращение, стирание, смена владельца, управление чужим телом; тело без разума после
-//! удаления становится призраком; осмотр («кататоник», «SSD», «мёртв»). Образец —
+//! удаления становится призраком; осмотр («кататоник», «SSD», «мёртв»); игрок видит свой
+//! разум и его роли (`AddSessionOverride`). Образец —
 //! `SharedMindSystem`, `MindSystem`, `MindComponent`, `MindContainerComponent`,
 //! `VisitingMindComponent`, `MindExamineSystem`, `IsDeadICSystem` SS14 @ 2f4a2aad (ADR-0013).
 //!
@@ -12,7 +13,8 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use astrocore_ecs::{
-    EntityTerminating, EventWorldExt, GameTime, LifecycleWorldExt, MetaData, RegistryWorldExt,
+    EntityTerminating, EventWorldExt, GameTime, GameWorldExt, LifecycleWorldExt, MetaData,
+    RegistryWorldExt, Update,
 };
 use astrocore_loc::{EntityNameWorldExt, LocArg};
 use astrocore_map::{EntityCoordinates, MapWorldExt, SpawnWorldExt, TransformWorldExt};
@@ -177,6 +179,52 @@ pub struct MindUnvisited {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct GetCharacterDeadIc {
     pub dead: Option<bool>,
+}
+
+// Видимость своего разума.
+
+/// Что отправлено сессиям принудительно: разум и роли (`AddSessionOverride` в `SetUserId`).
+#[derive(Resource, Debug, Default)]
+struct MindOverrides(HashMap<Entity, Vec<Entity>>);
+
+/// Игрок видит свой разум и его роли: в SS14 разум уходит своей сессии принудительно, роли —
+/// вместе с ним (они в контейнере разума).
+fn sync_mind_overrides(world: &mut World) {
+    let users: Vec<(Entity, NetUserId)> = world
+        .query::<(Entity, &Session)>()
+        .iter(world)
+        .map(|(entity, session)| (entity, session.user_id))
+        .collect();
+    let mut wanted: HashMap<Entity, Vec<Entity>> = HashMap::new();
+    for (session, user) in users {
+        let Some(mind_id) = mind_of_user(world, user) else {
+            continue;
+        };
+        let mut sent = vec![mind_id];
+        if let Some(state) = world.get::<Mind>(mind_id) {
+            sent.extend(state.roles.iter().copied());
+        }
+        wanted.insert(session, sent);
+    }
+    if world.resource::<MindOverrides>().0 == wanted {
+        return;
+    }
+    let old = std::mem::take(&mut world.resource_mut::<MindOverrides>().0);
+    let mut overrides = world.get_resource_or_insert_with(astrocore_net::PvsOverrides::default);
+    for (session, sent) in &old {
+        if let Some(list) = overrides.per_session.get_mut(session) {
+            list.retain(|entity| !sent.contains(entity));
+        }
+    }
+    for (session, sent) in &wanted {
+        let list = overrides.per_session.entry(*session).or_default();
+        for entity in sent {
+            if !list.contains(entity) {
+                list.push(*entity);
+            }
+        }
+    }
+    world.resource_mut::<MindOverrides>().0 = wanted;
 }
 
 // Поиск.
@@ -703,6 +751,8 @@ pub fn install(world: &mut World, side: Side) {
         return;
     }
     world.init_resource::<Minds>();
+    world.init_resource::<MindOverrides>();
+    world.add_game_systems(Update, sync_mind_overrides);
     world.subscribe::<MindContainer, EntityTerminating>(|world, entity, _| {
         on_container_terminating(world, entity);
     });

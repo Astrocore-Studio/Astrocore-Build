@@ -7,10 +7,13 @@
 //!
 //! Как в SS14: менеджер кодовых слов создаётся при старте раунда; без него слова не
 //! генерируются (пустой список); набор стороны создаётся при первом запросе и живёт до конца
-//! раунда. Нет пока: подсветки кодовых слов в чате (`ChatUIController`) и окна персонажа.
+//! раунда. Слова ролей разума приходят своему игроку вместе с разумом, клиент красит их в
+//! сообщениях чата (`ChatUIController.ProcessChatMessage`). Отличие: клиент берёт все роли
+//! со словами в своём мире — чужие разумы ему не приходят. Нет пока: окна персонажа.
 
 use astrocore_data::DataNode;
 use astrocore_ecs::{EventWorldExt, LifecycleWorldExt, MetaData, RegistryWorldExt};
+use astrocore_net::NetRegistryWorldExt;
 use astrocore_prototypes::Prototypes;
 use bevy_ecs::component::Component;
 use bevy_ecs::entity::Entity;
@@ -168,6 +171,25 @@ pub fn mind_codewords(world: &World, mind: Entity) -> Vec<RoleCodeword> {
         .unwrap_or_default()
 }
 
+/// Кодовые слова своих ролей цветом роли в сообщении чата (`ChatUIController`,
+/// `InjectTagAroundString`). Клиент.
+pub fn color_codewords(world: &mut World, wrapped: &str) -> String {
+    let roles: Vec<RoleCodeword> = world
+        .query::<&RoleCodeword>()
+        .iter(world)
+        .cloned()
+        .collect();
+    let mut wrapped = wrapped.to_owned();
+    for data in roles {
+        let color = astrocore_math::Color::parse(&data.color)
+            .map_or_else(|| data.color.clone(), astrocore_math::Color::to_hex);
+        for codeword in &data.codewords {
+            wrapped = crate::chat::inject_tag_around_string(&wrapped, codeword, "color", &color);
+        }
+    }
+    wrapped
+}
+
 /// Задать слова роли (`SetRoleCodewords`).
 pub fn set_role_codewords(world: &mut World, role: Entity, codewords: Vec<String>, color: &str) {
     let data = RoleCodeword {
@@ -185,6 +207,7 @@ pub fn set_role_codewords(world: &mut World, role: Entity, codewords: Vec<String
 pub fn install(world: &mut World, side: Side) {
     world.register_data_component::<Codeword>();
     world.register_data_component::<RoleCodeword>();
+    world.register_net_serde::<RoleCodeword>();
     if !side.is_server() {
         return;
     }

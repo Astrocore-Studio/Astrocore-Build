@@ -556,6 +556,7 @@ dependencies = [
  "bevy_ecs",
  "postcard",
  "power",
+ "regex",
  "serde",
  "serde_json",
  "sqlx",

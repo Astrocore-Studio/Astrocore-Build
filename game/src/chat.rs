@@ -198,6 +198,38 @@ impl ChatChannel {
     }
 }
 
+/// Обернуть тегом все вхождения строки вне тегов (`SharedChatSystem.InjectTagAroundString`).
+/// Как в SS14, строка — регулярное выражение без учёта регистра; вхождение, за которым до
+/// ближайшей `[` идёт `]` (внутри тега), пропускается (`(?![^[]*])`). Неверное выражение
+/// оставляет текст как есть (в SS14 — исключение).
+pub fn inject_tag_around_string(wrapped: &str, target: &str, tag: &str, parameter: &str) -> String {
+    let Ok(pattern) = regex::Regex::new(&format!("(?i)({target})")) else {
+        return wrapped.to_owned();
+    };
+    let mut out = String::with_capacity(wrapped.len());
+    let mut copied = 0;
+    let mut at = 0;
+    while let Some(found) = pattern.find_at(wrapped, at) {
+        let rest = &wrapped[found.end()..];
+        let inside_tag = rest
+            .find(['[', ']'])
+            .is_some_and(|i| rest.as_bytes()[i] == b']');
+        if inside_tag || found.is_empty() {
+            let Some(step) = wrapped[found.start()..].chars().next() else {
+                break;
+            };
+            at = found.start() + step.len_utf8();
+            continue;
+        }
+        out.push_str(&wrapped[copied..found.start()]);
+        out.push_str(&format!("[{tag}={parameter}]{}[/{tag}]", found.as_str()));
+        copied = found.end();
+        at = found.end();
+    }
+    out.push_str(&wrapped[copied..]);
+    out
+}
+
 /// Сообщение чата (`ChatMessage`, `MsgChatMessage`). Сервер → клиент.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ChatMessage {
@@ -2625,7 +2657,9 @@ pub fn install(world: &mut World, side: Side) {
     if !side.is_server() {
         world.init_resource::<ClientChat>();
         world.subscribe_broadcast::<astrocore_net::NetEvent<ChatMessage>>(|world, event| {
-            let message = event.event.clone();
+            let mut message = event.event.clone();
+            message.wrapped_message =
+                crate::codewords::color_codewords(world, &message.wrapped_message);
             #[cfg(feature = "client")]
             crate::chat_ui::on_message(world, &message);
             let mut chat = world.resource_mut::<ClientChat>();
