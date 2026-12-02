@@ -293,6 +293,14 @@ fn reader_allows(
         })
 }
 
+/// Пустил бы считыватель действующего — без записи в журнал (проверка окна на клиенте).
+pub fn would_allow(world: &World, user: Entity, target: Entity) -> bool {
+    let Some(reader) = world.get::<AccessReader>(target) else {
+        return true;
+    };
+    !reader.enabled || reader_allows(world, &access_tags(world, user), target, reader)
+}
+
 /// Пускает ли сущность действующего (`IsAllowed`). Без считывателя — пускает; пропуск
 /// пишется в журнал считывателя.
 pub fn is_allowed(world: &mut World, user: Entity, target: Entity) -> bool {

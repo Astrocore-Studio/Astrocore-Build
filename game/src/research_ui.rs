@@ -10,9 +10,9 @@
 //! Значки: у уровня дисциплины — значок дисциплины, у карточки — значки технологии и её
 //! дисциплины, у строк доступных и изученных технологий — значок технологии.
 //!
-//! Отличие: кнопка изучения не гаснет без доступа (проверка — на сервере).
+//! Без доступа к консоли кнопка изучения серая, с подсказкой «нет доступа».
 
-use astrocore_client::{UiAction, UiStyle, WindowKinds, spawn_label};
+use astrocore_client::{Tooltip, UiAction, UiStyle, WindowKinds, spawn_label};
 use astrocore_loc::LocArg;
 use astrocore_ui::{OpenUi, UiWorldExt};
 use bevy::prelude::*;
@@ -167,7 +167,9 @@ fn console_window(
         spawn_label(commands, tiers, style, &line);
     }
 
-    // Карточки.
+    // Карточки. Без доступа кнопка изучения гаснет (`hasAccess`): нет игрока — доступ есть.
+    let has_access = crate::status_icon::local_player(world)
+        .is_none_or(|player| crate::access::would_allow(world, player, console));
     let cards = row(commands, content);
     for id in &database.current_technology_cards {
         let Some(technology) = protos.by_id.get(id).cloned() else {
@@ -202,12 +204,12 @@ fn console_window(
         description.retain(|l| !l.is_empty());
         lines(commands, card, style, &description);
         let id = technology.id.clone();
-        button(
+        let research = button(
             commands,
             card,
             style,
             &text(world, "research-console-menu-server-research-button", &[]),
-            state.points >= technology.cost,
+            state.points >= technology.cost && has_access,
             UiAction::new(move |world| {
                 world.send_ui_message(
                     console,
@@ -216,6 +218,13 @@ fn console_window(
                 );
             }),
         );
+        if !has_access {
+            commands.entity(research).insert(Tooltip(loc(
+                world,
+                "research-console-no-access-popup",
+                &[],
+            )));
+        }
     }
 
     // Доступные и изученные.

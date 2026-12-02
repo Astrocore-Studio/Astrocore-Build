@@ -140,3 +140,22 @@ fn passes_are_logged_up_to_the_limit() {
         "access-reader-unknown-id"
     );
 }
+
+#[test]
+fn would_allow_checks_without_logging() {
+    let mut world = world_with(PROTOTYPES);
+    let grid = station(&mut world);
+    let user = human(&mut world, grid);
+    let door = spawn_at(&mut world, "SecurityOrEngineering", grid, 2, 1);
+    assert!(!would_allow(&world, user, door));
+    let card = spawn_at(&mut world, "EngineeringIDCard", grid, 1, 1);
+    assert!(world.try_pickup(user, card, None, false));
+    assert!(would_allow(&world, user, door));
+    assert!(
+        world
+            .get::<AccessReader>(door)
+            .unwrap()
+            .access_log
+            .is_empty()
+    );
+}
