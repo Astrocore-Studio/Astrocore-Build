@@ -199,3 +199,23 @@ fn a_program_notification_rings_the_pda() {
     assert!(world.get::<Ringer>(pda).unwrap().active);
     assert_eq!(crate::examine::escape_text("[b]\\"), "\\[b]\\\\");
 }
+
+#[test]
+fn border_colors_come_from_the_prototype() {
+    let mut world = crate::testing::world_with(
+        r##"
+- type: entity
+  id: ColoredPda
+  components:
+  - type: PdaBorderColor
+    borderColor: "#d7d7d0"
+    accentVColor: "#447987"
+"##,
+    );
+    let grid = crate::testing::station(&mut world);
+    let pda = crate::testing::spawn_at(&mut world, "ColoredPda", grid, 1, 1);
+    let colors = world.get::<PdaBorderColor>(pda).unwrap();
+    assert_eq!(colors.border_color.as_deref(), Some("#d7d7d0"));
+    assert_eq!(colors.accent_h_color, None);
+    assert_eq!(colors.accent_v_color.as_deref(), Some("#447987"));
+}

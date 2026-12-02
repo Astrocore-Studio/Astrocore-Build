@@ -2,6 +2,7 @@
 //! `PdaBoundUserInterface`, `RingtoneMenu`, `RingerBoundUserInterface` клиента
 //! SS14 @ 2f4a2aad; подмодули повторяют их.
 
+pub mod frame;
 pub mod menu;
 pub mod ringtone;
 

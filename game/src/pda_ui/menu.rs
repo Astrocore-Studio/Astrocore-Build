@@ -4,6 +4,8 @@
 //! `PdaBoundUserInterface` клиента SS14 @ 2f4a2aad.
 //!
 //! Запущенная программа заменяет главную страницу; список программ — под кнопками.
+//! Содержимое — в рамке цветов КПК (`frame`).
+//!
 //! Отличия: одна страница вместо вкладок «главная», «программы», «настройки»; строки не
 //! копируются в буфер обмена; уровень тревоги — без цвета.
 
@@ -118,6 +120,7 @@ pub(super) fn window(
     style: &UiStyle,
 ) {
     let pda = ui.entity;
+    let content = super::frame::pda_frame(commands, content, world, style, pda);
     let state: PdaUpdateState =
         crate::cartridge_loader_ui::host_state(world, pda).unwrap_or_default();
     // Запущенная программа заменяет главную страницу (`ToProgramView`).

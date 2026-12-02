@@ -13,11 +13,27 @@ pub use ringer::{
 };
 pub use system::{PDA_UI_KEY, PdaUpdateState, set_owner, update_pda_ui};
 
+use astrocore_ecs::RegistryWorldExt;
+use bevy_ecs::component::Component;
 use bevy_ecs::world::World;
+use serde::{Deserialize, Serialize};
+
+/// Цвета окна КПК (`PdaBorderColorComponent` клиента): рамка и необязательные полосы-акценты.
+#[derive(Component, Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PdaBorderColor {
+    #[serde(default)]
+    pub border_color: Option<String>,
+    #[serde(default)]
+    pub accent_h_color: Option<String>,
+    #[serde(default)]
+    pub accent_v_color: Option<String>,
+}
 
 use crate::Side;
 
 pub fn install(world: &mut World, side: Side) {
+    world.register_data_component::<PdaBorderColor>();
     ringer::register(world);
     if !side.is_server() {
         return;

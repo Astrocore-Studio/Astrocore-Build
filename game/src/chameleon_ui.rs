@@ -5,7 +5,7 @@
 //!
 //! Отличие: кнопки со значком прототипа (`GetPrototypeIcon`) и названием списком вместо
 //! сетки видов (`EntityPrototypeView`), без поиска (у нас ещё нет поля ввода в окнах).
-//! Нет пока: цвета рамки КПК-хамелеона (`PdaBorderColor`).
+//! У КПК-хамелеона вместе со спрайтом копируются цвета рамки окна (`PdaBorderColor`).
 
 use astrocore_client::{Game, Sprite, UiAction, UiStyle, UiTexture, WindowKinds, spawn_button};
 use astrocore_prototypes::Prototypes;
@@ -75,13 +75,26 @@ fn update_sprites(mut game: ResMut<Game>) {
         .map(|(e, c)| (e, c.default.clone()))
         .collect();
     for (entity, default) in changed {
-        let Some(sprite) = default.and_then(|id| prototype_sprite(world, &id)) else {
+        let Some(id) = default else {
             continue;
         };
-        if let Some(mut own) = world.get_mut::<Sprite>(entity)
+        if let Some(sprite) = prototype_sprite(world, &id)
+            && let Some(mut own) = world.get_mut::<Sprite>(entity)
             && *own != sprite
         {
             *own = sprite;
+        }
+        // Цвета окна КПК (`PdaBorderColorComponent`): если они есть и у вещи, и у облика.
+        let other = world
+            .get_resource::<Prototypes>()
+            .and_then(|p| p.entity(&id))
+            .and_then(|p| p.component("PdaBorderColor"))
+            .and_then(|c| astrocore_data::from_node::<crate::pda::PdaBorderColor>(&c.node).ok());
+        if let Some(other) = other
+            && let Some(mut own) = world.get_mut::<crate::pda::PdaBorderColor>(entity)
+            && *own != other
+        {
+            *own = other;
         }
     }
 }
