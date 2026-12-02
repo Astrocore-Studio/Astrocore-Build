@@ -300,7 +300,12 @@ const CARDINALS: [Direction; 4] = [
 ];
 
 /// Узлы, которых достаёт узел (`GetReachableNodes`).
-fn reachable(world: &World, entity: Entity, node: &str, info: &NodeInfo) -> Vec<NodeRef> {
+pub(crate) fn reachable(
+    world: &World,
+    entity: Entity,
+    node: &str,
+    info: &NodeInfo,
+) -> Vec<NodeRef> {
     let mut found = Vec::new();
     if let Some(links) = world.get::<AlwaysReachable>(entity) {
         found.extend(

@@ -517,6 +517,7 @@ fn window(
                 wall_color: WALL,
                 tile_color: TILE,
                 regions: regions.into_iter().map(|(_, o)| o).collect(),
+                overlay_lines: Vec::new(),
             },
         );
     }

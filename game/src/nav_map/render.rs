@@ -67,6 +67,9 @@ pub struct NavMapLayers {
     pub tile_color: [u8; 4],
     /// Области в порядке рисования (последняя — сверху).
     pub regions: Vec<super::regions::NavMapRegionOverlay>,
+    /// Линии поверх стен (`PostWallDrawingAction`): начало, конец (координаты как у стен —
+    /// ось Y перевёрнута) и цвет; вблизи — полосами толщиной 0,1 м.
+    pub overlay_lines: Vec<(Vec2, Vec2, [u8; 4])>,
 }
 
 impl Default for NavMapLayers {
@@ -75,6 +78,7 @@ impl Default for NavMapLayers {
             wall_color: WALL_COLOR,
             tile_color: TILE_COLOR,
             regions: Vec::new(),
+            overlay_lines: Vec::new(),
         }
     }
 }
@@ -159,6 +163,23 @@ pub fn render_nav_map(
         frame.line(rt, rb, layers.wall_color);
         frame.line(rb, lb, layers.wall_color);
         frame.line(lb, lt, layers.wall_color);
+    }
+    // Линии поверх стен: издали — отрезками, вблизи — полосами (`DrawPipeNetwork`).
+    const LINE_THICKNESS: f32 = 0.05;
+    for &(a, b, color) in &layers.overlay_lines {
+        if view.range / MAX_DISPLAYED_RANGE > 0.5 {
+            frame.line(to_screen(a - offset_vec), to_screen(b - offset_vec), color);
+        } else {
+            let (min, max) = (a.min(b), a.max(b));
+            let corners = [
+                Vec2::new(min.x - LINE_THICKNESS, min.y - LINE_THICKNESS),
+                Vec2::new(max.x + LINE_THICKNESS, min.y - LINE_THICKNESS),
+                Vec2::new(max.x + LINE_THICKNESS, max.y + LINE_THICKNESS),
+                Vec2::new(min.x - LINE_THICKNESS, max.y + LINE_THICKNESS),
+            ]
+            .map(|p| to_screen(p - offset_vec));
+            frame.quad(corners, color);
+        }
     }
     // Своё место.
     if lit

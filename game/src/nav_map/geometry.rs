@@ -52,7 +52,7 @@ fn direction_angle(bit: i32) -> Angle {
 }
 
 /// Слить отрезок с уже найденными (`AddOrUpdateNavMapLine`).
-fn add_line(
+pub(crate) fn add_line(
     origin: (i32, i32),
     terminus: (i32, i32),
     lookup: &mut HashMap<(i32, i32), (i32, i32)>,
