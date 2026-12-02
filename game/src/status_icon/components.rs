@@ -88,3 +88,8 @@ pub struct ShowSyndicateIcons {}
 /// Показывает щиты разума (`ShowMindShieldIconsComponent`).
 #[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ShowMindShieldIcons {}
+
+/// Видит значки всех антагонистов (`ShowAntagIconsComponent`): проверяется белыми списками
+/// `showTo` значков.
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShowAntagIcons {}

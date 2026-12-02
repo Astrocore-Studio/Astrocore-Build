@@ -56,6 +56,16 @@ const PROTOTYPES: &str = r#"
   icon:
     sprite: /Textures/Interface/Misc/job_icons.rsi
     state: MindShield
+- type: statusIcon
+  id: RevolutionaryFaction
+  priority: 11
+  showTo:
+    components:
+    - ShowAntagIcons
+    - Revolutionary
+  icon:
+    sprite: /Textures/Interface/Misc/job_icons.rsi
+    state: Revolutionary
 - type: entity
   id: SecHud
   components:
@@ -222,4 +232,22 @@ fn security_hud_shows_records_and_shields() {
     let hud = spawn_at(&mut world, "SecHud", grid, 3, 2);
     world.try_equip(viewer, viewer, hud, "eyes", FORCE);
     assert_eq!(ids(&mut world), ["SecurityIconWanted", "MindShieldIcon"]);
+}
+
+#[test]
+fn faction_icons_are_shown_to_the_listed_only() {
+    let (mut world, grid, human) = scene();
+    let viewer = spawn_at(&mut world, "Human", grid, 3, 2);
+    let icon = status_icon(&mut world, "RevolutionaryFaction").unwrap();
+    assert!(!is_visible(&world, human, &icon, Some(viewer)));
+    world
+        .entity_mut(viewer)
+        .insert(crate::revolution::Revolutionary::default());
+    assert!(is_visible(&world, human, &icon, Some(viewer)));
+    world
+        .entity_mut(viewer)
+        .remove::<crate::revolution::Revolutionary>();
+    world.entity_mut(viewer).insert(ShowAntagIcons::default());
+    assert!(is_visible(&world, human, &icon, Some(viewer)));
+    assert!(!is_visible(&world, human, &icon, None));
 }

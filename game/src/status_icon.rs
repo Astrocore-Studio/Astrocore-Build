@@ -21,8 +21,8 @@ mod layout;
 mod system;
 
 pub use components::{
-    GetStatusIconsEvent, JobStatus, ShowCrewIcons, ShowCriminalRecordIcons, ShowJobIcons,
-    ShowMindShieldIcons, ShowSyndicateIcons, StatusIcon,
+    GetStatusIconsEvent, JobStatus, ShowAntagIcons, ShowCrewIcons, ShowCriminalRecordIcons,
+    ShowJobIcons, ShowMindShieldIcons, ShowSyndicateIcons, StatusIcon,
 };
 pub use data::{
     IconLayer, JOB_ICON_KIND, LocationPreference, STATUS_ICON_KIND, StatusIconData, icon_of,
@@ -53,6 +53,8 @@ pub fn install(world: &mut World, side: Side) {
     world.register_data_component::<ShowCriminalRecordIcons>();
     world.register_data_component::<ShowSyndicateIcons>();
     world.register_data_component::<ShowMindShieldIcons>();
+    world.register_data_component::<ShowAntagIcons>();
+    world.register_net_serde::<ShowAntagIcons>();
     world.register_cvar(&GLOBAL_STATUS_ICONS_ENABLED);
     world.register_cvar(&LOCAL_STATUS_ICONS_ENABLED);
     match side {

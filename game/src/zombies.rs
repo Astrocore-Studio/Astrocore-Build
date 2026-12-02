@@ -16,7 +16,7 @@ pub use components::{
 };
 pub use transform::{unzombify, zombify_entity};
 
-use astrocore_ecs::RegistryWorldExt;
+use astrocore_ecs::{EventWorldExt, RegistryWorldExt};
 use bevy_ecs::world::World;
 
 use crate::Side;
@@ -31,7 +31,31 @@ pub fn install(world: &mut World, side: Side) {
     world.register_data_component::<ZombieRule>();
     components::register(world);
     infection::register(world);
+    astrocore_net::NetRegistryWorldExt::register_net_serde::<Zombie>(world);
+    astrocore_net::NetRegistryWorldExt::register_net_serde::<InitialInfected>(world);
     if !side.is_server() {
+        // Значки зомби (`GetZombieIcon`, `GetInitialInfectedIcon` клиента).
+        world.subscribe::<Zombie, crate::status_icon::GetStatusIconsEvent>(
+            |world, entity, event| {
+                let id = world.get::<Zombie>(entity).map(|c| c.status_icon.clone());
+                if let Some(icon) = id.and_then(|id| crate::status_icon::status_icon(world, &id)) {
+                    event.icons.push(icon);
+                }
+            },
+        );
+        world.subscribe::<InitialInfected, crate::status_icon::GetStatusIconsEvent>(
+            |world, entity, event| {
+                if world.get::<Zombie>(entity).is_some() {
+                    return;
+                }
+                let id = world
+                    .get::<InitialInfected>(entity)
+                    .map(|c| c.status_icon.clone());
+                if let Some(icon) = id.and_then(|id| crate::status_icon::status_icon(world, &id)) {
+                    event.icons.push(icon);
+                }
+            },
+        );
         return;
     }
     infection::install(world);
