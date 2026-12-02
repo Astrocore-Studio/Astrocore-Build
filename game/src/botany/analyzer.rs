@@ -8,8 +8,8 @@
 //! 2f4a2aad.
 //!
 //! Отличие от SS14: состояние окон собирает сервер (у SS14 окна читают сетевые компоненты
-//! растения), строки предупреждений и мутаций приходят переведёнными. Нет пока: закрытия окна
-//! анализатора, когда растение вне досягаемости (`BoundUserInterfaceCheckRangeEvent`).
+//! растения), строки предупреждений и мутаций приходят переведёнными. Окно анализатора
+//! закрывается, когда растение вне досягаемости (`BoundUserInterfaceCheckRangeEvent`).
 
 use astrocore_audio::{AudioWorldExt, SoundSpecifier};
 use astrocore_ecs::{EventWorldExt, MetaData, RegistryWorldExt};
@@ -475,6 +475,32 @@ pub(super) fn install(world: &mut World) {
     });
     world.subscribe::<PlantAnalyzer, AfterInteract>(on_after_interact);
     world.subscribe::<PlantAnalyzer, DoAfterDone<PlantAnalyzerDoAfter>>(on_do_after);
+    // Окно закрывается, если растение вне досягаемости (`OnUiRangeCheck`).
+    world.subscribe::<PlantAnalyzer, astrocore_ui::UiRangeCheck>(|world, analyzer, event| {
+        if event.result == astrocore_ui::UiRangeResult::Fail || event.key != ANALYZER_UI_KEY {
+            return;
+        }
+        let Some(comp) = world.get::<PlantAnalyzer>(analyzer) else {
+            return;
+        };
+        let (user, target) = (comp.user, comp.target);
+        let fine = match (user, target) {
+            (Some(user), Some(target)) => {
+                event.actor == user
+                    && world.get_entity(target).is_ok()
+                    && crate::interaction::InteractionWorldExt::in_range_unobstructed(
+                        world,
+                        user,
+                        target,
+                        crate::interaction::INTERACTION_RANGE,
+                    )
+            }
+            _ => false,
+        };
+        if !fine {
+            event.result = astrocore_ui::UiRangeResult::Fail;
+        }
+    });
     world.subscribe::<PlantAnalyzer, BoundUiClosed>(|world, analyzer, event| {
         let user = world.get::<PlantAnalyzer>(analyzer).and_then(|a| a.user);
         if event.key == ANALYZER_UI_KEY && Some(event.actor) == user {

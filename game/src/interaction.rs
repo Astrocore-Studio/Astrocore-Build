@@ -982,7 +982,30 @@ pub fn install(world: &mut World, side: crate::Side) {
             },
         );
         bind_inputs(world);
+        // Досягаемость окон (`HandleUserInterfaceRangeCheck`).
+        world.subscribe_broadcast::<astrocore_ui::UiRangeCheck>(|world, event| {
+            if event.result == astrocore_ui::UiRangeResult::Fail {
+                return;
+            }
+            event.result =
+                if ui_range_check(world, event.actor, event.target, event.interaction_range) {
+                    astrocore_ui::UiRangeResult::Pass
+                } else {
+                    astrocore_ui::UiRangeResult::Fail
+                };
+        });
     }
+}
+
+/// Окно в досягаемости (`UiRangeCheck`): сам, держит в руках или в пределах и доступно.
+pub fn ui_range_check(world: &mut World, user: Entity, target: Entity, range: f32) -> bool {
+    if user == target {
+        return true;
+    }
+    if world.parent(target) == Some(user) {
+        return true;
+    }
+    world.is_accessible(user, target) && world.in_range_unobstructed(user, target, range)
 }
 
 #[cfg(test)]

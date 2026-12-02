@@ -488,6 +488,24 @@ fn analyzer_reads_the_plant_through_its_tray_and_seeds_by_genes() {
     assert_eq!(state.water, Some(1.0), "0,5 × множитель лотка 2");
     assert_eq!(state.chemicals.len(), 1);
     assert!((state.chemicals[0].1 - 2.25).abs() < 1e-5);
+    // Окно анализатора доступно, пока растение рядом (`OnUiRangeCheck`).
+    let check = |world: &mut World| {
+        let mut event = astrocore_ui::UiRangeCheck {
+            target: analyzer,
+            key: super::analyzer::ANALYZER_UI_KEY.into(),
+            interaction_range: 2.0,
+            actor: user,
+            result: astrocore_ui::UiRangeResult::Default,
+        };
+        world.raise(analyzer, &mut event);
+        event.result
+    };
+    assert_eq!(check(&mut world), astrocore_ui::UiRangeResult::Default);
+    let far = astrocore_map::EntityCoordinates::new(grid, astrocore_math::Vec2::new(9.5, 2.5));
+    astrocore_map::TransformWorldExt::set_coordinates(&mut world, tray_entity, far, None).unwrap();
+    assert_eq!(check(&mut world), astrocore_ui::UiRangeResult::Fail);
+    let near = astrocore_map::EntityCoordinates::new(grid, astrocore_math::Vec2::new(3.5, 2.5));
+    astrocore_map::TransformWorldExt::set_coordinates(&mut world, tray_entity, near, None).unwrap();
     // Выпустил из рук — анализ кончился.
     world.raise(analyzer, &mut crate::hands::Dropped { user });
     assert!(
