@@ -6,12 +6,17 @@
 //! `CriminalRecordsSystem`, `CriminalRecordsConsoleSystem`, `CriminalRecord`, `CrimeHistory`,
 //! `CriminalRecordsConsoleComponent`, `CriminalRecordsUi`, `SecurityStatus` SS14 @ 2f4a2aad.
 //!
-//! Нет пока: значков статуса над людьми (`CriminalRecordComponent`, `SetCriminalIcon`: нужны
-//! значки статуса и очки СБ), взлома консоли (`CriminalRecordsHacker`). Имя для журнала — имя сущности (`Identity` нет). Как
+//! Значок статуса над человеком (`CriminalRecordComponent`, `SetCriminalIcon`,
+//! `UpdateCriminalIdentity`): при смене статуса — у всех с `Identity` и тем же именем; виден
+//! в очках СБ (`status_icon`).
+//!
+//! Нет пока: взлома консоли (`CriminalRecordsHacker`), проверки значка при смене опознания
+//! (`CheckNewIdentity`, нет системы опознания). Имя для журнала и значка — имя сущности. Как
 //! в SS14, открытое окно консоли не обновляется от изменений с других консолей.
 
 use astrocore_ecs::{EventWorldExt, RegistryWorldExt};
 use astrocore_loc::{EntityNameWorldExt, LocArg};
+use astrocore_net::NetRegistryWorldExt;
 use astrocore_ui::{BoundUiMessage, BoundUiOpened, UiWorldExt};
 use bevy_ecs::component::Component;
 use bevy_ecs::entity::Entity;
@@ -175,6 +180,78 @@ pub struct CriminalHistoryRemoved {
     pub history: CrimeHistory,
 }
 
+fn wanted_icon() -> String {
+    "SecurityIconWanted".into()
+}
+
+/// Значок статуса на человеке (`CriminalRecordComponent`).
+#[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CriminalRecordIcon {
+    #[serde(default = "wanted_icon")]
+    pub status_icon: String,
+}
+
+impl Default for CriminalRecordIcon {
+    fn default() -> Self {
+        Self {
+            status_icon: wanted_icon(),
+        }
+    }
+}
+
+/// Опознаваемое существо (`IdentityComponent`): по его имени находят значок статуса.
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Identity {}
+
+/// Поставить значок по статусу (`SetCriminalIcon`); у «нет» значок прежний.
+pub fn set_criminal_icon(world: &mut World, status: SecurityStatus, entity: Entity) {
+    let current = world
+        .get::<CriminalRecordIcon>(entity)
+        .cloned()
+        .unwrap_or_default();
+    let icon = match status {
+        SecurityStatus::Paroled => "SecurityIconParoled",
+        SecurityStatus::Wanted => "SecurityIconWanted",
+        SecurityStatus::Detained => "SecurityIconIncarcerated",
+        SecurityStatus::Discharged => "SecurityIconDischarged",
+        SecurityStatus::Suspected => "SecurityIconSuspected",
+        SecurityStatus::Hostile => "SecurityIconHostile",
+        SecurityStatus::Eliminated => "SecurityIconEliminated",
+        SecurityStatus::None => current.status_icon.as_str(),
+    }
+    .to_owned();
+    if world
+        .get::<CriminalRecordIcon>(entity)
+        .map(|c| &c.status_icon)
+        != Some(&icon)
+    {
+        world
+            .entity_mut(entity)
+            .insert(CriminalRecordIcon { status_icon: icon });
+    }
+}
+
+/// Значки всех с этим именем (`UpdateCriminalIdentity`): «нет» снимает значок.
+pub fn update_criminal_identity(world: &mut World, name: &str, status: SecurityStatus) {
+    let people: Vec<Entity> = world
+        .query_filtered::<Entity, bevy_ecs::query::With<Identity>>()
+        .iter(world)
+        .collect();
+    for entity in people {
+        if world.entity_name(entity) != name {
+            continue;
+        }
+        if status == SecurityStatus::None {
+            if world.get::<CriminalRecordIcon>(entity).is_some() {
+                world.entity_mut(entity).remove::<CriminalRecordIcon>();
+            }
+        } else {
+            set_criminal_icon(world, status, entity);
+        }
+    }
+}
+
 // API (`CriminalRecordsSystem`).
 
 /// Сменить статус, если он другой (`TryChangeStatus`).
@@ -209,6 +286,12 @@ pub fn overwrite_status(
         record.initiator_name = initiator;
         changed = Some(record.clone());
     });
+    let name = station_records::record::<GeneralStationRecord>(world, key)
+        .map(|r| r.name)
+        .unwrap_or_default();
+    if !name.is_empty() {
+        update_criminal_identity(world, &name, status);
+    }
     station_records::synchronize(world, key);
     if let Some(record) = changed {
         world.raise_broadcast(&mut CriminalRecordChanged { record });
@@ -500,6 +583,9 @@ fn on_message(
 
 pub fn install(world: &mut World, side: Side) {
     world.register_data_component::<CriminalRecordsConsole>();
+    world.register_data_component::<Identity>();
+    world.register_data_component::<CriminalRecordIcon>();
+    world.register_net_serde::<CriminalRecordIcon>();
     if !side.is_server() {
         return;
     }

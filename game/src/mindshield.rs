@@ -178,6 +178,7 @@ fn on_toggle_fake(world: &mut World, entity: Entity, event: &mut ActionEvent) {
 pub fn install(world: &mut World, side: Side) {
     world.register_data_component::<MindShield>();
     world.register_data_component::<MindShieldStatus>();
+    astrocore_net::NetRegistryWorldExt::register_net_serde::<MindShieldStatus>(world);
     world.register_data_component::<MindShieldImplant>();
     world.register_data_component::<FakeMindShield>();
     if !side.is_server() {

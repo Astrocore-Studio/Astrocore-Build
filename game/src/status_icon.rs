@@ -7,6 +7,8 @@
 //! `JobStatusComponent`, `SharedJobStatusSystem`, `JobStatusSystem` клиента,
 //! `CCVars.GlobalStatusIconsEnabled`, `LocalStatusIconsEnabled` SS14 @ 2f4a2aad.
 //!
+//! Через очки также видны статус СБ, оперативники и щит разума (`hud_icons`).
+//!
 //! Отличия: значок должности считает только сервер (в SS14 — и клиент); значки HUD
 //! проверяются при каждом сборе, а не по событиям надевания; анимированные значки —
 //! первым кадром.
@@ -14,10 +16,14 @@
 mod components;
 mod data;
 mod hud;
+mod hud_icons;
 mod layout;
 mod system;
 
-pub use components::{GetStatusIconsEvent, JobStatus, ShowCrewIcons, ShowJobIcons, StatusIcon};
+pub use components::{
+    GetStatusIconsEvent, JobStatus, ShowCrewIcons, ShowCriminalRecordIcons, ShowJobIcons,
+    ShowMindShieldIcons, ShowSyndicateIcons, StatusIcon,
+};
 pub use data::{
     IconLayer, JOB_ICON_KIND, LocationPreference, STATUS_ICON_KIND, StatusIconData, icon_of,
     job_icon, status_icon,
@@ -44,6 +50,9 @@ pub fn install(world: &mut World, side: Side) {
     world.register_net_serde::<JobStatus>();
     world.register_data_component::<ShowJobIcons>();
     world.register_data_component::<ShowCrewIcons>();
+    world.register_data_component::<ShowCriminalRecordIcons>();
+    world.register_data_component::<ShowSyndicateIcons>();
+    world.register_data_component::<ShowMindShieldIcons>();
     world.register_cvar(&GLOBAL_STATUS_ICONS_ENABLED);
     world.register_cvar(&LOCAL_STATUS_ICONS_ENABLED);
     match side {
@@ -63,6 +72,13 @@ pub fn install(world: &mut World, side: Side) {
         }
         Side::Client => {
             world.subscribe::<JobStatus, GetStatusIconsEvent>(system::on_get_job_icons);
+            world.subscribe::<crate::criminal_records::CriminalRecordIcon, GetStatusIconsEvent>(
+                hud_icons::on_criminal_record,
+            );
+            world.subscribe::<crate::nukeops::NukeOperative, GetStatusIconsEvent>(
+                hud_icons::on_syndicate,
+            );
+            world.subscribe::<StatusIcon, GetStatusIconsEvent>(hud_icons::on_mind_shield);
         }
     }
 }

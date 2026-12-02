@@ -30,6 +30,7 @@ use crate::game_ticker::{GameRule, RoundEndTextAppend};
 pub fn install(world: &mut World, side: Side) {
     world.register_data_component::<NukeopsRule>();
     world.register_data_component::<NukeOperative>();
+    astrocore_net::NetRegistryWorldExt::register_net_serde::<NukeOperative>(world);
     world.register_data_component::<NukeOperativeSpawner>();
     world.register_data_component::<NukeOpsShuttle>();
     war::install(world, side);

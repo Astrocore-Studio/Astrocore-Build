@@ -46,6 +46,24 @@ const PROTOTYPES: &str = r#"
   icon:
     sprite: /Textures/Interface/Misc/job_icons_borders.rsi
     state: border
+- type: statusIcon
+  id: SecurityIconWanted
+  icon:
+    sprite: /Textures/Interface/Misc/security_icons.rsi
+    state: hud_wanted
+- type: statusIcon
+  id: MindShieldIcon
+  icon:
+    sprite: /Textures/Interface/Misc/job_icons.rsi
+    state: MindShield
+- type: entity
+  id: SecHud
+  components:
+  - type: Item
+  - type: Clothing
+    slots: [eyes]
+  - type: ShowCriminalRecordIcons
+  - type: ShowMindShieldIcons
 - type: entity
   id: Human
   components:
@@ -177,4 +195,31 @@ fn layout_stacks_right_icons_and_overlays_mods() {
     // Спрайт ниже двух значков — второй не влезает.
     let placed = layout(&icons, bounds, 0.4, Vec2::ZERO);
     assert_eq!(placed[2], None);
+}
+
+#[test]
+fn security_hud_shows_records_and_shields() {
+    let (mut world, grid, human) = scene();
+    let viewer = spawn_at(&mut world, "Human", grid, 3, 2);
+    world.insert_resource(ClientNet::default());
+    world.resource_mut::<ClientNet>().attached = Some(viewer);
+    world
+        .entity_mut(human)
+        .insert(crate::criminal_records::CriminalRecordIcon::default());
+    world
+        .entity_mut(human)
+        .insert(crate::mindshield::MindShieldStatus {
+            is_mindshielded: true,
+            is_visible: true,
+        });
+    let ids = |world: &mut World| {
+        let mut event = GetStatusIconsEvent::default();
+        hud_icons::on_criminal_record(world, human, &mut event);
+        hud_icons::on_mind_shield(world, human, &mut event);
+        event.icons.iter().map(|i| i.id.clone()).collect::<Vec<_>>()
+    };
+    assert!(ids(&mut world).is_empty());
+    let hud = spawn_at(&mut world, "SecHud", grid, 3, 2);
+    world.try_equip(viewer, viewer, hud, "eyes", FORCE);
+    assert_eq!(ids(&mut world), ["SecurityIconWanted", "MindShieldIcon"]);
 }

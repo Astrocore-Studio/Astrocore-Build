@@ -19,6 +19,11 @@ const PROTOTYPES: &str = r#"
   - type: Access
     tags: [ Security ]
 - type: entity
+  id: TestAda
+  name: Ada
+  components:
+  - type: Identity
+- type: entity
   id: TestClown
   components:
   - type: Access
@@ -259,4 +264,38 @@ fn status_filter_narrows_the_listing() {
         None,
         None
     ));
+}
+
+#[test]
+fn status_icon_follows_the_record_by_name() {
+    let Setup {
+        mut world,
+        key,
+        console,
+        ..
+    } = setup();
+    let grid = world
+        .get::<astrocore_map::Transform>(console)
+        .and_then(|t| t.grid())
+        .unwrap();
+    let ada = spawn_at(&mut world, "TestAda", grid, 4, 1);
+    let icon = |world: &World| {
+        world
+            .get::<CriminalRecordIcon>(ada)
+            .map(|c| c.status_icon.clone())
+    };
+    assert_eq!(icon(&world), None);
+    let reason = Some("theft".to_owned());
+    assert!(try_change_status(
+        &mut world,
+        key,
+        SecurityStatus::Wanted,
+        reason,
+        None
+    ));
+    assert_eq!(icon(&world).as_deref(), Some("SecurityIconWanted"));
+    try_change_status(&mut world, key, SecurityStatus::Detained, None, None);
+    assert_eq!(icon(&world).as_deref(), Some("SecurityIconIncarcerated"));
+    try_change_status(&mut world, key, SecurityStatus::None, None, None);
+    assert_eq!(icon(&world), None);
 }

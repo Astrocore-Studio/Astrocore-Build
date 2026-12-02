@@ -76,3 +76,15 @@ pub struct ShowCrewIcons {
     #[serde(default)]
     pub uncertain_crew_border: bool,
 }
+
+/// Показывает статус СБ (`ShowCriminalRecordIconsComponent`).
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShowCriminalRecordIcons {}
+
+/// Показывает оперативников Синдиката (`ShowSyndicateIconsComponent`).
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShowSyndicateIcons {}
+
+/// Показывает щиты разума (`ShowMindShieldIconsComponent`).
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShowMindShieldIcons {}
