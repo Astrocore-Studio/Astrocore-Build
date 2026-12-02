@@ -7,7 +7,7 @@
 //! `JobStatusComponent`, `SharedJobStatusSystem`, `JobStatusSystem` клиента,
 //! `CCVars.GlobalStatusIconsEnabled`, `LocalStatusIconsEnabled` SS14 @ 2f4a2aad.
 //!
-//! Через очки также видны статус СБ, оперативники и щит разума (`hud_icons`).
+//! Через очки также видны статус СБ, оперативники, щит разума и здоровье (`hud_icons`).
 //!
 //! Отличия: значок должности считает только сервер (в SS14 — и клиент); значки HUD
 //! проверяются при каждом сборе, а не по событиям надевания; анимированные значки —
@@ -22,7 +22,7 @@ mod system;
 
 pub use components::{
     GetStatusIconsEvent, JobStatus, ShowAntagIcons, ShowCrewIcons, ShowCriminalRecordIcons,
-    ShowJobIcons, ShowMindShieldIcons, ShowSyndicateIcons, StatusIcon,
+    ShowHealthIcons, ShowJobIcons, ShowMindShieldIcons, ShowSyndicateIcons, StatusIcon,
 };
 pub use data::{
     IconLayer, JOB_ICON_KIND, LocationPreference, STATUS_ICON_KIND, StatusIconData, icon_of,
@@ -54,6 +54,7 @@ pub fn install(world: &mut World, side: Side) {
     world.register_data_component::<ShowSyndicateIcons>();
     world.register_data_component::<ShowMindShieldIcons>();
     world.register_data_component::<ShowAntagIcons>();
+    world.register_data_component::<ShowHealthIcons>();
     world.register_net_serde::<ShowAntagIcons>();
     world.register_cvar(&GLOBAL_STATUS_ICONS_ENABLED);
     world.register_cvar(&LOCAL_STATUS_ICONS_ENABLED);
@@ -81,6 +82,7 @@ pub fn install(world: &mut World, side: Side) {
                 hud_icons::on_syndicate,
             );
             world.subscribe::<StatusIcon, GetStatusIconsEvent>(hud_icons::on_mind_shield);
+            world.subscribe::<crate::damage::Injurable, GetStatusIconsEvent>(hud_icons::on_health);
         }
     }
 }

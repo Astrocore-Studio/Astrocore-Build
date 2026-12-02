@@ -74,6 +74,12 @@ const PROTOTYPES: &str = r#"
     slots: [eyes]
   - type: ShowCriminalRecordIcons
   - type: ShowMindShieldIcons
+  - type: ShowHealthIcons
+- type: statusIcon
+  id: HealthIconCritical
+  icon:
+    sprite: /Textures/Interface/Misc/health_icons.rsi
+    state: Critical
 - type: entity
   id: Human
   components:
@@ -250,4 +256,28 @@ fn faction_icons_are_shown_to_the_listed_only() {
     world.entity_mut(viewer).insert(ShowAntagIcons::default());
     assert!(is_visible(&world, human, &icon, Some(viewer)));
     assert!(!is_visible(&world, human, &icon, None));
+}
+
+#[test]
+fn medical_hud_shows_the_mob_state() {
+    let (mut world, grid, human) = scene();
+    let viewer = spawn_at(&mut world, "Human", grid, 3, 2);
+    world.insert_resource(ClientNet::default());
+    world.resource_mut::<ClientNet>().attached = Some(viewer);
+    world.entity_mut(human).insert(crate::damage::Injurable {
+        damage_container: Some("Biological".into()),
+        ..Default::default()
+    });
+    world
+        .entity_mut(human)
+        .insert(crate::mobs::MobStateComponent {
+            current_state: crate::mobs::MobState::Critical,
+            ..Default::default()
+        });
+    let hud = spawn_at(&mut world, "SecHud", grid, 3, 2);
+    world.try_equip(viewer, viewer, hud, "eyes", FORCE);
+    let mut event = GetStatusIconsEvent::default();
+    hud_icons::on_health(&mut world, human, &mut event);
+    let ids: Vec<_> = event.icons.iter().map(|i| i.id.clone()).collect();
+    assert_eq!(ids, ["HealthIconCritical"]);
 }

@@ -93,3 +93,23 @@ pub struct ShowMindShieldIcons {}
 /// `showTo` значков.
 #[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ShowAntagIcons {}
+
+fn biological() -> Vec<String> {
+    vec!["Biological".into()]
+}
+
+/// Показывает здоровье (`ShowHealthIconsComponent`): у существ с этими контейнерами урона.
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShowHealthIcons {
+    #[serde(default = "biological")]
+    pub damage_containers: Vec<String>,
+}
+
+impl Default for ShowHealthIcons {
+    fn default() -> Self {
+        Self {
+            damage_containers: biological(),
+        }
+    }
+}
