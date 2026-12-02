@@ -4,7 +4,7 @@
 //! сущности пациента. Образец — `HealthAnalyzerControl`, `HealthAnalyzerWindow`,
 //! `HealthAnalyzerBoundUserInterface` клиента SS14 @ 2f4a2aad.
 //!
-//! Нет пока картинки пациента (вида сущности в окне).
+//! Пациент виден спрайтом (`SpriteView`, юг, 64×64, ADR-0025 движка).
 
 use astrocore_client::{GameResources, Textures, UiStyle, WindowKinds, spawn_label};
 use astrocore_loc::{EntityNameWorldExt, LocArg};
@@ -131,6 +131,18 @@ pub fn health_section(
             },
         ))
         .id();
+    commands.spawn((
+        ChildOf(header),
+        Node {
+            width: Val::Px(64.0),
+            height: Val::Px(64.0),
+            ..default()
+        },
+        astrocore_client::UiSpriteView {
+            entity: target,
+            direction: 0,
+        },
+    ));
     let names = commands
         .spawn((
             ChildOf(header),

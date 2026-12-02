@@ -8,7 +8,7 @@
 //! `ChemMasterBoundUserInterface`, `ReagentDisplayControl`, клиентский `PillSystem` SS14 @
 //! 2f4a2aad.
 //!
-//! Типы таблеток в окне — номерами, не картинками.
+//! Типы таблеток — картинками `pills.rsi` (`pill1`…`pill20`) с номерами.
 
 use astrocore_client::{
     Game, KeyboardFocus, Sprite, UiAction, UiStyle, WindowKinds, spawn_button, spawn_label,
@@ -35,6 +35,8 @@ use crate::item_slots::ItemSlotButtonPressed;
 use crate::reagent_dispenser::ContainerInfo;
 use crate::solution::{ReagentId, reagents_of};
 
+/// Набор картинок таблеток (`PillsRsiPath`).
+const PILLS_RSI: &str = "/Textures/Objects/Specific/Chemistry/pills.rsi";
 const KIND: &str = "ChemMasterBoundUserInterface";
 const SELECTED: Color = Color::srgb(0.30, 0.45, 0.65);
 const DISABLED: Color = Color::srgba(0.12, 0.12, 0.14, 1.0);
@@ -166,11 +168,12 @@ fn toggle(
     text: &str,
     on: bool,
     action: UiAction,
-) {
+) -> Entity {
     let node = spawn_button(commands, parent, style, text, action);
     if on {
         commands.entity(node).insert(BackgroundColor(SELECTED));
     }
+    node
 }
 
 fn dim(commands: &mut Commands, parent: Entity, style: &UiStyle, text: &str) {
@@ -587,7 +590,7 @@ fn output_tab(
     for start in [0, 10] {
         let line = row(commands, content);
         for pill in start..(start + 10).min(PILL_TYPES) {
-            toggle(
+            let button = toggle(
                 commands,
                 line,
                 style,
@@ -597,6 +600,16 @@ fn output_tab(
                     world.send_ui_message(entity, UI_KEY, &ChemMasterSetPillType(pill));
                 }),
             );
+            // Картинка типа (`PillsRsiPath`, состояние `pill{N}`).
+            commands.spawn((
+                ChildOf(button),
+                Node {
+                    width: Val::Px(32.0),
+                    height: Val::Px(32.0),
+                    ..default()
+                },
+                astrocore_client::UiTexture::rsi(PILLS_RSI, &format!("pill{}", pill + 1)),
+            ));
         }
     }
     let output = state.output_container_info.as_ref();

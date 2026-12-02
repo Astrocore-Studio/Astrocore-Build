@@ -13,7 +13,7 @@
 //! Как в SS14: устаревшие строки другой группы не показываются; выбор ребёнка набора на
 //! карте выбирает главное устройство.
 //! Отличия: `POWERWATTS` считается в коде (деление на 1000 и ключ `zzzz-fmt-power-watts`);
-//! отметки — точки, значков устройств и стрелок источников и нагрузок нет; прокрутки к
+//! отметки — точки, стрелок источников и нагрузок нет; прокрутки к
 //! выбранному нет. Щелчок по отметке выбирает устройство и его вкладку.
 
 use std::collections::HashSet;
@@ -297,6 +297,18 @@ fn entry_button(
         return;
     };
     let line = row(commands, parent);
+    // Значок устройства (`SpritePath`, `SpriteState`).
+    if !meta.sprite_path.is_empty() && !meta.sprite_state.is_empty() {
+        commands.spawn((
+            ChildOf(line),
+            Node {
+                width: Val::Px(32.0),
+                height: Val::Px(32.0),
+                ..default()
+            },
+            astrocore_client::UiTexture::rsi(&meta.sprite_path, &meta.sprite_state),
+        ));
+    }
     let net = entry.net_entity;
     let group = entry.group;
     let target = Vec2::new(meta.position.0, meta.position.1) - center;
