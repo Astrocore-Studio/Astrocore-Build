@@ -947,6 +947,7 @@ fn run() -> Result<(), String> {
     .add_plugins(astrocore_game::war_declarator_ui::WarDeclaratorUiPlugin)
     .add_plugins(astrocore_game::text_field_ui::TextFieldPlugin)
     .add_plugins(astrocore_game::content_eye_view::ContentEyeViewPlugin)
+    .add_plugins(astrocore_game::status_icon_view::StatusIconViewPlugin)
     .add_plugins(astrocore_game::alerts_ui::AlertsUiPlugin)
     .add_plugins(astrocore_game::quick_dialog_ui::QuickDialogUiPlugin)
     .add_plugins(astrocore_game::damage_overlay_view::DamageOverlayViewPlugin)

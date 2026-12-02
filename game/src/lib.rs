@@ -277,6 +277,9 @@ pub mod stations;
 pub mod status_effect;
 pub mod status_effect_kinds;
 pub mod status_effects;
+pub mod status_icon;
+#[cfg(feature = "client")]
+pub mod status_icon_view;
 pub mod stealth;
 pub mod step_trigger;
 pub mod stethoscope;
@@ -682,6 +685,7 @@ pub fn install_content(world: &mut World, side: Side) {
     alerts::install(world, side);
     content_eye::install(world, side);
     camera_rotation::install(world, side);
+    status_icon::install(world, side);
     quick_dialog::install(world, side);
     crit_actions::install(world, side);
     damage_overlay::install(world, side);

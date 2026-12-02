@@ -517,6 +517,7 @@ pub fn set_id_card_data(
         id.job_prototype = Some(job.to_owned());
     }
     update_id_card_name(world, card);
+    crate::status_icon::update_id_holder_status(world, card);
     // Владелец КПК в слоте `id` (`SetOwner`).
     if let Some(pda) = world
         .slot_entity(entity, "id")
