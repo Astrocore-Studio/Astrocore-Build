@@ -257,7 +257,8 @@ pub fn command_flags(command: &str) -> Option<&'static [u32]> {
         | "supercriticalanomaly"
         | "addcurrency"
         | "nukearm"
-        | "nukecodes" => &[FUN],
+        | "nukecodes"
+        | "lockeyes" => &[FUN],
         "addgas" | "echo" | "appraisegrid" => &[DEBUG],
         "ban" | "pardon" | "banlist" => &[BAN],
         "adminlogs" => &[LOGS],

@@ -46,6 +46,7 @@ pub mod botany;
 pub mod buckle;
 pub mod bwoink;
 pub mod cables;
+pub mod camera_rotation;
 pub mod cargo;
 pub mod cargo_bounty;
 #[cfg(feature = "client")]
@@ -680,6 +681,7 @@ pub fn install_content(world: &mut World, side: Side) {
     criminal_records::install(world, side);
     alerts::install(world, side);
     content_eye::install(world, side);
+    camera_rotation::install(world, side);
     quick_dialog::install(world, side);
     crit_actions::install(world, side);
     damage_overlay::install(world, side);
