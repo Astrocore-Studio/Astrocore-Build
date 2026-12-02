@@ -138,10 +138,7 @@ pub fn health_section(
             height: Val::Px(64.0),
             ..default()
         },
-        astrocore_client::UiSpriteView {
-            entity: target,
-            direction: 0,
-        },
+        astrocore_client::UiSpriteView::new(target),
     ));
     let names = commands
         .spawn((

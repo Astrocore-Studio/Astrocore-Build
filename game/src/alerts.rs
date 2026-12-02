@@ -48,6 +48,8 @@ pub struct AlertPrototype {
     pub client_handled: bool,
     /// Событие нажатия (тег `!type:` у `clickEvent`).
     pub click_event: Option<String>,
+    /// Сущность вида значка (`AlertViewEntity`): её спрайт показывает окно.
+    pub alert_view_entity: String,
 }
 
 impl AlertPrototype {
@@ -81,6 +83,8 @@ impl AlertPrototype {
                 .get("clickEvent")
                 .and_then(DataNode::type_tag)
                 .map(str::to_owned),
+            alert_view_entity: text("alertViewEntity")
+                .unwrap_or_else(|| DEFAULT_ALERT_VIEW.to_owned()),
         }
     }
 
@@ -492,8 +496,75 @@ impl crate::entity_effects::EffectKind for AdjustAlert {
     }
 }
 
+/// Вид значка по умолчанию (`AlertPrototype.AlertViewEntity`).
+pub const DEFAULT_ALERT_VIEW: &str = "AlertSpriteView";
+
+fn glyph_width() -> i32 {
+    6
+}
+fn alert_size() -> (i32, i32) {
+    (32, 32)
+}
+fn digit_keys() -> Vec<String> {
+    ["1", "10", "100", "1000", "10000"]
+        .map(str::to_owned)
+        .to_vec()
+}
+
+/// Число поверх значка (`GenericCounterAlertComponent`): цифры — слои с ключами
+/// `digitKeys` (единицы, десятки…).
+#[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GenericCounterAlert {
+    /// Ширина цифры с промежутком, пикселей.
+    #[serde(default = "glyph_width")]
+    pub glyph_width: i32,
+    #[serde(default = "yes")]
+    pub center_glyph: bool,
+    #[serde(default = "yes")]
+    pub hide_leading_zeroes: bool,
+    #[serde(default = "alert_size", deserialize_with = "crate::alerts::int_pair")]
+    pub alert_size: (i32, i32),
+    #[serde(default = "digit_keys")]
+    pub digit_keys: Vec<String>,
+}
+
+impl Default for GenericCounterAlert {
+    fn default() -> Self {
+        Self {
+            glyph_width: glyph_width(),
+            center_glyph: true,
+            hide_leading_zeroes: true,
+            alert_size: alert_size(),
+            digit_keys: digit_keys(),
+        }
+    }
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// Пара целых из записи `"x, y"`.
+pub(crate) fn int_pair<'de, D: serde::Deserializer<'de>>(d: D) -> Result<(i32, i32), D::Error> {
+    let text = String::deserialize(d)?;
+    let mut parts = text.split(',').map(|p| p.trim().parse::<i32>());
+    match (parts.next(), parts.next()) {
+        (Some(Ok(x)), Some(Ok(y))) => Ok((x, y)),
+        _ => Err(serde::de::Error::custom("нужно два целых")),
+    }
+}
+
+/// Число для значка (`GetGenericAlertCounterAmountEvent`): поднимается на игроке.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GetGenericAlertCounterAmount {
+    pub alert: String,
+    pub amount: Option<i32>,
+}
+
 pub fn install(world: &mut World, side: Side) {
     world.register_data_component::<Alerts>();
+    world.register_data_component::<GenericCounterAlert>();
     world.register_effect("AdjustAlert", |node| {
         use crate::entity_effects::{flag, number, text};
         Some(std::sync::Arc::new(AdjustAlert {

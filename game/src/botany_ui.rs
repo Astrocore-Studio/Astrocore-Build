@@ -181,10 +181,7 @@ fn sprite_view(
             height: Val::Px(64.0),
             ..default()
         },
-        UiSpriteView {
-            entity,
-            direction: 0,
-        },
+        UiSpriteView::new(entity),
     ));
 }
 

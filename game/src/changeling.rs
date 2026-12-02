@@ -29,10 +29,28 @@ pub use components::{
 use bevy_ecs::world::World;
 
 use crate::Side;
+use components::ChangelingHorror;
 
 pub fn install(world: &mut World, side: Side) {
     components::register(world);
+    astrocore_net::NetRegistryWorldExt::register_net_serde::<ChangelingHorror>(world);
     if !side.is_server() {
+        // Секунды формы ужаса на значке тревоги (`ClientChangelingHorrorSystem`).
+        astrocore_ecs::EventWorldExt::subscribe::<
+            ChangelingHorror,
+            crate::alerts::GetGenericAlertCounterAmount,
+        >(world, |world, entity, event| {
+            let Some(horror) = world.get::<ChangelingHorror>(entity) else {
+                return;
+            };
+            if horror.time_alert != event.alert {
+                return;
+            }
+            let now = world
+                .get_resource::<astrocore_ecs::GameTime>()
+                .map_or(0.0, |t| t.cur_time().as_secs_f64());
+            event.amount = Some((horror.end_time - now).max(0.0) as i32);
+        });
         return;
     }
     identity::install(world);

@@ -515,10 +515,7 @@ fn console_window(
                 height: Val::Percent(100.0),
                 ..default()
             },
-            UiSpriteView {
-                entity: artifact,
-                direction: 0,
-            },
+            UiSpriteView::new(artifact),
         ));
     }
     let extracting = menu.extract_until.is_some_and(|until| now(world) < until);
