@@ -205,6 +205,7 @@ pub mod paper;
 pub mod particle_accelerator;
 pub mod pda;
 pub mod pinpointer;
+pub mod pipe_color;
 pub mod pipes;
 pub mod placeable;
 pub mod placement;
@@ -450,6 +451,8 @@ pub mod pda_ui;
 #[cfg(feature = "client")]
 pub mod pinpointer_view;
 #[cfg(feature = "client")]
+pub mod pipe_color_view;
+#[cfg(feature = "client")]
 pub mod plant_view;
 #[cfg(feature = "client")]
 pub mod power_ui;
@@ -642,6 +645,7 @@ pub fn install_content(world: &mut World, side: Side) {
     metabolism::install(world, side);
     respiration::install(world, side);
     internals::install(world, side);
+    pipe_color::install(world, side);
     pipes::install(world, side);
     database::install(world, side);
     bans::install(world);
