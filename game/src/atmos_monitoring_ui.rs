@@ -32,7 +32,9 @@ use crate::atmos_monitoring::{
 };
 use crate::examine::loc;
 use crate::nav_map::NavMap;
-use crate::nav_map::render::{NavMapBlip, NavMapLayers, map_center};
+use crate::nav_map::render::{
+    NavMapBlip, NavMapLayers, linear_to_srgb, map_center, multiply_color,
+};
 use crate::station_map_ui::{change_view, row, spawn_map_canvas_with, spawn_view_controls};
 
 const SELECTED: Color = Color::srgb(0.25, 0.55, 0.3);
@@ -45,6 +47,8 @@ const DIM_GRAY: [u8; 4] = [105, 105, 105, 255];
 /// Доли клетки слоёв (`_layerFraction`) и смещения слоёв у отметок (`_pipeLayerOffsets`).
 const LAYER_FRACTION: [f32; 3] = [0.5, 0.75, 0.25];
 const LAYER_OFFSETS: [(f32, f32); 3] = [(0.0, 0.0), (0.25, 0.25), (-0.25, -0.25)];
+/// Полутолщина линии трубы вблизи (`LineThickness`).
+const LINE_THICKNESS: f32 = 0.05;
 /// Масштаб для слияния отрезков (`ScaleModifier`).
 const SCALE_MODIFIER: f32 = 4.0;
 
@@ -82,35 +86,12 @@ fn change(f: impl Fn(&mut AtmosMonitoringView) + Send + Sync + 'static) -> UiAct
     })
 }
 
-fn multiply(a: [u8; 4], b: [u8; 4]) -> [u8; 4] {
-    std::array::from_fn(|i| ((u16::from(a[i]) * u16::from(b[i])) / 255) as u8)
-}
-
-/// Из линейного цвета в sRGB (`Color.ToSrgb`).
-fn to_srgb(color: [u8; 4]) -> [u8; 4] {
-    let convert = |c: u8| {
-        let c = f32::from(c) / 255.0;
-        let s = if c <= 0.003_130_8 {
-            c * 12.92
-        } else {
-            1.055 * c.powf(1.0 / 2.4) - 0.055
-        };
-        (s.clamp(0.0, 1.0) * 255.0).round() as u8
-    };
-    [
-        convert(color[0]),
-        convert(color[1]),
-        convert(color[2]),
-        color[3],
-    ]
-}
-
 /// Линии труб консоли (`GetDecodedAtmosPipeChunks`): слитые отрезки в координатах карты
 /// (ось Y перевёрнута) с цветом.
 pub fn decoded_pipe_lines(
     console: &AtmosMonitoringConsole,
     focus_net: Option<i32>,
-) -> Vec<(Vec2, Vec2, [u8; 4])> {
+) -> Vec<(Vec2, Vec2, [u8; 4], f32)> {
     type Lines = HashMap<(i32, i32), (i32, i32)>;
     let mut horizontal: std::collections::BTreeMap<[u8; 4], (Lines, Lines)> = Default::default();
     let mut vertical: std::collections::BTreeMap<[u8; 4], (Lines, Lines)> = Default::default();
@@ -123,9 +104,9 @@ pub fn decoded_pipe_lines(
     };
     for chunk in console.atmos_pipe_chunks.values() {
         for (subnet, &data) in &chunk.atmos_pipe_data {
-            let mut color = multiply(subnet.color, LIGHT_GRAY);
+            let mut color = multiply_color(subnet.color, LIGHT_GRAY);
             if focus_net.is_some_and(|f| f != subnet.net_id) {
-                color = multiply(color, DIM_GRAY);
+                color = multiply_color(color, DIM_GRAY);
             }
             let fraction = LAYER_FRACTION[usize::from(subnet.pipe_layer).min(2)];
             let origin = Vec2::new(fraction, -fraction);
@@ -184,11 +165,11 @@ pub fn decoded_pipe_lines(
     let mut lines = Vec::new();
     for map in [horizontal, vertical] {
         for (color, (lookup, _)) in map {
-            let srgb = to_srgb(color);
+            let srgb = linear_to_srgb(color);
             let mut sorted: Vec<_> = lookup.into_iter().collect();
             sorted.sort();
             for (origin, terminus) in sorted {
-                lines.push((unscale(origin), unscale(terminus), srgb));
+                lines.push((unscale(origin), unscale(terminus), srgb, LINE_THICKNESS));
             }
         }
     }
@@ -228,10 +209,10 @@ fn device_blip(
     let mut color = if sensor {
         proto_color
     } else {
-        multiply(proto_color, device.pipe_color)
+        multiply_color(proto_color, device.pipe_color)
     };
     if view.focus.is_some_and(|(_, focus)| focus != device.net_id) {
-        color = multiply(color, DIM_GRAY);
+        color = multiply_color(color, DIM_GRAY);
     }
     let mut local = Vec2::new(device.position.0, device.position.1);
     if offset && device.pipe_layer > 0 {
@@ -555,11 +536,14 @@ mod tests {
         );
         let lines = decoded_pipe_lines(&console, None);
         assert_eq!(lines.len(), 1);
-        let (a, b, color) = lines[0];
+        let (a, b, color, _) = lines[0];
         assert_eq!((a.x.min(b.x), a.x.max(b.x)), (0.0, 2.0));
         assert_eq!(a.y, -0.5);
-        assert_eq!(color, to_srgb(LIGHT_GRAY));
+        assert_eq!(color, linear_to_srgb(LIGHT_GRAY));
         let dimmed = decoded_pipe_lines(&console, Some(2));
-        assert_eq!(dimmed[0].2, to_srgb(multiply(LIGHT_GRAY, DIM_GRAY)));
+        assert_eq!(
+            dimmed[0].2,
+            linear_to_srgb(multiply_color(LIGHT_GRAY, DIM_GRAY))
+        );
     }
 }

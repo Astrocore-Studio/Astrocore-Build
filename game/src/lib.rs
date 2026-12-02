@@ -213,6 +213,7 @@ pub mod placement;
 pub mod popups;
 pub mod power;
 pub mod power_cell;
+pub mod power_monitoring;
 pub mod preferences;
 pub mod pressurized_solution;
 pub mod pricing;
@@ -458,6 +459,8 @@ pub mod pipe_color_view;
 #[cfg(feature = "client")]
 pub mod plant_view;
 #[cfg(feature = "client")]
+pub mod power_monitoring_ui;
+#[cfg(feature = "client")]
 pub mod power_ui;
 #[cfg(feature = "client")]
 pub mod puddle_view;
@@ -612,6 +615,7 @@ pub fn install_content(world: &mut World, side: Side) {
     decals::install(world, side);
     node_container::install(world, side);
     power::install(world, side);
+    power_monitoring::install(world, side);
     container_fill::install(world, side);
     conveyor::install(world, side);
     item_slots::install(world, side);

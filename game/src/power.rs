@@ -325,7 +325,8 @@ pub struct ApcLinks {
 
 /// Узел сущности для подключения к сети напряжения: заданный по имени или первый узел
 /// группы этого напряжения (`TryFindNet`).
-fn net_of(
+/// Сеть (номер группы узлов) узла сущности нужного напряжения.
+pub(crate) fn net_of(
     world: &World,
     groups: &NodeGroups,
     entity: Entity,

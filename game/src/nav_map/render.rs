@@ -68,8 +68,8 @@ pub struct NavMapLayers {
     /// Области в порядке рисования (последняя — сверху).
     pub regions: Vec<super::regions::NavMapRegionOverlay>,
     /// Линии поверх стен (`PostWallDrawingAction`): начало, конец (координаты как у стен —
-    /// ось Y перевёрнута) и цвет; вблизи — полосами толщиной 0,1 м.
-    pub overlay_lines: Vec<(Vec2, Vec2, [u8; 4])>,
+    /// ось Y перевёрнута), цвет и полутолщина полосы вблизи, м.
+    pub overlay_lines: Vec<(Vec2, Vec2, [u8; 4], f32)>,
 }
 
 impl Default for NavMapLayers {
@@ -81,6 +81,30 @@ impl Default for NavMapLayers {
             overlay_lines: Vec::new(),
         }
     }
+}
+
+/// Произведение цветов (`Color * Color`).
+pub fn multiply_color(a: [u8; 4], b: [u8; 4]) -> [u8; 4] {
+    std::array::from_fn(|i| ((u16::from(a[i]) * u16::from(b[i])) / 255) as u8)
+}
+
+/// Из линейного цвета в sRGB (`Color.ToSrgb`).
+pub fn linear_to_srgb(color: [u8; 4]) -> [u8; 4] {
+    let convert = |c: u8| {
+        let c = f32::from(c) / 255.0;
+        let s = if c <= 0.003_130_8 {
+            c * 12.92
+        } else {
+            1.055 * c.powf(1.0 / 2.4) - 0.055
+        };
+        (s.clamp(0.0, 1.0) * 255.0).round() as u8
+    };
+    [
+        convert(color[0]),
+        convert(color[1]),
+        convert(color[2]),
+        color[3],
+    ]
 }
 
 /// Середина карты: середина клеток пола.
@@ -164,18 +188,18 @@ pub fn render_nav_map(
         frame.line(rb, lb, layers.wall_color);
         frame.line(lb, lt, layers.wall_color);
     }
-    // Линии поверх стен: издали — отрезками, вблизи — полосами (`DrawPipeNetwork`).
-    const LINE_THICKNESS: f32 = 0.05;
-    for &(a, b, color) in &layers.overlay_lines {
+    // Линии поверх стен: издали — отрезками, вблизи — полосами (`DrawPipeNetwork`,
+    // `DrawCableNetwork`).
+    for &(a, b, color, half) in &layers.overlay_lines {
         if view.range / MAX_DISPLAYED_RANGE > 0.5 {
             frame.line(to_screen(a - offset_vec), to_screen(b - offset_vec), color);
         } else {
             let (min, max) = (a.min(b), a.max(b));
             let corners = [
-                Vec2::new(min.x - LINE_THICKNESS, min.y - LINE_THICKNESS),
-                Vec2::new(max.x + LINE_THICKNESS, min.y - LINE_THICKNESS),
-                Vec2::new(max.x + LINE_THICKNESS, max.y + LINE_THICKNESS),
-                Vec2::new(min.x - LINE_THICKNESS, max.y + LINE_THICKNESS),
+                Vec2::new(min.x - half, min.y - half),
+                Vec2::new(max.x + half, min.y - half),
+                Vec2::new(max.x + half, max.y + half),
+                Vec2::new(min.x - half, max.y + half),
             ]
             .map(|p| to_screen(p - offset_vec));
             frame.quad(corners, color);

@@ -35,7 +35,7 @@ use crate::atmos_alerts::{
 use crate::examine::loc;
 use crate::nav_map::NavMap;
 use crate::nav_map::regions::region_overlays;
-use crate::nav_map::render::{NavMapBlip, NavMapLayers, map_center};
+use crate::nav_map::render::{NavMapBlip, NavMapLayers, map_center, multiply_color};
 use crate::station_map_ui::{change_view, row, spawn_map_canvas_with, spawn_view_controls};
 
 /// Сколько секунд идёт заглушение (`SilencingDuration`).
@@ -97,10 +97,6 @@ fn change(f: impl Fn(&mut AtmosAlertsView) + Send + Sync + 'static) -> UiAction 
     })
 }
 
-fn multiply(a: [u8; 4], b: [u8; 4]) -> [u8; 4] {
-    std::array::from_fn(|i| ((u16::from(a[i]) * u16::from(b[i])) / 255) as u8)
-}
-
 /// Цвет отметки уровня (`GetBlipTexture`); у «взломана» отметки нет.
 pub fn blip_color(state: AtmosAlarmType) -> Option<[u8; 4]> {
     match state {
@@ -118,9 +114,9 @@ pub fn region_color(
     owner: NetEntity,
     tracked: Option<NetEntity>,
 ) -> Option<[u8; 4]> {
-    let mut color = multiply(blip_color(state)?, REGION_BASE);
+    let mut color = multiply_color(blip_color(state)?, REGION_BASE);
     if tracked.is_some_and(|t| t != owner) {
-        color = multiply(color, DIM_GRAY);
+        color = multiply_color(color, DIM_GRAY);
     }
     Some(color)
 }
@@ -469,7 +465,7 @@ fn window(
                 continue;
             };
             if view.tracked.is_some_and(|t| t != net) {
-                color = multiply(color, DIM_GRAY);
+                color = multiply_color(color, DIM_GRAY);
             }
             blips.push(NavMapBlip {
                 local: astrocore_math::Vec2::new(device.position.0, device.position.1),

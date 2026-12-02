@@ -941,6 +941,7 @@ fn run() -> Result<(), String> {
     .add_plugins(astrocore_game::crew_monitoring_ui::CrewMonitoringUiPlugin)
     .add_plugins(astrocore_game::atmos_alerts_ui::AtmosAlertsUiPlugin)
     .add_plugins(astrocore_game::atmos_monitoring_ui::AtmosMonitoringUiPlugin)
+    .add_plugins(astrocore_game::power_monitoring_ui::PowerMonitoringUiPlugin)
     .add_plugins(astrocore_game::surveillance_camera_ui::SurveillanceCameraUiPlugin)
     .add_plugins(astrocore_game::pinpointer_view::PinpointerViewPlugin)
     .add_plugins(astrocore_game::war_declarator_ui::WarDeclaratorUiPlugin)
