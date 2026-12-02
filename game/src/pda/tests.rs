@@ -197,7 +197,7 @@ fn a_program_notification_rings_the_pda() {
     let (mut world, pda) = setup();
     crate::cartridge_loader::send_notification(&mut world, pda, "News", "[b]hi");
     assert!(world.get::<Ringer>(pda).unwrap().active);
-    assert_eq!(crate::examine::escape_text("[b]\\"), "\\[b]\\\\");
+    assert_eq!(astrocore_loc::escape_text("[b]\\"), "\\[b]\\\\");
 }
 
 #[test]

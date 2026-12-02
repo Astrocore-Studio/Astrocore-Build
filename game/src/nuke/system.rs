@@ -20,10 +20,11 @@ use bevy_ecs::world::World;
 
 use super::components::*;
 use crate::do_after::{DoAfterArgs, DoAfterDone, DoAfterWorldExt};
-use crate::examine::{Examined, loc, strip_markup};
+use crate::examine::{Examined, loc};
 use crate::global_sound::{self, StationEventMusicType};
 use crate::item_slots;
 use crate::popups::{PopupType, PopupWorldExt};
+use astrocore_loc::remove_markup;
 
 /// Запас между концом песни и сиреной, с (`NukeSongBuffer`).
 const NUKE_SONG_BUFFER: f32 = 1.5;
@@ -485,7 +486,7 @@ pub fn arm_bomb(world: &mut World, entity: Entity) {
         "nuke-component-announcement-armed",
         &[
             ("time", LocArg::from(component.remaining_time as i64)),
-            ("location", LocArg::from(strip_markup(&location))),
+            ("location", LocArg::from(remove_markup(&location))),
         ],
     );
     let sender = loc(world, "nuke-component-announcement-sender", &[]);

@@ -44,7 +44,8 @@ use crate::cargo_orders::{
     CargoOrderConsoleMode, CargoPalletAppraise, CargoPalletConsoleInterfaceState, CargoPalletSell,
     CargoProduct, ORDERS_UI_KEY, SALE_UI_KEY, cargo_product,
 };
-use crate::examine::{loc, strip_markup};
+use crate::examine::loc;
+use astrocore_loc::remove_markup;
 
 const ORDERS_KIND: &str = "CargoOrderConsoleBoundUserInterface";
 const BOUNTY_KIND: &str = "CargoBountyConsoleBoundUserInterface";
@@ -212,7 +213,7 @@ pub(crate) fn account_code(world: &GameWorld, account: &str) -> String {
 }
 
 pub(crate) fn text(world: &GameWorld, key: &str, args: &[(&str, LocArg)]) -> String {
-    strip_markup(&loc(world, key, args))
+    remove_markup(&loc(world, key, args))
 }
 
 /// Кнопка; выключенная — серая и без действия.

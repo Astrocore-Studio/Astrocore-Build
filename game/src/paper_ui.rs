@@ -7,6 +7,7 @@
 //! Нет пока: оформления листа по прототипу (`PaperVisualsComponent`: фон, поля, цвет
 //! шрифта), курсора внутри текста и разметки в тексте — текст показывается без тегов.
 
+use astrocore_client::RichText;
 use astrocore_client::{
     Game, KeyboardFocus, Sprite, UiAction, UiStyle, WindowKinds, spawn_button, spawn_label,
 };
@@ -18,7 +19,7 @@ use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
 use bevy_ecs::world::World as GameWorld;
 
-use crate::examine::{loc, strip_markup};
+use crate::examine::loc;
 use crate::paper::{
     PaperAction, PaperInputText, PaperUiState, PaperVisualizer, STAMP_VISUALS, STATUS_VISUALS,
     UI_KEY, WRITTEN,
@@ -81,21 +82,29 @@ fn window(
             BackgroundColor(PAGE),
         ))
         .id();
-    let text = if writing && input.paper == Some(entity) {
-        if input.focused {
+    // Написанное показывается разметкой (`WrittenTextLabel`), набираемое — как есть.
+    let plain = if writing && input.paper == Some(entity) {
+        Some(if input.focused {
             format!("{}_", input.text)
         } else {
             input.text.clone()
-        }
+        })
     } else if state.text.is_empty() {
-        loc(world, "paper-ui-blank-page-message", &[])
+        Some(loc(world, "paper-ui-blank-page-message", &[]))
     } else {
-        strip_markup(&state.text)
+        None
     };
-    let body = commands
-        .spawn((ChildOf(page), style.text(text, 14.0)))
-        .insert(TextColor(INK))
-        .id();
+    let body = match plain {
+        Some(text) => commands
+            .spawn((ChildOf(page), style.text(text, 14.0), TextColor(INK)))
+            .id(),
+        None => commands
+            .spawn((
+                ChildOf(page),
+                RichText::new(state.text.clone(), 14.0).with_color(INK),
+            ))
+            .id(),
+    };
     if writing {
         commands.entity(body).insert((
             bevy::ui::DeprecatedInteraction::default(),

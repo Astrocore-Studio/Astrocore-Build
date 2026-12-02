@@ -20,9 +20,10 @@ use serde::{Deserialize, Serialize};
 use crate::cartridge_loader::{
     CartridgeMessage, CartridgeRelayed, CartridgeUiReady, update_cartridge_ui_state,
 };
-use crate::examine::{escape_text, loc};
+use crate::examine::loc;
 use crate::hands::HandsWorldExt;
 use crate::interaction::InteractUsing;
+use astrocore_loc::escape_text;
 
 /// Длина описания и «для кого» (`MaximumStringLength`).
 pub const MAXIMUM_STRING_LENGTH: usize = 30;

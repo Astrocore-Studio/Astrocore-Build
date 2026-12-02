@@ -97,26 +97,6 @@ pub fn format_direction(world: &World, direction: astrocore_math::Direction) -> 
     loc(world, &format!("zzzz-fmt-direction-{direction:?}"), &[])
 }
 
-/// Убирает разметку SS14 (`[color=red]…[/color]`) для простого текста.
-pub fn strip_markup(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut depth = 0usize;
-    for ch in text.chars() {
-        match ch {
-            '[' => depth += 1,
-            ']' if depth > 0 => depth -= 1,
-            _ if depth == 0 => out.push(ch),
-            _ => {}
-        }
-    }
-    out
-}
-
-/// Текст игрока как текст, а не разметка (`FormattedMessage.EscapeText`).
-pub fn escape_text(text: &str) -> String {
-    text.replace('\\', "\\\\").replace('[', "\\[")
-}
-
 /// Сущности в пределах расстояния и без преград между ними (`InRangeUnOccluded`).
 pub fn entities_in_range_unoccluded(world: &World, a: Entity, b: Entity, range: f32) -> bool {
     let (Some(from), Some(to)) = (world.map_coordinates(a), world.map_coordinates(b)) else {
@@ -426,10 +406,6 @@ mod tests {
                 .unwrap()
                 .contains("item-component-on-examine-size")
                 || lines.len() == 2
-        );
-        assert_eq!(
-            strip_markup("This is a [bold]small[/bold] [color=red]item[/color]."),
-            "This is a small item."
         );
     }
 }

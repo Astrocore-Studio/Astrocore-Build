@@ -231,8 +231,8 @@ fn sync_panel(
         };
         let tooltip = format!(
             "{}\n{}",
-            crate::examine::strip_markup(&loc(world, &alert.name, &[])),
-            crate::examine::strip_markup(&loc(world, &alert.description, &[]))
+            astrocore_loc::remove_markup(&loc(world, &alert.name, &[])),
+            astrocore_loc::remove_markup(&loc(world, &alert.description, &[]))
         );
         let alert_type = alert.id.clone();
         let button = commands

@@ -618,7 +618,7 @@ fn criminal_window(
         } else {
             "criminal-records-console-wanted-reason"
         };
-        let label = crate::examine::strip_markup(&loc(world, key, &[]));
+        let label = astrocore_loc::remove_markup(&loc(world, key, &[]));
         spawn_label(commands, card, style, &format!("{label}: {reason}"));
     }
     // Статус.

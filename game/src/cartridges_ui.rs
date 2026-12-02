@@ -129,7 +129,7 @@ pub fn wanted_lines(world: &GameWorld, record: &WantedRecord) -> Vec<String> {
     use astrocore_loc::LocArg;
     let info = &record.target_info;
     let text = |key: &str, arg: &str, value: LocArg| {
-        crate::examine::strip_markup(&loc(world, key, &[(arg, value)]))
+        astrocore_loc::remove_markup(&loc(world, key, &[(arg, value)]))
     };
     let mut lines = vec![
         info.name.clone(),
@@ -240,13 +240,13 @@ pub fn news_lines(world: &GameWorld, state: &NewsReaderUiState) -> Vec<String> {
     vec![
         article.title.clone(),
         format!("{target_num}/{total_num}"),
-        crate::examine::strip_markup(&article.content),
+        astrocore_loc::remove_markup(&article.content),
         format!(
             "{} {}",
             loc(world, "news-read-ui-time-prefix-text", &[]),
             crate::news_writer_ui::share_time_text(article.share_time)
         ),
-        crate::examine::strip_markup(&format!(
+        astrocore_loc::remove_markup(&format!(
             "{} {author}",
             loc(world, "news-read-ui-author-prefix", &[])
         )),

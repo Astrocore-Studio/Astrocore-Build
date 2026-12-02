@@ -652,7 +652,7 @@ fn window(
     }
     if view.tab == 0 && list.is_empty() {
         let [r, g, b] = STATUS_GOOD;
-        let text = crate::examine::strip_markup(&loc(
+        let text = astrocore_loc::remove_markup(&loc(
             world,
             "atmos-alerts-window-no-active-alerts",
             &[("color", LocArg::from(format!("#{r:02X}{g:02X}{b:02X}")))],

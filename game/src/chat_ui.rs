@@ -12,7 +12,7 @@
 
 use std::collections::{HashMap, VecDeque};
 
-use astrocore_client::{Game, KeyboardFocus, UiStyle};
+use astrocore_client::{Game, KeyboardFocus, RichText, UiStyle};
 use astrocore_console::ConfigWorldExt;
 use astrocore_loc::LocArg;
 use astrocore_map::TransformWorldExt;
@@ -326,99 +326,6 @@ pub fn add_local_line(world: &mut GameWorld, text: &str, color: &str) {
 
 // ---------------------------------------------------------------- разметка
 
-/// Кусок текста с цветом.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Span {
-    pub text: String,
-    pub color: GameColor,
-    pub bold: bool,
-    pub italic: bool,
-}
-
-/// Разбор разметки SS14 (`FormattedMessage.FromMarkup`): цвет, жирный, курсив; остальные
-/// теги (`font`, `BubbleHeader`, `Name`, ссылки) только снимаются. `\[`, `\]` — скобки.
-pub fn markup_spans(text: &str, base: GameColor) -> Vec<Span> {
-    let mut spans: Vec<Span> = Vec::new();
-    let mut colors = vec![base];
-    let (mut bold, mut italic) = (0u32, 0u32);
-    let mut current = String::new();
-    let mut chars = text.chars().peekable();
-    let flush = |spans: &mut Vec<Span>, current: &mut String, color: GameColor, b: u32, i: u32| {
-        if current.is_empty() {
-            return;
-        }
-        let text = std::mem::take(current);
-        match spans.last_mut() {
-            Some(last) if last.color == color && last.bold == (b > 0) && last.italic == (i > 0) => {
-                last.text.push_str(&text);
-            }
-            _ => spans.push(Span {
-                text,
-                color,
-                bold: b > 0,
-                italic: i > 0,
-            }),
-        }
-    };
-    while let Some(c) = chars.next() {
-        if c == '\\' && matches!(chars.peek(), Some('[' | ']' | '\\')) {
-            current.push(chars.next().unwrap_or('\\'));
-            continue;
-        }
-        if c != '[' {
-            current.push(c);
-            continue;
-        }
-        let mut tag = String::new();
-        let mut closed = false;
-        for t in chars.by_ref() {
-            if t == ']' {
-                closed = true;
-                break;
-            }
-            tag.push(t);
-        }
-        if !closed {
-            current.push('[');
-            current.push_str(&tag);
-            continue;
-        }
-        let color = *colors.last().unwrap_or(&base);
-        flush(&mut spans, &mut current, color, bold, italic);
-        let (closing, body) = match tag.strip_prefix('/') {
-            Some(body) => (true, body),
-            None => (false, tag.as_str()),
-        };
-        let name = body
-            .split(|c: char| c == '=' || c.is_whitespace())
-            .next()
-            .unwrap_or("")
-            .to_ascii_lowercase();
-        match (name.as_str(), closing) {
-            ("color", false) => {
-                let value = body
-                    .split_once('=')
-                    .map(|(_, v)| v.trim().trim_matches('"'));
-                let parsed = value.and_then(GameColor::parse).unwrap_or(color);
-                colors.push(parsed);
-            }
-            ("color", true) => {
-                if colors.len() > 1 {
-                    colors.pop();
-                }
-            }
-            ("bold", false) => bold += 1,
-            ("bold", true) => bold = bold.saturating_sub(1),
-            ("italic", false) => italic += 1,
-            ("italic", true) => italic = italic.saturating_sub(1),
-            _ => {}
-        }
-    }
-    let color = *colors.last().unwrap_or(&base);
-    flush(&mut spans, &mut current, color, bold, italic);
-    spans
-}
-
 /// Текст между `[tag]` и `[/tag]` (`GetStringInsideTag`).
 pub fn string_inside_tag(wrapped: &str, tag: &str) -> String {
     let open = format!("[{tag}]");
@@ -603,42 +510,18 @@ struct ChatPanel;
 #[derive(Component)]
 struct BubbleView(u64);
 
-pub(crate) fn spans_text(
+/// Строка разметки с цветом по умолчанию (`RichTextLabel`).
+pub(crate) fn rich_text(
     commands: &mut Commands,
-    style: &UiStyle,
     parent: Entity,
-    spans: &[Span],
+    markup: &str,
+    color: GameColor,
     size: f32,
 ) {
-    let text = commands
-        .spawn((
-            ChildOf(parent),
-            Text::default(),
-            TextFont {
-                font: style.font.clone().into(),
-                font_size: size.into(),
-                ..default()
-            },
-        ))
-        .id();
-    for span in spans {
-        // Без жирного шрифта жирный текст чуть светлее.
-        let color = if span.bold {
-            span.color.with_alpha(1.0)
-        } else {
-            span.color
-        };
-        commands.spawn((
-            ChildOf(text),
-            TextSpan::new(span.text.clone()),
-            TextFont {
-                font: style.font.clone().into(),
-                font_size: size.into(),
-                ..default()
-            },
-            TextColor(bevy_color(color)),
-        ));
-    }
+    commands.spawn((
+        ChildOf(parent),
+        RichText::new(markup, size).with_color(bevy_color(color)),
+    ));
 }
 
 /// Клавиши чата: открытие по каналам, набор, отправка, перебор каналов, листание.
@@ -802,8 +685,13 @@ fn draw(
     let end = messages.len().saturating_sub(input.scroll);
     let start = end.saturating_sub(SHOWN_MESSAGES);
     for message in &messages[start..end] {
-        let spans = markup_spans(&message.wrapped_message, line_color(message));
-        spans_text(&mut commands, &style, history, &spans, 14.0);
+        rich_text(
+            &mut commands,
+            history,
+            &message.wrapped_message,
+            line_color(message),
+            14.0,
+        );
     }
     // Строка ввода с кнопкой канала (`ChannelSelectorButton`).
     let channel = if input.text.trim().is_empty() {
@@ -825,18 +713,11 @@ fn draw(
         ))
         .id();
     let name = loc(world, channel.loc_key(), &[]);
-    spans_text(
-        &mut commands,
-        &style,
-        row,
-        &[Span {
-            text: name,
-            color: channel.color(),
-            bold: false,
-            italic: false,
-        }],
-        14.0,
-    );
+    commands.spawn((
+        ChildOf(row),
+        style.text(name, 14.0),
+        TextColor(bevy_color(channel.color())),
+    ));
     let shown_text = if input.focused {
         format!("{}_", input.text)
     } else if input.text.is_empty() {
@@ -853,18 +734,11 @@ fn draw(
     } else {
         GameColor::parse("gray").unwrap_or(GameColor::WHITE)
     };
-    spans_text(
-        &mut commands,
-        &style,
-        row,
-        &[Span {
-            text: shown_text,
-            color,
-            bold: false,
-            italic: false,
-        }],
-        14.0,
-    );
+    commands.spawn((
+        ChildOf(row),
+        style.text(shown_text, 14.0),
+        TextColor(bevy_color(color)),
+    ));
 }
 
 /// Облачки речи: время идёт, облачка ставятся над говорящими стопкой.
@@ -872,7 +746,6 @@ fn bubbles(
     mut commands: Commands,
     mut game: ResMut<Game>,
     time: Res<Time>,
-    style: Res<UiStyle>,
     camera: Single<(&Camera, &GlobalTransform), With<astrocore_client::WorldCamera>>,
     mut views: Query<(Entity, &BubbleView, &mut Node, &ComputedNode)>,
 ) {
@@ -956,11 +829,15 @@ fn bubbles(
             _ => GameColor::WHITE,
         };
         if !bubble.header.is_empty() {
-            let header = markup_spans(&bubble.header, base.with_alpha(0.8));
-            spans_text(&mut commands, &style, view, &header, 11.0);
+            rich_text(
+                &mut commands,
+                view,
+                &bubble.header,
+                base.with_alpha(0.8),
+                11.0,
+            );
         }
-        let content = markup_spans(&bubble.content, base);
-        spans_text(&mut commands, &style, view, &content, 13.0);
+        rich_text(&mut commands, view, &bubble.content, base, 13.0);
         *offset += 20.0;
     }
 }

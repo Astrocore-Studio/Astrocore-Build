@@ -9,6 +9,7 @@
 //! Отличия: одна страница вместо вкладок «главная», «программы», «настройки»; строки не
 //! копируются в буфер обмена; уровень тревоги — без цвета.
 
+use astrocore_client::RichText;
 use astrocore_client::{UiAction, UiStyle, spawn_button, spawn_label};
 use astrocore_ecs::GameTime;
 use astrocore_loc::LocArg;
@@ -18,13 +19,14 @@ use bevy_ecs::world::World as GameWorld;
 
 use crate::access::{PDA_ID_SLOT, PDA_PEN_SLOT};
 use crate::alert_level::alert_level_data;
-use crate::examine::{loc, strip_markup};
+use crate::examine::loc;
 use crate::game_ticker::ClientLobby;
 use crate::item_slots::ItemSlotButtonPressed;
 use crate::pda::PDA_UI_KEY;
 use crate::pda::system::{
     PdaLockUplinkMessage, PdaShowRingtoneMessage, PdaShowUplinkMessage, PdaUpdateState,
 };
+use astrocore_loc::remove_markup;
 
 /// Время станции «чч:мм:сс».
 pub fn station_time_text(seconds: f64) -> String {
@@ -45,7 +47,7 @@ pub fn home_lines(world: &GameWorld, state: &PdaUpdateState, station_time: f64) 
         lines.push(loc(
             world,
             "comp-pda-ui-owner",
-            &[("actualOwnerName", LocArg::from(strip_markup(owner)))],
+            &[("actualOwnerName", LocArg::from(remove_markup(owner)))],
         ));
     }
     if info.id_owner.is_some() || info.job_title.is_some() {
@@ -61,8 +63,8 @@ pub fn home_lines(world: &GameWorld, state: &PdaUpdateState, station_time: f64) 
             world,
             "comp-pda-ui",
             &[
-                ("owner", LocArg::from(strip_markup(&owner))),
-                ("jobTitle", LocArg::from(strip_markup(&job))),
+                ("owner", LocArg::from(remove_markup(&owner))),
+                ("jobTitle", LocArg::from(remove_markup(&job))),
             ],
         ));
     } else {
@@ -136,7 +138,7 @@ pub(super) fn window(
         return;
     }
     for line in home_lines(world, &state, station_time(world)) {
-        spawn_label(commands, content, style, &strip_markup(&line));
+        commands.spawn((ChildOf(content), RichText::new(line, 14.0)));
     }
     let address = state
         .address

@@ -16,8 +16,9 @@ use astrocore_net::ClientNet;
 use bevy::prelude::*;
 use bevy_ecs::world::World as GameWorld;
 
-use crate::examine::{loc, strip_markup};
+use crate::examine::loc;
 use crate::hands::{Hands, HandsWorldExt};
+use astrocore_loc::remove_markup;
 
 /// Вид строки: текст для предмета или ничего (`Subs.ItemStatus`).
 pub type ItemStatusFn = fn(&mut GameWorld, Entity) -> Option<String>;
@@ -39,7 +40,7 @@ pub fn status_lines(world: &mut GameWorld, kinds: &[ItemStatusFn], item: Entity)
         .iter()
         .filter_map(|kind| kind(world, item))
         .flat_map(|text| {
-            strip_markup(&text)
+            remove_markup(&text)
                 .lines()
                 .map(str::to_owned)
                 .collect::<Vec<_>>()

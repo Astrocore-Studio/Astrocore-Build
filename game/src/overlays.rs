@@ -2,6 +2,7 @@
 //! осмотра и контекстное меню. Образец — `PopupOverlay`, `DoAfterOverlay`,
 //! `ExamineSystem` и `ContextMenuUIController` клиента SS14 @ 2f4a2aad.
 
+use astrocore_client::RichText;
 use astrocore_client::{Game, Hovered, Tooltip, UiAction, UiHover, UiStyle};
 use astrocore_ecs::GameTime;
 use astrocore_loc::EntityNameWorldExt;
@@ -12,7 +13,7 @@ use bevy::ui::DeprecatedInteraction as Interaction;
 use bevy::window::PrimaryWindow;
 
 use crate::do_after::DoAfterBars;
-use crate::examine::{ExamineMessage, ExamineResult, strip_markup};
+use crate::examine::{ExamineMessage, ExamineResult};
 use crate::hands::HandsWorldExt;
 use crate::popups::{Popup, PopupPlace, PopupQueue, PopupType, popup_lifetime};
 use crate::verbs::{VerbMenuData, VerbMessage};
@@ -300,7 +301,7 @@ fn show_examine(
         .id();
     commands.spawn((ChildOf(panel), style.text(result.name.clone(), 16.0)));
     for line in &result.lines {
-        commands.spawn((ChildOf(panel), style.text(strip_markup(line), 13.0)));
+        commands.spawn((ChildOf(panel), RichText::new(line.clone(), 13.0)));
     }
 }
 

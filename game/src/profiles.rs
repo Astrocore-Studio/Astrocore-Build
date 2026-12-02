@@ -639,7 +639,7 @@ fn name_case(name: &str) -> String {
 
 /// Без разметки `[тег]` (`FormattedMessage.RemoveMarkup`).
 fn remove_markup(text: &str) -> String {
-    crate::examine::strip_markup(text)
+    astrocore_loc::remove_markup(text)
 }
 
 /// Выбирается ли роль в настройках (`SetPreference`): у должностей по умолчанию да, у

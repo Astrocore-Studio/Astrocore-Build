@@ -8,7 +8,7 @@
 
 use std::time::Duration;
 
-use astrocore_client::{Game, UiAction, UiStyle};
+use astrocore_client::{Game, RichText, UiAction, UiStyle};
 use astrocore_ecs::GameTime;
 use astrocore_loc::LocArg;
 use astrocore_net::NetEventWorldExt;
@@ -18,10 +18,11 @@ use bevy_ecs::world::World as GameWorld;
 
 use crate::character_editor::departments;
 use crate::character_ui::{Ui, text_or};
-use crate::examine::{loc, strip_markup};
+use crate::examine::loc;
 use crate::game_ticker::{ClientLobby, LobbyRequest, RoundEndMessage};
 use crate::preferences::ClientPreferences;
 use crate::stations::{ClientJobsAvailable, StationJobsInfo};
+use astrocore_loc::remove_markup;
 
 const BACKDROP: Color = Color::srgb(0.04, 0.05, 0.07);
 const PANEL: Color = Color::srgba(0.08, 0.09, 0.12, 0.97);
@@ -188,7 +189,7 @@ pub fn round_end_lines(world: &GameWorld, end: &RoundEndMessage) -> Vec<String> 
         };
         lines.push(line);
     }
-    lines.into_iter().map(|l| strip_markup(&l)).collect()
+    lines.into_iter().map(|l| remove_markup(&l)).collect()
 }
 
 #[derive(Component)]
@@ -306,9 +307,9 @@ fn lobby_screen(
         text_or(world, "ui-lobby-server-info-block", "Сервер"),
         14.0,
     );
-    for line in strip_markup(&lobby.info).lines() {
-        ui.label(info, line.trim_start(), 13.0);
-    }
+    let text: Vec<&str> = lobby.info.lines().map(str::trim_start).collect();
+    ui.commands
+        .spawn((ChildOf(info), RichText::new(text.join("\n"), 13.0)));
 
     let side = ui.node(
         screen,

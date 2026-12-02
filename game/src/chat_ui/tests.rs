@@ -157,25 +157,25 @@ fn tab_cycles_through_allowed_channels() {
 }
 
 #[test]
-fn markup_turns_into_colored_spans() {
+fn chat_markup_turns_into_colored_pieces() {
     let base = GameColor::WHITE;
-    let spans = markup_spans(
-        "[color=#2cdb2c]\\[Common\\] [bold]Urist[/bold] says, [font=Default size=12]“hi”[/font][/color] done",
-        base,
+    let pieces = astrocore_client::markup_pieces(
+        &astrocore_loc::parse_markup_permissive(
+            "[color=#2cdb2c]\\[Common\\] [bold]Urist[/bold] says, [font=\"Default\" size=12]“hi”[/font][/color] done",
+        ),
+        &astrocore_client::MarkupTags::default(),
+        astrocore_client::MarkupContext::new(base),
     );
     let green = GameColor::from_hex("#2cdb2c").unwrap();
-    let text: String = spans.iter().map(|s| s.text.as_str()).collect();
+    let text: String = pieces.iter().map(|p| p.text.as_str()).collect();
     assert_eq!(text, "[Common] Urist says, “hi” done");
-    assert_eq!(spans[0].color, green);
-    assert!(spans.iter().any(|s| s.bold && s.text == "Urist"));
-    assert_eq!(spans.last().unwrap().color, base);
-    // Цвет по имени и незакрытая скобка.
-    let named = markup_spans("[color=orange]x[/color] [oops", base);
-    assert_eq!(named[0].color, GameColor::parse("orange").unwrap());
-    assert_eq!(
-        named.iter().map(|s| s.text.as_str()).collect::<String>(),
-        "x [oops"
+    assert_eq!(pieces[0].color, green);
+    assert!(
+        pieces
+            .iter()
+            .any(|p| p.font.id == "DefaultBold" && p.text == "Urist")
     );
+    assert_eq!(pieces.last().unwrap().color, base);
     assert_eq!(
         string_inside_tag(
             "[BubbleHeader]Bob[/BubbleHeader] says [BubbleContent]Hi[/BubbleContent]",

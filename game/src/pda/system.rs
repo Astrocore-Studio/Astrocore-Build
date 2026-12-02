@@ -208,7 +208,7 @@ fn on_notification(world: &mut World, pda: Entity, event: &CartridgeLoaderNotifi
     let Some(session) = world.get::<astrocore_net::Actor>(holder).map(|a| a.session) else {
         return;
     };
-    let message = crate::examine::escape_text(&event.message);
+    let message = astrocore_loc::escape_text(&event.message);
     let wrapped = crate::examine::loc(
         world,
         "pda-notification-message",

@@ -12,6 +12,7 @@
 //!
 //! Без доступа к консоли кнопка изучения серая, с подсказкой «нет доступа».
 
+use astrocore_client::RichText;
 use astrocore_client::{Tooltip, UiAction, UiStyle, WindowKinds, spawn_label};
 use astrocore_loc::LocArg;
 use astrocore_ui::{OpenUi, UiWorldExt};
@@ -44,14 +45,12 @@ pub fn parse_color(hex: &str) -> Option<Color> {
     Some(Color::srgb_u8(channel(0)?, channel(2)?, channel(4)?))
 }
 
-fn lines(commands: &mut Commands, parent: Entity, style: &UiStyle, list: &[String]) {
+fn lines(commands: &mut Commands, parent: Entity, list: &[String]) {
     for line in list {
-        commands
-            .spawn((
-                ChildOf(parent),
-                style.text(crate::examine::strip_markup(line), 12.0),
-            ))
-            .insert(TextColor(DIM));
+        commands.spawn((
+            ChildOf(parent),
+            RichText::new(line.clone(), 12.0).with_color(DIM),
+        ));
     }
 }
 
@@ -202,7 +201,7 @@ fn console_window(
         }
         let mut description = technology_description(world, &technology, true, true, false);
         description.retain(|l| !l.is_empty());
-        lines(commands, card, style, &description);
+        lines(commands, card, &description);
         let id = technology.id.clone();
         let research = button(
             commands,

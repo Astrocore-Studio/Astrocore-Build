@@ -10,6 +10,7 @@
 //! Нет пока: поиска в окне телепорта, «самый популярный» и «случайный, за кем следят» —
 //! нет следования; окна правил роли с задержкой.
 
+use astrocore_client::RichText;
 use astrocore_client::{Game, Lighting, Sprite, UiAction, UiStyle};
 use astrocore_net::{ClientNet, NetEventWorldExt};
 use bevy::prelude::*;
@@ -382,7 +383,7 @@ fn roles_window(
         commands.spawn((ChildOf(entry), style.text(role.name.clone(), 15.0)));
         commands.spawn((
             ChildOf(entry),
-            style.text(crate::examine::strip_markup(&role.description), 12.0),
+            RichText::new(role.description.clone(), 12.0),
         ));
         let left = (role.raffle_seconds_left - elapsed).max(0.0);
         let text = role_button_text(world, role.kind, role.raffle_player_count, left);

@@ -17,7 +17,7 @@ use bevy_ecs::world::World as GameWorld;
 
 use crate::admin_manager::{ClientAdmin, flags};
 use crate::bwoink::{BwoinkTextMessage, ClientBwoink, SYSTEM_USER};
-use crate::chat_ui::{markup_spans, spans_text};
+use crate::chat_ui::rich_text;
 use crate::examine::loc;
 
 const PANEL: Color = Color::srgba(0.07, 0.08, 0.11, 0.96);
@@ -342,11 +342,13 @@ fn draw(
         .map(|(_, lines)| lines.clone())
         .unwrap_or_default();
     for line in lines.iter().rev().take(40).rev() {
-        let spans = markup_spans(
+        rich_text(
+            &mut commands,
+            log,
             line,
             GameColor::parse("lightgray").unwrap_or(GameColor::WHITE),
+            13.0,
         );
-        spans_text(&mut commands, &style, log, &spans, 13.0);
     }
     if admin {
         let toggles = commands

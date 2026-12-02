@@ -16,10 +16,11 @@ use bevy_ecs::world::World as GameWorld;
 
 use crate::body::HumanoidProfile;
 use crate::damage::{Damageable, catalog_of};
-use crate::examine::{loc, strip_markup};
+use crate::examine::loc;
 use crate::fixed_point::FixedPoint2;
 use crate::health_analyzer::HealthAnalyzerUiState;
 use crate::mobs::{MobState, MobStateComponent};
+use astrocore_loc::remove_markup;
 
 const KIND: &str = "HealthAnalyzerBoundUserInterface";
 /// Значки групп урона: состояние — идентификатор группы строчными буквами.
@@ -232,13 +233,13 @@ pub fn health_section(
             commands,
             content,
             style,
-            &strip_markup(&text),
+            &remove_markup(&text),
             Color::srgb(1.0, 1.0, 0.0),
         );
     }
     if state.bleeding {
         let text = loc(world, "health-analyzer-window-entity-bleeding-text", &[]);
-        colored(commands, content, style, &strip_markup(&text), RED);
+        colored(commands, content, style, &remove_markup(&text), RED);
     }
     // Группы по убыванию урона, под каждой — её типы.
     let mut groups: Vec<(String, FixedPoint2)> = damageable

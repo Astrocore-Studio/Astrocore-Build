@@ -619,7 +619,7 @@ pub fn announce_shuttle_dock(world: &mut World, result: &ShuttleDockResult, exte
     let location = world
         .map_coordinates(shuttle)
         .map(|coordinates| crate::nav_map::nearest_beacon_string(world, coordinates))
-        .map(|text| crate::examine::strip_markup(&text))
+        .map(|text| astrocore_loc::remove_markup(&text))
         .unwrap_or_default();
     let extended_text = if extended {
         loc(world, &settings.launch_extended_message, &[])

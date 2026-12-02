@@ -24,7 +24,7 @@ use crate::admin_logs_eui::{AdminLogsMessage, AdminLogsWindow, IMPACTS, close_lo
 use crate::admin_manager::ClientAdmin;
 use crate::admin_system::{ClientPlayerList, PlayerInfo};
 use crate::ahelp_ui::AhelpWindow;
-use crate::chat_ui::{markup_spans, spans_text};
+use crate::chat_ui::rich_text;
 use crate::examine::loc;
 
 const PANEL: Color = Color::srgba(0.07, 0.08, 0.11, 0.96);
@@ -726,8 +726,7 @@ fn draw_logs(
         .take(LOGS_PER_PAGE)
     {
         let text = format!("{}: {}", log_time(log.date), log.message);
-        let spans = markup_spans(&text, impact_color(log.impact));
-        spans_text(commands, style, list, &spans, 13.0);
+        rich_text(commands, list, &text, impact_color(log.impact), 13.0);
     }
 }
 

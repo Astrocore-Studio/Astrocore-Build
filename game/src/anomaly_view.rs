@@ -120,7 +120,7 @@ pub fn scanner_lines(world: &GameWorld, state: &AnomalyScannerState, now: f64) -
     let mut lines: Vec<String> = state
         .message
         .iter()
-        .map(|l| crate::examine::strip_markup(l))
+        .map(|l| astrocore_loc::remove_markup(l))
         .collect();
     if let Some(next) = state.next_pulse_time {
         lines.push(String::new());

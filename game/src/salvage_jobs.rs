@@ -30,7 +30,8 @@ use crate::Side;
 use crate::cargo::StationBankAccount;
 use crate::cargo_bounty::cargo_bounty;
 use crate::cargo_orders::{EntitySold, StationCargoOrderDatabase};
-use crate::examine::{loc, strip_markup};
+use crate::examine::loc;
+use astrocore_loc::remove_markup;
 
 /// Окно доски (`SalvageJobBoardUiKey.Key`).
 pub const UI_KEY: &str = "enum.SalvageJobBoardUiKey.Key";
@@ -250,7 +251,7 @@ pub fn try_complete_salvage_job(world: &mut World, station: Entity, job: &str) -
     if old_rank != new_rank {
         // Объявление — с любой консоли доски.
         if let Some(console) = consoles(world).first().copied() {
-            let title = strip_markup(&loc(world, &new_rank.title, &[]));
+            let title = remove_markup(&loc(world, &new_rank.title, &[]));
             let message = loc(
                 world,
                 "job-board-radio-announce",

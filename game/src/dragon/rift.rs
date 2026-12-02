@@ -37,7 +37,7 @@ fn announce(world: &mut World, rift: Entity) {
     let location = world
         .map_coordinates(rift)
         .map(|at| crate::nav_map::nearest_beacon_string(world, at))
-        .map(|s| crate::examine::strip_markup(&s))
+        .map(|s| astrocore_loc::remove_markup(&s))
         .unwrap_or_default();
     let message = loc(
         world,

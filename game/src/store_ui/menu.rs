@@ -8,6 +8,7 @@
 //! валюты. Отличие: поиск — поле, в которое печатают после щелчка; описание — без
 //! разметки.
 
+use astrocore_client::RichText;
 use astrocore_client::{UiAction, UiStyle, spawn_button, spawn_label};
 use astrocore_ecs::GameTime;
 use astrocore_net::NetEntity;
@@ -21,7 +22,7 @@ use super::listing::{
     balance_text, can_withdraw_any, categories, listing_row, search_listings, sorted_listings,
 };
 use super::{DIM, FIELD, FIELD_FOCUSED, SELECTED, StoreMenu, disabled_button, edit_menu};
-use crate::examine::{loc, strip_markup};
+use crate::examine::loc;
 use crate::game_ticker::ClientLobby;
 use crate::store::components::{
     StoreBuyListingMessage, StoreRequestRefundMessage, StoreUpdateState,
@@ -234,12 +235,10 @@ pub(super) fn window(
             .id();
         spawn_label(commands, text, style, &row.name);
         if !row.description.is_empty() {
-            commands
-                .spawn((
-                    ChildOf(text),
-                    style.text(strip_markup(&row.description), 12.0),
-                ))
-                .insert(TextColor(DIM));
+            commands.spawn((
+                ChildOf(text),
+                RichText::new(row.description.clone(), 12.0).with_color(DIM),
+            ));
         }
         if !row.discount.is_empty() {
             spawn_label(commands, text, style, &row.discount);

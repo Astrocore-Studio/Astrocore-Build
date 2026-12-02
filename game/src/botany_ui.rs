@@ -7,6 +7,7 @@
 //! Под именем — вид растения (лотка) 64×64; у здоровья, роста и ресурсов лотка — полосы
 //! прогресса цветами `BotanySheetlet`.
 
+use astrocore_client::RichText;
 use astrocore_client::{Sprite, UiSpriteView, UiStyle, WindowKinds, spawn_label};
 use astrocore_ecs::EventWorldExt;
 use astrocore_net::{AppearanceChange, AppearanceValue, AppearanceWorldExt, NetEntities};
@@ -18,7 +19,7 @@ use crate::botany::PotencyVisuals;
 use crate::botany::analyzer::{PlantAnalyzerUiState, PlantTrayUiState};
 use crate::botany::items::POTENCY_VISUALS;
 use crate::chem_master_ui::reagent_name;
-use crate::examine::{loc, strip_markup};
+use crate::examine::loc;
 
 const ANALYZER_KIND: &str = "PlantAnalyzerBoundUserInterface";
 const TRAY_KIND: &str = "PlantTrayBoundUserInterface";
@@ -93,12 +94,7 @@ fn bullets(
         return;
     }
     for line in lines {
-        spawn_label(
-            commands,
-            parent,
-            style,
-            &format!("• {}", strip_markup(line)),
-        );
+        commands.spawn((ChildOf(parent), RichText::new(format!("• {line}"), 14.0)));
     }
 }
 
@@ -547,7 +543,7 @@ fn tray_window(
         style,
         &loc(world, "botany-ui-section-tray", &[]),
     );
-    spawn_label(commands, body, style, &strip_markup(&state.status));
+    commands.spawn((ChildOf(body), RichText::new(state.status.clone(), 14.0)));
     heading(
         commands,
         body,

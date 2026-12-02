@@ -1423,7 +1423,7 @@ fn send_entity_whisper(
     if !ignore_blocker && !can_speak(world, source) {
         return;
     }
-    let stripped = crate::examine::strip_markup(original);
+    let stripped = astrocore_loc::remove_markup(original);
     let message = transform_speech(world, source, &stripped);
     if message.is_empty() {
         return;
@@ -1554,7 +1554,7 @@ fn send_entity_emote(
             ("entity", LocArg::from(entity)),
             (
                 "message",
-                LocArg::from(crate::examine::strip_markup(action)),
+                LocArg::from(astrocore_loc::remove_markup(action)),
             ),
         ],
     );

@@ -398,7 +398,7 @@ fn window(
         None
     };
     if let Some(key) = warning {
-        let text = crate::examine::strip_markup(&loc(world, key, &[]));
+        let text = astrocore_loc::remove_markup(&loc(world, key, &[]));
         let label = spawn_label(commands, content, style, &text);
         commands.entity(label).insert(TextColor(WARNING_RED));
     }
@@ -611,7 +611,7 @@ fn window(
         commands,
         content,
         style,
-        &crate::examine::strip_markup(&loc(world, "power-monitoring-window-flavor-left", &[])),
+        &astrocore_loc::remove_markup(&loc(world, "power-monitoring-window-flavor-left", &[])),
     );
 }
 
