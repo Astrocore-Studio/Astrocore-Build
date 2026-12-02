@@ -6,7 +6,8 @@
 //! `DoorTimingWireAction`, `DoorSafetyWireAction`), провода автоматов
 //! (`VendingMachineContrabandWireAction` на `BaseToggleWireAction`,
 //! `VendingMachineEjectItemWireAction`), провод речи (`SpeechWireAction`), провод карты камер
-//! (`CameraMapVisibilityWireAction`) SS14 @ 2f4a2aad.
+//! (`CameraMapVisibilityWireAction`), `AirAlarmPanicWire`, `AtmosMonitorDeviceNetWire` SS14
+//! @ 2f4a2aad.
 //!
 //! Раскладка (цвет и буква каждого провода) одна на весь раунд для каждого вида раскладки:
 //! узнав провода одного шлюза, инженер знает провода всех. Провода остальных видов
@@ -31,6 +32,7 @@ use serde::{Deserialize, Serialize};
 use crate::Side;
 use crate::access::AccessReader;
 use crate::activatable_ui::ActivatableUiOpenAttempt;
+use crate::device_network::DeviceNetwork;
 use crate::do_after::DoAfterDone;
 use crate::doors::{
     Airlock, DoorBolt, set_auto_close_delay_modifier, set_bolt_lights_enabled, set_bolt_wire_cut,
@@ -220,6 +222,11 @@ pub enum WireAction {
     Speech,
     /// Метка на карте камер (`CameraMapVisibilityWireAction`).
     CameraMapVisibility,
+    /// «Паника» воздушной тревоги (`AirAlarmPanicWire`).
+    AirAlarmPanic,
+    /// Сеть устройств тревоги (`AtmosMonitorDeviceNetWire`); `alarm_on_pulse` — импульс
+    /// объявляет опасность.
+    AtmosMonitorDeviceNet { alarm_on_pulse: bool },
     /// Действие, которого ещё нет: режется без последствий.
     Other(String),
 }
@@ -258,6 +265,10 @@ impl WireAction {
             "VendingMachineEjectItemWireAction" => Self::VendingEject,
             "SpeechWireAction" => Self::Speech,
             "CameraMapVisibilityWireAction" => Self::CameraMapVisibility,
+            "AirAlarmPanicWire" => Self::AirAlarmPanic,
+            "AtmosMonitorDeviceNetWire" => Self::AtmosMonitorDeviceNet {
+                alarm_on_pulse: node.get("alarmOnPulse").and_then(DataNode::as_str) == Some("true"),
+            },
             other => Self::Other(other.to_owned()),
         })
     }
@@ -277,6 +288,8 @@ impl WireAction {
             Self::VendingEject => "VendingEject",
             Self::Speech => "Speech",
             Self::CameraMapVisibility => "CameraMapVisibility",
+            Self::AirAlarmPanic => "AirAlarmPanic",
+            Self::AtmosMonitorDeviceNet { .. } => "AtmosMonitorDeviceNet",
             Self::Other(name) => name,
         }
     }
@@ -333,6 +346,16 @@ impl WireAction {
                 "SpeechWireActionKey.StatusKey",
             ),
             Self::CameraMapVisibility => ("wire-name-camera-map", [0, 128, 128], "OnMapVisibility"),
+            Self::AirAlarmPanic => (
+                "wire-name-air-alarm-panic",
+                [255, 0, 0],
+                "AirAlarmWireStatus.Panic",
+            ),
+            Self::AtmosMonitorDeviceNet { .. } => (
+                "wire-name-device-net",
+                [255, 165, 0],
+                "AtmosMonitorAlarmWireActionKeys.Network",
+            ),
             Self::Other(_) => return None,
         })
     }
@@ -713,7 +736,7 @@ fn update_electrocution(world: &mut World, entity: Entity, wire: &Wire, pulse_ti
 }
 
 /// Состояние лампочки провода (`GetLightState`).
-fn light_state(world: &World, entity: Entity, wire: &Wire) -> Option<StatusLightState> {
+pub(crate) fn light_state(world: &World, entity: Entity, wire: &Wire) -> Option<StatusLightState> {
     use StatusLightState::*;
     let on_off = |value: bool| Some(if value { On } else { Off });
     match wire.action.as_ref()? {
@@ -772,6 +795,24 @@ fn light_state(world: &World, entity: Entity, wire: &Wire) -> Option<StatusLight
             Some(speech) => on_off(speech.enabled),
             None => Some(Off),
         },
+        WireAction::AirAlarmPanic => match world.get::<crate::atmos_alarms::AirAlarm>(entity) {
+            Some(alarm) => on_off(alarm.current_mode == crate::atmos_alarms::AirAlarmMode::Panic),
+            None => Some(Off),
+        },
+        WireAction::AtmosMonitorDeviceNet { .. } => {
+            if world
+                .get::<crate::atmos_alarms::AtmosAlarmable>(entity)
+                .is_none()
+            {
+                Some(Off)
+            } else if crate::atmos_alarms::highest_alert(world, entity)
+                == Some(crate::atmos_alarms::AtmosAlarmType::Danger)
+            {
+                Some(BlinkingFast)
+            } else {
+                Some(On)
+            }
+        }
         WireAction::CameraMapVisibility => {
             if world
                 .get::<crate::surveillance_camera::SurveillanceCamera>(entity)
@@ -1048,7 +1089,7 @@ fn generate_serial_number(world: &mut World) -> String {
 
 // Действия проводов.
 
-fn cut_action(world: &mut World, entity: Entity, user: Entity, wire: &Wire) -> bool {
+pub(crate) fn cut_action(world: &mut World, entity: Entity, user: Entity, wire: &Wire) -> bool {
     match wire.action.clone() {
         Some(WireAction::Power { .. }) => {
             if !try_set_electrocution(world, entity, user) {
@@ -1127,11 +1168,32 @@ fn cut_action(world: &mut World, entity: Entity, user: Entity, wire: &Wire) -> b
             crate::surveillance_camera::map::set_camera_visibility(world, entity, false);
             true
         }
+        Some(WireAction::AirAlarmPanic) => {
+            let Some(mut alarm) = world.get_mut::<crate::atmos_alarms::AirAlarm>(entity) else {
+                return true;
+            };
+            alarm.panic_wire_cut = true;
+            if world.get::<DeviceNetwork>(entity).is_some() {
+                crate::atmos_alarms::set_mode(
+                    world,
+                    entity,
+                    crate::atmos_alarms::AirAlarmMode::Panic,
+                    false,
+                );
+            }
+            true
+        }
+        Some(WireAction::AtmosMonitorDeviceNet { .. }) => {
+            if let Some(mut a) = world.get_mut::<crate::atmos_alarms::AtmosAlarmable>(entity) {
+                a.ignore_alarms = true;
+            }
+            true
+        }
         Some(WireAction::Other(_)) | None => true,
     }
 }
 
-fn mend_action(world: &mut World, entity: Entity, user: Entity, wire: &Wire) -> bool {
+pub(crate) fn mend_action(world: &mut World, entity: Entity, user: Entity, wire: &Wire) -> bool {
     match wire.action.clone() {
         Some(WireAction::Power { .. }) => {
             if !try_set_electrocution(world, entity, user) {
@@ -1193,11 +1255,33 @@ fn mend_action(world: &mut World, entity: Entity, user: Entity, wire: &Wire) -> 
             crate::surveillance_camera::map::set_camera_visibility(world, entity, true);
             true
         }
+        Some(WireAction::AirAlarmPanic) => {
+            let Some(mut alarm) = world.get_mut::<crate::atmos_alarms::AirAlarm>(entity) else {
+                return true;
+            };
+            alarm.panic_wire_cut = false;
+            let panic = alarm.current_mode == crate::atmos_alarms::AirAlarmMode::Panic;
+            if world.get::<DeviceNetwork>(entity).is_some() && panic {
+                crate::atmos_alarms::set_mode(
+                    world,
+                    entity,
+                    crate::atmos_alarms::AirAlarmMode::Filtering,
+                    false,
+                );
+            }
+            true
+        }
+        Some(WireAction::AtmosMonitorDeviceNet { .. }) => {
+            if let Some(mut a) = world.get_mut::<crate::atmos_alarms::AtmosAlarmable>(entity) {
+                a.ignore_alarms = false;
+            }
+            true
+        }
         Some(WireAction::Other(_)) | None => true,
     }
 }
 
-fn pulse_action(world: &mut World, entity: Entity, user: Entity, wire: &Wire) {
+pub(crate) fn pulse_action(world: &mut World, entity: Entity, user: Entity, wire: &Wire) {
     match wire.action.clone() {
         Some(WireAction::Power { pulse_timeout }) => {
             cancel_wire_action(world, entity, POWER_ELECTRIFIED_CANCEL);
@@ -1271,6 +1355,31 @@ fn pulse_action(world: &mut World, entity: Entity, user: Entity, wire: &Wire) {
                 );
                 let text = loc(world, "wire-speech-pulse", &[("name", name)]);
                 world.popup_entity(&text, entity, PopupType::Small);
+            }
+        }
+        Some(WireAction::AirAlarmPanic) => {
+            if world.get::<crate::atmos_alarms::AirAlarm>(entity).is_some()
+                && world.get::<DeviceNetwork>(entity).is_some()
+            {
+                crate::atmos_alarms::set_mode(
+                    world,
+                    entity,
+                    crate::atmos_alarms::AirAlarmMode::Panic,
+                    false,
+                );
+            }
+        }
+        Some(WireAction::AtmosMonitorDeviceNet { alarm_on_pulse }) => {
+            if alarm_on_pulse
+                && world
+                    .get::<crate::atmos_alarms::AtmosAlarmable>(entity)
+                    .is_some()
+            {
+                crate::atmos_alarms::force_alert(
+                    world,
+                    entity,
+                    crate::atmos_alarms::AtmosAlarmType::Danger,
+                );
             }
         }
         Some(

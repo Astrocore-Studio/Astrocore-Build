@@ -16,7 +16,8 @@
 //! Взломанная электромагнитом пожарная тревога навсегда кричит «взломана» и больше не
 //! принимает тревог сети.
 //!
-//! Нет пока: провода «паника» (`AirAlarmPanicWire`). Пульт тревог станции — в `atmos_alerts`.
+//! Провода «паника» (`AirAlarmPanicWire`) и «сеть устройств» (`AtmosMonitorDeviceNetWire`) —
+//! в `wires`. Пульт тревог станции — в `atmos_alerts`.
 
 use std::collections::{BTreeMap, BTreeSet};
 

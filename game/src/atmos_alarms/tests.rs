@@ -237,3 +237,58 @@ fn air_alarm_panic_mode_turns_vents_off() {
     assert!(vent_state.enabled);
     assert!((vent_state.external_pressure_bound - 5066.25).abs() < 0.1);
 }
+
+fn wire(action: crate::wires::WireAction) -> crate::wires::Wire {
+    crate::wires::Wire {
+        id: 0,
+        original_position: 0,
+        is_cut: false,
+        color: crate::wires::WireColor::Red,
+        letter: 0,
+        action: Some(action),
+    }
+}
+
+#[test]
+fn panic_and_network_wires_drive_the_alarm() {
+    use crate::wires::{
+        StatusLightState, WireAction, cut_action, light_state, mend_action, pulse_action,
+    };
+    let (mut world, grid) = setup();
+    fill_air(&mut world, grid);
+    let alarm = spawn_at(&mut world, "TestAirAlarm", grid, 2, 2);
+    ticks(&mut world, 2);
+    let panic = wire(WireAction::AirAlarmPanic);
+    let mode = |world: &World| world.get::<AirAlarm>(alarm).unwrap().current_mode;
+    // Перерезан — паника, и другой режим не ставится; починен — фильтрация.
+    assert!(cut_action(&mut world, alarm, alarm, &panic));
+    assert_eq!(mode(&world), AirAlarmMode::Panic);
+    assert_eq!(
+        light_state(&world, alarm, &panic),
+        Some(StatusLightState::On)
+    );
+    set_mode(&mut world, alarm, AirAlarmMode::Fill, false);
+    assert_eq!(mode(&world), AirAlarmMode::Panic);
+    assert!(mend_action(&mut world, alarm, alarm, &panic));
+    assert_eq!(mode(&world), AirAlarmMode::Filtering);
+    pulse_action(&mut world, alarm, alarm, &panic);
+    assert_eq!(mode(&world), AirAlarmMode::Panic);
+    // Провод сети: перерезан — тревоги сети не слышны; импульс с `alarmOnPulse` — опасность.
+    let network = wire(WireAction::AtmosMonitorDeviceNet {
+        alarm_on_pulse: true,
+    });
+    cut_action(&mut world, alarm, alarm, &network);
+    assert!(world.get::<AtmosAlarmable>(alarm).unwrap().ignore_alarms);
+    mend_action(&mut world, alarm, alarm, &network);
+    assert!(!world.get::<AtmosAlarmable>(alarm).unwrap().ignore_alarms);
+    assert_eq!(
+        light_state(&world, alarm, &network),
+        Some(StatusLightState::On)
+    );
+    pulse_action(&mut world, alarm, alarm, &network);
+    assert_eq!(highest_alert(&world, alarm), Some(AtmosAlarmType::Danger));
+    assert_eq!(
+        light_state(&world, alarm, &network),
+        Some(StatusLightState::BlinkingFast)
+    );
+}
