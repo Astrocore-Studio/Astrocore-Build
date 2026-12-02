@@ -602,6 +602,7 @@ name = "astrocore-loc"
 version = "0.1.0"
 dependencies = [
  "astrocore-ecs",
+ "astrocore-math",
  "astrocore-prototypes",
  "astrocore-resources",
  "bevy_ecs",
