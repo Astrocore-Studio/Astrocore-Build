@@ -160,6 +160,9 @@ fn manager_loads_saves_selects_and_deletes() {
             .contains_key(&30)
     );
     select_character(&mut world, user, 0);
+    // Как в SS14, записи в базу идут параллельно: ждём выбор, чтобы удаление записалось
+    // после него.
+    wait_db(&mut world);
     delete_character(&mut world, user, 0);
     let cached = world
         .resource::<PreferencesCache>()
