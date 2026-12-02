@@ -12,8 +12,9 @@
 //! Как в SS14: окно, получив показания не той тревоги, что выбрана, снова сообщает выбор
 //! и показаний не рисует; после конца заглушения выбор снимается, если заглушалась
 //! выбранная.
-//! Отличия: отметки — цветные точки вместо круга, треугольника и квадрата; выбора щелчком
-//! по карте и прокрутки к выбранному нет.
+//! Щелчок по отметке выбирает тревогу и, если нужно, её вкладку.
+//! Отличия: отметки — цветные точки вместо круга, треугольника и квадрата; прокрутки к
+//! выбранному нет.
 
 use std::collections::HashMap;
 
@@ -36,7 +37,9 @@ use crate::examine::loc;
 use crate::nav_map::NavMap;
 use crate::nav_map::regions::region_overlays;
 use crate::nav_map::render::{NavMapBlip, NavMapLayers, map_center, multiply_color};
-use crate::station_map_ui::{change_view, row, spawn_map_canvas_with, spawn_view_controls};
+use crate::station_map_ui::{
+    NavMapCanvasContents, NavMapPick, change_view, row, spawn_map_canvas_with, spawn_view_controls,
+};
 
 /// Сколько секунд идёт заглушение (`SilencingDuration`).
 pub const SILENCING_DURATION: f32 = 2.5;
@@ -446,6 +449,12 @@ fn window(
     // Карта.
     if let Some(grid) = grid {
         let mut blips = Vec::new();
+        let mut picks = Vec::new();
+        let active_nets: Vec<NetEntity> =
+            active_alarms(&state, &comp.silenced_devices, &view.silencing)
+                .into_iter()
+                .map(|e| e.net_entity)
+                .collect();
         for (key, device) in &comp.atmos_devices {
             let net = NetEntity(*key as u32);
             let alarm = alarm_state_of(&state, net);
@@ -467,10 +476,36 @@ fn window(
             if view.tracked.is_some_and(|t| t != net) {
                 color = multiply_color(color, DIM_GRAY);
             }
+            let local = astrocore_math::Vec2::new(device.position.0, device.position.1);
             blips.push(NavMapBlip {
-                local: astrocore_math::Vec2::new(device.position.0, device.position.1),
+                local,
                 color,
                 blinks: view.tracked == Some(net),
+            });
+            // Щелчок по отметке выбирает тревогу и её вкладку (`SetTrackedEntityFromNavMap`).
+            let switch_tab = view.tab != 0 || !active_nets.contains(&net);
+            let group = device.group;
+            picks.push(NavMapPick {
+                local,
+                action: UiAction::new(move |world| {
+                    let mut alerts = world.get_resource_or_insert_with(AtmosAlertsView::default);
+                    alerts.tracked = Some(net);
+                    if switch_tab {
+                        match group {
+                            AtmosAlertsComputerGroup::AirAlarm => alerts.tab = 1,
+                            AtmosAlertsComputerGroup::FireAlarm => alerts.tab = 2,
+                            AtmosAlertsComputerGroup::Invalid => {}
+                        }
+                    }
+                    world.send_ui_message(
+                        console,
+                        ATMOS_ALERTS_UI_KEY,
+                        &AtmosAlertsComputerMessage::FocusChange(Some(net)),
+                    );
+                    if let Some(mut open) = world.get_resource_mut::<OpenUis>() {
+                        open.revision += 1;
+                    }
+                }),
             });
         }
         if let (Some(at), Some(grid_at)) = (
@@ -507,13 +542,16 @@ fn window(
             content,
             console,
             grid,
-            None,
-            blips,
-            NavMapLayers {
-                wall_color: WALL,
-                tile_color: TILE,
-                regions: regions.into_iter().map(|(_, o)| o).collect(),
-                overlay_lines: Vec::new(),
+            NavMapCanvasContents {
+                tracked: None,
+                blips,
+                layers: NavMapLayers {
+                    wall_color: WALL,
+                    tile_color: TILE,
+                    regions: regions.into_iter().map(|(_, o)| o).collect(),
+                    overlay_lines: Vec::new(),
+                },
+                picks,
             },
         );
     }

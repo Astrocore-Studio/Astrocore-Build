@@ -11,8 +11,8 @@
 //!
 //! Как в SS14: цвет линий труб переводится из линейного в sRGB; подпись без адреса
 //! проходит через перевод как ключ.
-//! Отличия: отметки — цветные точки без размера прототипа; выбора щелчком по карте и
-//! прокрутки к выбранному нет.
+//! Щелчок по отметке датчика выбирает его сеть.
+//! Отличия: отметки — цветные точки без размера прототипа; прокрутки к выбранному нет.
 
 use std::collections::HashMap;
 
@@ -35,7 +35,9 @@ use crate::nav_map::NavMap;
 use crate::nav_map::render::{
     NavMapBlip, NavMapLayers, linear_to_srgb, map_center, multiply_color,
 };
-use crate::station_map_ui::{change_view, row, spawn_map_canvas_with, spawn_view_controls};
+use crate::station_map_ui::{
+    NavMapCanvasContents, NavMapPick, change_view, row, spawn_map_canvas_with, spawn_view_controls,
+};
 
 const SELECTED: Color = Color::srgb(0.25, 0.55, 0.3);
 /// Прототип отметки датчика (`_gasPipeSensorProtoId`) и консоли (`_navMapConsoleProtoId`).
@@ -370,12 +372,22 @@ fn window(
         .unwrap_or_default();
     if let Some(grid) = grid {
         let mut blips = Vec::new();
+        let mut picks = Vec::new();
         for (key, device) in &comp.atmos_devices {
             let sensor = device.nav_map_blip == SENSOR_BLIP;
             if (sensor && !view.show_sensors) || (!sensor && !view.show_pipes) {
                 continue;
             }
-            if let Some(blip) = device_blip(world, NetEntity(*key as u32), device, &view) {
+            let net = NetEntity(*key as u32);
+            if let Some(blip) = device_blip(world, net, device, &view) {
+                // Выбрать щелчком можно только датчик (`SetTrackedEntityFromNavMap`).
+                if sensor {
+                    let net_id = device.net_id;
+                    picks.push(NavMapPick {
+                        local: blip.local,
+                        action: change(move |v| v.focus = Some((net, net_id))),
+                    });
+                }
                 blips.push(blip);
             }
         }
@@ -401,13 +413,16 @@ fn window(
             content,
             console,
             grid,
-            None,
-            blips,
-            NavMapLayers {
-                wall_color: comp.nav_map_wall_color.to_bytes(),
-                tile_color: comp.nav_map_tile_color.to_bytes(),
-                regions: Vec::new(),
-                overlay_lines,
+            NavMapCanvasContents {
+                tracked: None,
+                blips,
+                layers: NavMapLayers {
+                    wall_color: comp.nav_map_wall_color.to_bytes(),
+                    tile_color: comp.nav_map_tile_color.to_bytes(),
+                    regions: Vec::new(),
+                    overlay_lines,
+                },
+                picks,
             },
         );
     }

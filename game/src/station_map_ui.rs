@@ -9,8 +9,8 @@
 //!
 //! Отличия: карта двигается и приближается кнопками, а не мышью и колесом; цвет маяка —
 //! из набора цветов, а не ползунками.
-//! Нет пока: выбора отслеживаемых сущностей щелчком (`TrackedEntitySelectedAction`) — с
-//! консолями, где они есть.
+//! Щелчок по карте окна выбирает ближайшую выбираемую отметку не дальше 10 пикселей
+//! (`KeyBindUp`, `TrackedEntitySelectedAction`) — окно задаёт, что при этом сделать.
 
 use std::collections::HashMap;
 
@@ -20,6 +20,8 @@ use astrocore_loc::{EntityNameWorldExt, LocArg};
 use astrocore_map::Transform;
 use astrocore_ui::{OpenUi, OpenUis, UiWorldExt};
 use bevy::prelude::*;
+use bevy::ui::DeprecatedInteraction as Interaction;
+use bevy::ui::RelativeCursorPosition;
 use bevy_ecs::entity::Entity as GameEntity;
 use bevy_ecs::world::World as GameWorld;
 
@@ -56,14 +58,57 @@ pub struct NavMapViews(HashMap<GameEntity, NavMapView>);
 #[derive(bevy_ecs::resource::Resource, Debug, Clone, Default)]
 pub struct BeaconDraft(Option<(GameEntity, bool, String)>);
 
+/// Отметка, которую можно выбрать щелчком (`NavMapBlip.Selectable`,
+/// `TrackedEntitySelectedAction`): место на гриде карты и что сделать.
+#[derive(Clone)]
+pub(crate) struct NavMapPick {
+    pub local: astrocore_math::Vec2,
+    pub action: UiAction,
+}
+
+/// Что показать на карте окна.
+#[derive(Clone, Default)]
+pub(crate) struct NavMapCanvasContents {
+    /// Мигающее своё место.
+    pub tracked: Option<GameEntity>,
+    pub blips: Vec<NavMapBlip>,
+    pub layers: NavMapLayers,
+    pub picks: Vec<NavMapPick>,
+}
+
 /// Место карты в окне.
 #[derive(Component)]
 pub(crate) struct NavMapCanvas {
     owner: GameEntity,
     grid: GameEntity,
-    tracked: Option<GameEntity>,
-    blips: Vec<NavMapBlip>,
-    layers: NavMapLayers,
+    contents: NavMapCanvasContents,
+}
+
+/// Дальше этого от отметки щелчок её не выбирает, пикселей (`MaxSelectableDistance`).
+const MAX_SELECTABLE_DISTANCE: f32 = 10.0;
+
+/// Какая отметка под щелчком (`KeyBindUp`): ближайшая выбираемая не дальше 10 пикселей.
+/// `normalized` — место щелчка от −0,5 до 0,5 по ширине и высоте карты (ось Y вниз).
+pub(crate) fn pick_at(
+    view: &NavMapView,
+    center: astrocore_math::Vec2,
+    normalized: (f32, f32),
+    picks: &[NavMapPick],
+) -> Option<usize> {
+    let size = MAP_SIZE as f32;
+    let scale = size / (view.range.max(1.0) * 2.0);
+    let offset = view.offset + center;
+    let local = astrocore_math::Vec2::new(
+        normalized.0 * size / scale + offset.x,
+        -normalized.1 * size / scale + offset.y,
+    );
+    picks
+        .iter()
+        .enumerate()
+        .map(|(i, p)| (i, p.local.distance(local)))
+        .filter(|(_, d)| d * scale <= MAX_SELECTABLE_DISTANCE)
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(i, _)| i)
 }
 
 fn redraw(world: &mut GameWorld) {
@@ -230,21 +275,21 @@ pub(crate) fn spawn_map_canvas(
         content,
         owner,
         grid,
-        tracked,
-        blips,
-        NavMapLayers::default(),
+        NavMapCanvasContents {
+            tracked,
+            blips,
+            ..default()
+        },
     );
 }
 
-/// Место карты в окне со своими цветами и областями.
+/// Место карты в окне со своими цветами, областями, линиями и выбором щелчком.
 pub(crate) fn spawn_map_canvas_with(
     commands: &mut Commands,
     content: Entity,
     owner: GameEntity,
     grid: GameEntity,
-    tracked: Option<GameEntity>,
-    blips: Vec<NavMapBlip>,
-    layers: NavMapLayers,
+    contents: NavMapCanvasContents,
 ) {
     commands.spawn((
         ChildOf(content),
@@ -255,12 +300,12 @@ pub(crate) fn spawn_map_canvas_with(
             ..default()
         },
         BackgroundColor(Color::BLACK),
+        Interaction::default(),
+        RelativeCursorPosition::default(),
         NavMapCanvas {
             owner,
             grid,
-            tracked,
-            blips,
-            layers,
+            contents,
         },
     ));
 }
@@ -319,6 +364,35 @@ fn station_map_window(
     }
 }
 
+/// Щелчок по карте выбирает отметку (`TrackedEntitySelectedAction`).
+fn click_maps(
+    mut game: ResMut<Game>,
+    canvases: Query<(&Interaction, &RelativeCursorPosition, &NavMapCanvas), Changed<Interaction>>,
+) {
+    for (interaction, cursor, canvas) in &canvases {
+        if *interaction != Interaction::Pressed {
+            continue;
+        }
+        let Some(normalized) = cursor.normalized else {
+            continue;
+        };
+        let world = &mut game.0;
+        let view = view_of(world, canvas.owner);
+        let center = world
+            .get::<NavMap>(canvas.grid)
+            .map(|nav| map_center(&crate::nav_map::geometry::build(nav)))
+            .unwrap_or_default();
+        if let Some(index) = pick_at(
+            &view,
+            center,
+            (normalized.x, normalized.y),
+            &canvas.contents.picks,
+        ) {
+            (canvas.contents.picks[index].action.0)(world);
+        }
+    }
+}
+
 /// Залить области карт: по одной за кадр на карту.
 fn flood_regions(mut game: ResMut<Game>) {
     crate::nav_map::regions::update_client(&mut game.0);
@@ -349,9 +423,9 @@ fn draw_maps(
             canvas.grid,
             MAP_SIZE,
             &view,
-            canvas.tracked,
-            &canvas.blips,
-            &canvas.layers,
+            canvas.contents.tracked,
+            &canvas.contents.blips,
+            &canvas.contents.layers,
             lit,
         );
         show_frame(
@@ -479,13 +553,36 @@ impl Plugin for StationMapUiPlugin {
         let mut kinds = app.world_mut().resource_mut::<WindowKinds>();
         kinds.register(STATION_MAP_UI_KIND, station_map_window);
         kinds.register(BEACON_UI_KIND, beacon_window);
-        app.add_systems(Update, (flood_regions, draw_maps));
+        app.add_systems(Update, (flood_regions, draw_maps, click_maps));
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_click_picks_the_nearest_blip_within_ten_pixels() {
+        let view = NavMapView::default();
+        let pick = |x: f32, y: f32| NavMapPick {
+            local: astrocore_math::Vec2::new(x, y),
+            action: UiAction::new(|_| {}),
+        };
+        let picks = [pick(0.0, 0.0), pick(4.0, 0.0)];
+        // Середина карты — точка (0, 0); 400 пикселей на 96 м — 4,17 пикселя на метр.
+        assert_eq!(
+            pick_at(&view, Default::default(), (0.0, 0.0), &picks),
+            Some(0)
+        );
+        let right = 4.0 * 400.0 / 96.0 / 400.0;
+        assert_eq!(
+            pick_at(&view, Default::default(), (right, 0.0), &picks),
+            Some(1)
+        );
+        // Щелчок на 10 м выше середины — дальше 10 пикселей от обеих.
+        let up = -10.0 * 400.0 / 96.0 / 400.0;
+        assert_eq!(pick_at(&view, Default::default(), (0.0, up), &picks), None);
+    }
 
     #[test]
     fn beacons_sort_by_color_then_text_and_filter() {

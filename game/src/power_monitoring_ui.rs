@@ -13,8 +13,8 @@
 //! Как в SS14: устаревшие строки другой группы не показываются; выбор ребёнка набора на
 //! карте выбирает главное устройство.
 //! Отличия: `POWERWATTS` считается в коде (деление на 1000 и ключ `zzzz-fmt-power-watts`);
-//! отметки — точки, значков устройств и стрелок источников и нагрузок нет; выбора щелчком
-//! по карте и прокрутки к выбранному нет.
+//! отметки — точки, значков устройств и стрелок источников и нагрузок нет; прокрутки к
+//! выбранному нет. Щелчок по отметке выбирает устройство и его вкладку.
 
 use std::collections::HashSet;
 
@@ -43,7 +43,9 @@ use crate::power_monitoring::{
     PowerMonitoringConsoleGroup, PowerMonitoringConsoleMessage, PowerMonitoringConsoleState,
     PowerMonitoringDeviceMetaData,
 };
-use crate::station_map_ui::{change_view, row, spawn_map_canvas_with, spawn_view_controls};
+use crate::station_map_ui::{
+    NavMapCanvasContents, NavMapPick, change_view, row, spawn_map_canvas_with, spawn_view_controls,
+};
 
 const SELECTED: Color = Color::srgb(0.25, 0.55, 0.3);
 /// Цвета карты (`TileColor`, `WallColor`).
@@ -414,6 +416,7 @@ fn window(
             interest.extend(state.focus_loads.iter().map(|e| e.net_entity));
         }
         let mut blips = Vec::new();
+        let mut picks = Vec::new();
         for (key, meta) in &comp.device_meta_data {
             let Some((_, color)) = GROUP_COLORS.iter().find(|(g, _)| *g == meta.group) else {
                 continue;
@@ -423,10 +426,24 @@ fn window(
             if view.focus.is_some_and(|f| f != used) && !interest.contains(&used) {
                 color = multiply_color(color, DIM_GRAY);
             }
+            let local = Vec2::new(meta.position.0, meta.position.1);
             blips.push(NavMapBlip {
-                local: Vec2::new(meta.position.0, meta.position.1),
+                local,
                 color,
                 blinks: view.focus == Some(used),
+            });
+            // Щелчок выбирает устройство (главное — вместо ребёнка набора) и его вкладку
+            // (`SetTrackedEntityFromNavMap`).
+            let group = meta.group;
+            picks.push(NavMapPick {
+                local,
+                action: UiAction::new(move |world| {
+                    let mut power = world.get_resource_or_insert_with(PowerMonitoringView::default);
+                    power.focus = Some(used);
+                    power.tab = group;
+                    send(world, console, Some(used), group);
+                    redraw(world);
+                }),
             });
         }
         if let (Some(at), Some(grid_at)) = (
@@ -445,16 +462,19 @@ fn window(
             content,
             console,
             grid,
-            None,
-            blips,
-            NavMapLayers {
-                wall_color: WALL,
-                tile_color: TILE,
-                regions: Vec::new(),
-                overlay_lines: cable_overlay(
-                    world.get::<PowerMonitoringCableNetworks>(console),
-                    &view.hidden,
-                ),
+            NavMapCanvasContents {
+                tracked: None,
+                blips,
+                layers: NavMapLayers {
+                    wall_color: WALL,
+                    tile_color: TILE,
+                    regions: Vec::new(),
+                    overlay_lines: cable_overlay(
+                        world.get::<PowerMonitoringCableNetworks>(console),
+                        &view.hidden,
+                    ),
+                },
+                picks,
             },
         );
     }

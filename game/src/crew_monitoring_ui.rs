@@ -10,7 +10,7 @@
 //! Как в SS14: из нескольких датчиков одного человека берётся тот, где есть координаты и
 //! урон.
 //! Отличия: состояние — цветной квадрат вместо значка `human_crew_monitoring.rsi`, нет
-//! значков должностей; выбор щелчком по карте и прокрутка списка к выбранному — нет.
+//! значков должностей; прокрутки списка к выбранному нет. Щелчок по отметке выбирает человека.
 
 use astrocore_client::{UiAction, UiStyle, WindowKinds, spawn_button, spawn_label};
 use astrocore_loc::EntityNameWorldExt;
@@ -24,7 +24,9 @@ use bevy_ecs::world::World as GameWorld;
 use crate::crew_monitoring::{CREW_MONITORING_UI_KIND, CrewMonitoringState};
 use crate::examine::loc;
 use crate::nav_map::render::NavMapBlip;
-use crate::station_map_ui::{change_view, row, spawn_map_canvas, spawn_view_controls};
+use crate::station_map_ui::{
+    NavMapCanvasContents, NavMapPick, change_view, row, spawn_map_canvas_with, spawn_view_controls,
+};
 use crate::suit_sensors::SuitSensorStatus;
 
 /// Поле поиска.
@@ -180,6 +182,7 @@ fn window(
         .map(|nav| crate::nav_map::render::map_center(&crate::nav_map::geometry::build(nav)))
         .unwrap_or_default();
     let mut blips = Vec::new();
+    let mut picks = Vec::new();
     for (department, sensors) in department_groups(&state.sensors, &filter) {
         let title =
             department.unwrap_or_else(|| loc(world, "crew-monitoring-ui-no-department-label", &[]));
@@ -243,6 +246,16 @@ fn window(
                         color,
                         blinks: focus == Some(sensor_uid),
                     });
+                    // Щелчок по отметке выбирает человека (`SetTrackedEntityFromNavMap`).
+                    picks.push(NavMapPick {
+                        local,
+                        action: UiAction::new(move |world| {
+                            world.insert_resource(CrewMonitoringFocus(Some(sensor_uid)));
+                            if let Some(mut open) = world.get_resource_mut::<OpenUis>() {
+                                open.revision += 1;
+                            }
+                        }),
+                    });
                 }
                 None => {
                     spawn_label(commands, line, style, &text);
@@ -252,7 +265,18 @@ fn window(
     }
     if let Some(grid) = grid {
         spawn_view_controls(commands, content, world, style, console);
-        spawn_map_canvas(commands, content, console, grid, Some(console), blips);
+        spawn_map_canvas_with(
+            commands,
+            content,
+            console,
+            grid,
+            NavMapCanvasContents {
+                tracked: Some(console),
+                blips,
+                picks,
+                ..Default::default()
+            },
+        );
     }
     spawn_label(
         commands,

@@ -12,8 +12,8 @@
 //! Как в SS14: сети в окне настройки сортируются по прототипу, а номер в сообщении — место
 //! в исходном списке; сеть без названия в прототипе не показывается.
 //! Отличия: вид камеры — без помех (`CameraStatic`) на время подключения, чёрный фон;
-//! метки карты — цветные точки вместо треугольника, круга и квадрата; выбора камеры
-//! щелчком по карте нет (выбор — по списку).
+//! метки карты — цветные точки вместо треугольника, круга и квадрата. Щелчок по метке
+//! включённой камеры с адресом переключает на неё (и на её подсеть).
 
 use std::collections::{HashMap, HashSet};
 
@@ -30,7 +30,9 @@ use bevy_ecs::world::World as GameWorld;
 use crate::device_network::address_string;
 use crate::examine::loc;
 use crate::nav_map::render::NavMapBlip;
-use crate::station_map_ui::{row, spawn_map_canvas, spawn_view_controls};
+use crate::station_map_ui::{
+    NavMapCanvasContents, NavMapPick, row, spawn_map_canvas_with, spawn_view_controls,
+};
 use crate::surveillance_camera::router::frequency_name;
 use crate::surveillance_camera::{
     CameraMapUpdates, CameraMarker, MONITOR_UI_KEY, MONITOR_UI_KIND, SETUP_ROUTER_UI_KEY,
@@ -250,7 +252,43 @@ fn map_tab(
     if let (Some(grid), Some(update)) = (grid, update) {
         spawn_view_controls(commands, panel, world, style, monitor);
         let blips = marker_blips(&update.markers, state);
-        spawn_map_canvas(commands, panel, monitor, grid, None, blips);
+        // Щелчок по метке включённой камеры с адресом переключает на неё
+        // (`OnCameraMapSelected`).
+        let picks = update
+            .markers
+            .iter()
+            .filter(|(_, m)| m.visible && state.subnets.contains(&m.subnet))
+            .map(|(_, m)| {
+                let (active, address, subnet) = (m.active, m.address, m.subnet.clone());
+                NavMapPick {
+                    local: astrocore_math::Vec2::new(m.position.0, m.position.1),
+                    action: UiAction::new(move |world| {
+                        if !active || address == 0 {
+                            return;
+                        }
+                        world.send_ui_message(
+                            monitor,
+                            MONITOR_UI_KEY,
+                            &SurveillanceCameraMonitorMessage::Switch {
+                                address,
+                                camera_subnet: Some(subnet.clone()),
+                            },
+                        );
+                    }),
+                }
+            })
+            .collect();
+        spawn_map_canvas_with(
+            commands,
+            panel,
+            monitor,
+            grid,
+            NavMapCanvasContents {
+                blips,
+                picks,
+                ..Default::default()
+            },
+        );
     }
     legend(commands, panel, world, style);
     spawn_button(
