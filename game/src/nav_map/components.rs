@@ -71,6 +71,8 @@ pub struct NavMap {
     /// Маяки по ключу: на сервере — сущность маяка (`Entity::to_bits`), на клиенте — её
     /// сетевой номер (сетевые номера выдаются позже, чем грузится карта).
     pub beacons: BTreeMap<u64, NavMapBeaconData>,
+    /// Области карты по владельцу (ключ — как у маяков).
+    pub regions: super::regions::NavMapRegions,
 }
 
 /// Дверь, видная на карте шлюзом (`NavMapDoorComponent`).

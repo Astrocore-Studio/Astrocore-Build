@@ -1,4 +1,5 @@
-//! Картинка навигационной карты: пол цветом пола, стены и шлюзы линиями цвета стен,
+//! Картинка навигационной карты: пол цветом пола, области их цветом поверх пола, стены и
+//! шлюзы линиями цвета стен (цвета задаёт окно),
 //! мигающая точка своего места (голубая), отметки отслеживаемых, маяки — надписи их цветом
 //! на тёмной подложке.
 //! Масштаб — ширина картинки на двойную дальность обзора, центр — середина карты со
@@ -59,6 +60,25 @@ impl Default for NavMapView {
     }
 }
 
+/// Цвета и области карты окна (`NavMapControl.WallColor`, `TileColor`, `RegionOverlays`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct NavMapLayers {
+    pub wall_color: [u8; 4],
+    pub tile_color: [u8; 4],
+    /// Области в порядке рисования (последняя — сверху).
+    pub regions: Vec<super::regions::NavMapRegionOverlay>,
+}
+
+impl Default for NavMapLayers {
+    fn default() -> Self {
+        Self {
+            wall_color: WALL_COLOR,
+            tile_color: TILE_COLOR,
+            regions: Vec::new(),
+        }
+    }
+}
+
 /// Середина карты: середина клеток пола.
 pub fn map_center(geometry: &NavMapGeometry) -> Vec2 {
     let mut min = Vec2::splat(f32::MAX);
@@ -79,6 +99,7 @@ fn bytes(color: &str) -> [u8; 4] {
 
 /// Нарисовать карту грида. `tracked` — сущность, место которой мигает, `blips` — отметки
 /// (`TrackedEntities`), `lit` — горят ли сейчас мигающие.
+#[allow(clippy::too_many_arguments)]
 pub fn render_nav_map(
     world: &World,
     grid: Entity,
@@ -86,6 +107,7 @@ pub fn render_nav_map(
     view: &NavMapView,
     tracked: Option<Entity>,
     blips: &[NavMapBlip],
+    layers: &NavMapLayers,
     lit: bool,
 ) -> RadarFrame {
     let mut frame = RadarFrame::new(size);
@@ -104,23 +126,39 @@ pub fn render_nav_map(
             let p = Vec2::new(x as f32 + dx, y as f32 + dy) - offset;
             to_screen(Vec2::new(p.x, -p.y))
         });
-        frame.quad(corners, TILE_COLOR);
+        frame.quad(corners, layers.tile_color);
+    }
+    // Области.
+    for region in &layers.regions {
+        for &((x1, y1), (x2, y2)) in &region.grid_coords {
+            let corners = [
+                (x1 as f32, y1 as f32),
+                ((x2 + 1) as f32, y1 as f32),
+                ((x2 + 1) as f32, (y2 + 1) as f32),
+                (x1 as f32, (y2 + 1) as f32),
+            ]
+            .map(|(x, y)| {
+                let p = Vec2::new(x, y) - offset;
+                to_screen(Vec2::new(p.x, -p.y))
+            });
+            frame.quad(corners, region.color);
+        }
     }
     // Стены и шлюзы.
     for &(a, b) in &geometry.lines {
         frame.line(
             to_screen(a - offset_vec),
             to_screen(b - offset_vec),
-            WALL_COLOR,
+            layers.wall_color,
         );
     }
     for &(lt, rb) in &geometry.rects {
         let (lt, rb) = (to_screen(lt - offset_vec), to_screen(rb - offset_vec));
         let (rt, lb) = (Vec2::new(rb.x, lt.y), Vec2::new(lt.x, rb.y));
-        frame.line(lt, rt, WALL_COLOR);
-        frame.line(rt, rb, WALL_COLOR);
-        frame.line(rb, lb, WALL_COLOR);
-        frame.line(lb, lt, WALL_COLOR);
+        frame.line(lt, rt, layers.wall_color);
+        frame.line(rt, rb, layers.wall_color);
+        frame.line(rb, lb, layers.wall_color);
+        frame.line(lb, lt, layers.wall_color);
     }
     // Своё место.
     if lit

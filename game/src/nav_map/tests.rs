@@ -182,7 +182,16 @@ fn the_rendered_map_shows_walls_and_beacon_labels() {
         range: 8.0,
         ..Default::default()
     };
-    let frame = render::render_nav_map(&world, grid, 64, &view, None, &[], false);
+    let frame = render::render_nav_map(
+        &world,
+        grid,
+        64,
+        &view,
+        None,
+        &[],
+        &render::NavMapLayers::default(),
+        false,
+    );
     // Середина карты — середина 16×16 клеток: (8, 8); стена у самого центра картинки.
     assert_eq!(frame.pixel(32, 32), [102, 217, 102, 255]);
     assert_eq!(frame.labels.len(), 1);
@@ -290,4 +299,51 @@ fn configuring_a_beacon_updates_it_the_warp_point_and_the_map() {
         },
     );
     assert!(world.get::<NavMap>(grid).unwrap().beacons.is_empty());
+}
+
+#[test]
+fn regions_flood_the_room_behind_walls_and_merge_into_rectangles() {
+    use regions::{NavMapRegionProperties, flood_fill, flood_next_enqueued, merged_region_tiles};
+    // Комната 3×2 пола, справа стена на (3, 0), за ней пол (4, 0).
+    let wall = FLOOR_MASK | WALL_MASK;
+    let mut tiles = Vec::new();
+    for x in 0..3 {
+        for y in 0..2 {
+            tiles.push(((x, y), FLOOR_MASK));
+        }
+    }
+    tiles.push(((3, 0), wall));
+    tiles.push(((4, 0), FLOOR_MASK));
+    let mut nav = nav_with(&tiles);
+    let properties = NavMapRegionProperties::new("key", [(0, 0)].into_iter().collect());
+    let (flooded, chunks) = flood_fill(&nav, &properties);
+    assert_eq!(flooded.len(), 6);
+    assert!(!flooded.contains(&(4, 0)));
+    assert_eq!(chunks.len(), 1);
+    assert_eq!(merged_region_tiles(&flooded), vec![((0, 0), (2, 1))]);
+    // Предел площади — области нет.
+    let small = NavMapRegionProperties {
+        max_area: 3,
+        ..properties.clone()
+    };
+    assert!(flood_fill(&nav, &small).0.is_empty());
+    // Клиент: состояние ставит область в очередь, заливка — по одной.
+    nav.regions.properties.insert(7, properties);
+    nav.regions.enqueue(7);
+    flood_next_enqueued(&mut nav);
+    assert_eq!(
+        regions::region_overlays(&nav, "key")[0].1.grid_coords,
+        vec![((0, 0), (2, 1))]
+    );
+    assert!(regions::region_overlays(&nav, "other").is_empty());
+    assert!(nav.regions.chunk_to_owners[&(0, 0)].contains(&7));
+    assert!(nav.regions.remove(7));
+    assert!(nav.regions.chunk_to_owners[&(0, 0)].is_empty());
+}
+
+#[test]
+fn merged_rectangles_cover_an_l_shape() {
+    let tiles = [(0, 0), (1, 0), (2, 0), (0, 1)].into_iter().collect();
+    let rects = regions::merged_region_tiles(&tiles);
+    assert_eq!(rects, vec![((0, 0), (2, 0)), ((0, 1), (0, 1))]);
 }

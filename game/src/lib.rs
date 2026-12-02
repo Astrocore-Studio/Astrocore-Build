@@ -32,6 +32,7 @@ pub mod antag_selection;
 pub mod arrivals;
 pub mod atmos;
 pub mod atmos_alarms;
+pub mod atmos_alerts;
 pub mod atmos_devices;
 pub mod atmos_portables;
 pub mod bans;
@@ -330,6 +331,8 @@ pub mod alert_level_view;
 pub mod alerts_ui;
 #[cfg(feature = "client")]
 pub mod anomaly_view;
+#[cfg(feature = "client")]
+pub mod atmos_alerts_ui;
 #[cfg(feature = "client")]
 pub mod body_visuals;
 #[cfg(feature = "client")]
@@ -728,6 +731,7 @@ pub fn install_content(world: &mut World, side: Side) {
     atmos_portables::install(world, side);
     gas_analyzer::install(world, side);
     atmos_alarms::install(world, side);
+    atmos_alerts::install(world, side);
     firelock::install(world, side);
     weldable::install(world, side);
     status_effect::install(world, side);

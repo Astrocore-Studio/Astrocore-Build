@@ -8,6 +8,7 @@
 //! - [`beacons`] — маяки: текст, вид, настройка, ближайший маяк словами;
 //! - [`server`] — сборка и обновление карты грида на сервере;
 //! - [`net`] — состояние карты для клиента;
+//! - [`regions`] — области карты: затравки, заливка, прямоугольники;
 //! - [`render`] — картинка карты;
 //! - [`station_map`] — карта станции: грид, смотрящие, карта оперативников.
 
@@ -15,6 +16,7 @@ pub mod beacons;
 pub mod components;
 pub mod geometry;
 pub mod net;
+pub mod regions;
 pub mod render;
 pub mod server;
 pub mod station_map;

@@ -3,8 +3,8 @@
 //! убирает) и все маяки. Образец — `NavMapSystem.OnGetState`, `NavMapState`,
 //! `NavMapDeltaState`, `ClientNavMapSystem.OnHandleState` SS14 @ 2f4a2aad.
 //!
-//! Нет пока: областей карты (`RegionProperties`) — вместе с консолями атмосферы и
-//! энергосети.
+//! Области карты передаются целиком; клиент ставит в очередь заливки новые области и
+//! области изменённых чанков, убирает пропавшие.
 
 use astrocore_ecs::GameTick;
 use astrocore_net::{NetComponent, NetEntity, NetError, WriteContext};
@@ -13,9 +13,11 @@ use bevy_ecs::world::World;
 use serde::{Deserialize, Serialize};
 
 use super::components::{ARRAY_SIZE, NavMap, NavMapBeaconData, NavMapChunk};
+use super::regions::NavMapRegionProperties;
 
 type ChunkData = ((i32, i32), Vec<i32>);
 type Beacons = Vec<(NetEntity, NavMapBeaconData)>;
+type Regions = Vec<(NetEntity, NavMapRegionProperties)>;
 
 /// Состояние карты (`NavMapState`, `NavMapDeltaState`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -23,10 +25,12 @@ pub enum NavMapState {
     Full {
         chunks: Vec<ChunkData>,
         beacons: Beacons,
+        regions: Regions,
     },
     Delta {
         modified_chunks: Vec<ChunkData>,
         beacons: Beacons,
+        regions: Regions,
         all_chunks: Vec<(i32, i32)>,
     },
 }
@@ -42,6 +46,15 @@ pub fn state_since(world: &World, nav: &NavMap, since: GameTick) -> NavMapState 
             Some((world.get::<NetEntity>(entity).copied()?, data.clone()))
         })
         .collect();
+    let regions = nav
+        .regions
+        .properties
+        .iter()
+        .filter_map(|(key, data)| {
+            let entity = Entity::try_from_bits(*key)?;
+            Some((world.get::<NetEntity>(entity).copied()?, data.clone()))
+        })
+        .collect();
     if since == GameTick::ZERO {
         return NavMapState::Full {
             chunks: nav
@@ -50,6 +63,7 @@ pub fn state_since(world: &World, nav: &NavMap, since: GameTick) -> NavMapState 
                 .map(|(origin, c)| (*origin, c.tile_data.to_vec()))
                 .collect(),
             beacons,
+            regions,
         };
     }
     NavMapState::Delta {
@@ -60,27 +74,53 @@ pub fn state_since(world: &World, nav: &NavMap, since: GameTick) -> NavMapState 
             .map(|(origin, c)| (*origin, c.tile_data.to_vec()))
             .collect(),
         beacons,
+        regions,
         all_chunks: nav.chunks.keys().copied().collect(),
     }
 }
 
 /// Применить состояние к карте клиента (`OnHandleState`).
 pub fn apply_state(nav: &mut NavMap, state: NavMapState) {
-    let (modified, beacons) = match state {
-        NavMapState::Full { chunks, beacons } => {
+    let (modified, beacons, regions) = match state {
+        NavMapState::Full {
+            chunks,
+            beacons,
+            regions,
+        } => {
             nav.chunks
                 .retain(|origin, _| chunks.iter().any(|(o, _)| o == origin));
-            (chunks, beacons)
+            (chunks, beacons, regions)
         }
         NavMapState::Delta {
             modified_chunks,
             beacons,
+            regions,
             all_chunks,
         } => {
             nav.chunks.retain(|origin, _| all_chunks.contains(origin));
-            (modified_chunks, beacons)
+            (modified_chunks, beacons, regions)
         }
     };
+    // Области: новые — в очередь заливки, пропавшие — убрать.
+    let previous: Vec<u64> = nav.regions.properties.keys().copied().collect();
+    nav.regions.properties.clear();
+    let mut valid = Vec::new();
+    for (net, properties) in regions {
+        if properties.seeds.is_empty() {
+            continue;
+        }
+        let owner = u64::from(net.0);
+        nav.regions.properties.insert(owner, properties);
+        valid.push(owner);
+        if !nav.regions.overlays.contains_key(&owner) {
+            nav.regions.enqueue(owner);
+        }
+    }
+    for owner in previous {
+        if !valid.contains(&owner) {
+            nav.regions.remove(owner);
+        }
+    }
     for (origin, data) in modified {
         let mut chunk = NavMapChunk::new(origin);
         for (slot, value) in chunk
@@ -91,6 +131,15 @@ pub fn apply_state(nav: &mut NavMap, state: NavMapState) {
             *slot = value;
         }
         nav.chunks.insert(origin, chunk);
+        let affected: Vec<u64> = nav
+            .regions
+            .chunk_to_owners
+            .get(&origin)
+            .map(|owners| owners.iter().copied().collect())
+            .unwrap_or_default();
+        for owner in affected {
+            nav.regions.enqueue(owner);
+        }
     }
     nav.beacons = beacons
         .into_iter()

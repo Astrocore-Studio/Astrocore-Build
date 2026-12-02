@@ -25,8 +25,8 @@ use bevy_ecs::world::World as GameWorld;
 
 use crate::examine::loc;
 use crate::nav_map::render::{
-    DEFAULT_DISPLAYED_RANGE, MAX_DISPLAYED_RANGE, MIN_DISPLAYED_RANGE, NavMapBlip, NavMapView,
-    map_center, render_nav_map,
+    DEFAULT_DISPLAYED_RANGE, MAX_DISPLAYED_RANGE, MIN_DISPLAYED_RANGE, NavMapBlip, NavMapLayers,
+    NavMapView, map_center, render_nav_map,
 };
 use crate::nav_map::{
     NAV_MAP_BEACON_UI_KEY, NavMap, NavMapBeacon, NavMapBeaconConfigure, NavMapBeaconData,
@@ -63,6 +63,7 @@ pub(crate) struct NavMapCanvas {
     grid: GameEntity,
     tracked: Option<GameEntity>,
     blips: Vec<NavMapBlip>,
+    layers: NavMapLayers,
 }
 
 fn redraw(world: &mut GameWorld) {
@@ -224,6 +225,27 @@ pub(crate) fn spawn_map_canvas(
     tracked: Option<GameEntity>,
     blips: Vec<NavMapBlip>,
 ) {
+    spawn_map_canvas_with(
+        commands,
+        content,
+        owner,
+        grid,
+        tracked,
+        blips,
+        NavMapLayers::default(),
+    );
+}
+
+/// Место карты в окне со своими цветами и областями.
+pub(crate) fn spawn_map_canvas_with(
+    commands: &mut Commands,
+    content: Entity,
+    owner: GameEntity,
+    grid: GameEntity,
+    tracked: Option<GameEntity>,
+    blips: Vec<NavMapBlip>,
+    layers: NavMapLayers,
+) {
     commands.spawn((
         ChildOf(content),
         Node {
@@ -238,6 +260,7 @@ pub(crate) fn spawn_map_canvas(
             grid,
             tracked,
             blips,
+            layers,
         },
     ));
 }
@@ -296,6 +319,11 @@ fn station_map_window(
     }
 }
 
+/// Залить области карт: по одной за кадр на карту.
+fn flood_regions(mut game: ResMut<Game>) {
+    crate::nav_map::regions::update_client(&mut game.0);
+}
+
 /// Перерисовать карты открытых окон четыре раза в секунду.
 #[allow(clippy::too_many_arguments)]
 fn draw_maps(
@@ -323,6 +351,7 @@ fn draw_maps(
             &view,
             canvas.tracked,
             &canvas.blips,
+            &canvas.layers,
             lit,
         );
         show_frame(
@@ -450,7 +479,7 @@ impl Plugin for StationMapUiPlugin {
         let mut kinds = app.world_mut().resource_mut::<WindowKinds>();
         kinds.register(STATION_MAP_UI_KIND, station_map_window);
         kinds.register(BEACON_UI_KIND, beacon_window);
-        app.add_systems(Update, draw_maps);
+        app.add_systems(Update, (flood_regions, draw_maps));
     }
 }
 
