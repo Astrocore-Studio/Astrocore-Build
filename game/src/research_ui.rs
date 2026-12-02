@@ -219,11 +219,10 @@ fn console_window(
             }),
         );
         if !has_access {
-            commands.entity(research).insert(Tooltip(loc(
-                world,
-                "research-console-no-access-popup",
-                &[],
-            )));
+            commands.entity(research).insert((
+                Tooltip(loc(world, "research-console-no-access-popup", &[])),
+                bevy::ui::DeprecatedInteraction::default(),
+            ));
         }
     }
 

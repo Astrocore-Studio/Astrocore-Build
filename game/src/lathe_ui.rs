@@ -1,6 +1,6 @@
 //! Окно фабрикатора на клиенте: поиск и фильтр по категориям, количество (не больше
 //! предела просьбы), рецепты по алфавиту — кнопка доступна, только если хватит материалов
-//! на всё количество; под рецептом — цена в листах (сколько не хватает) и описание; что
+//! на всё количество; в подсказке рецепта — цена в листах (сколько не хватает) и описание; что
 //! печатается сейчас — с отменой; очередь партий с перестановкой и удалением; материалы
 //! машины с выдачей по 1, 5 и 10 листов. Образец — `LatheBoundUserInterface`, `LatheMenu`,
 //! `RecipeControl`, `QueuedRecipeControl`, `MaterialStorageControl`, `MaterialDisplay`
@@ -10,7 +10,9 @@
 //! (`GetRecipeDisplayControl`) — свой значок рецепта, иначе вид результата — в списке, у
 //! печатаемого и в очереди.
 //!
-//! Отличия: подсказка рецепта показана строкой под ним (подсказок по наведению нет); вид
+//! Подсказка рецепта (цена, нехватка, описание) — по наведению на кнопку.
+//!
+//! Отличия: вид
 //! результата — значок прототипа (`GetPrototypeIcon`), в SS14 — весь спрайт
 //! (`EntityPrototypeView`).
 
@@ -18,7 +20,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use astrocore_client::{
-    Game, KeyboardFocus, UiAction, UiStyle, UiTexture, WindowKinds, spawn_label,
+    Game, KeyboardFocus, Tooltip, UiAction, UiStyle, UiTexture, WindowKinds, spawn_label,
 };
 use astrocore_loc::LocArg;
 use astrocore_net::NetEventWorldExt;
@@ -466,9 +468,12 @@ fn window(
         if let Some(texture) = recipe_texture(&recipe) {
             spawn_icon(commands, recipe_button, texture, true);
         }
-        for tip in tooltip(world, &recipe, multiplier, &state.materials) {
-            dim(commands, line, style, tip);
-        }
+        // Подсказка рецепта по наведению (`RecipeTooltip`).
+        let tip = tooltip(world, &recipe, multiplier, &state.materials).join("\n");
+        // Подсказка видна и у серой кнопки: наведение отслеживается всегда.
+        commands
+            .entity(recipe_button)
+            .insert((Tooltip(tip), Interaction::default()));
     }
 
     // Что печатается и очередь.
