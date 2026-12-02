@@ -20,6 +20,7 @@ use super::conditions::ListingCondition;
 use crate::entity_effects::{field, flag, number, text};
 use crate::examine::loc;
 use crate::fixed_point::FixedPoint2;
+use crate::sprite_specifier::SpriteSpecifier;
 
 /// Суммы по валютам: валюта → количество.
 pub type Currencies = BTreeMap<String, FixedPoint2>;
@@ -108,27 +109,6 @@ pub fn discount_categories(world: &World) -> Vec<DiscountCategory> {
         .collect()
 }
 
-/// Значок товара (`SpriteSpecifier`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ListingIcon {
-    Texture(String),
-    Rsi { sprite: String, state: String },
-    Entity(String),
-}
-
-fn parse_icon(node: &DataNode) -> Option<ListingIcon> {
-    if let Some(path) = node.as_str() {
-        return Some(ListingIcon::Texture(path.to_owned()));
-    }
-    if let Some(entity) = text(node, "entity") {
-        return Some(ListingIcon::Entity(entity));
-    }
-    Some(ListingIcon::Rsi {
-        sprite: text(node, "sprite")?,
-        state: text(node, "state")?,
-    })
-}
-
 /// Товар магазина с поправками цены (`ListingDataWithCostModifiers`). Без условий и
 /// события уходит в состояние окна.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -141,7 +121,7 @@ pub struct Listing {
     pub original_cost: Currencies,
     #[serde(skip)]
     pub conditions: Option<Vec<ListingCondition>>,
-    pub icon: Option<ListingIcon>,
+    pub icon: Option<SpriteSpecifier>,
     pub priority: i32,
     pub product_components: Option<String>,
     pub product_entity: Option<String>,
@@ -185,7 +165,7 @@ impl Listing {
             categories,
             original_cost: field(node, "cost").unwrap_or_default(),
             conditions,
-            icon: node.get("icon").and_then(parse_icon),
+            icon: node.get("icon").and_then(SpriteSpecifier::parse),
             priority: number(node, "priority").map_or(0, |p| p as i32),
             product_components: text(node, "productComponents"),
             product_entity: text(node, "productEntity"),

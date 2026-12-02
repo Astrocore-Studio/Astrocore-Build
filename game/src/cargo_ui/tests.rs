@@ -8,6 +8,9 @@ const PROTOTYPES: &str = r#"
   product: Lamp
   cost: 300
   category: Engineering
+  icon:
+    sprite: Objects/Power/lamp.rsi
+    state: icon
 - type: cargoProduct
   id: Bandages
   name: bandages
@@ -119,4 +122,15 @@ fn bounty_rows_show_manifest_countdown_and_time() {
     assert_eq!(skip_label(&world, now + 75.4).as_deref(), Some("01:15"));
     assert_eq!(skip_label(&world, now), None);
     assert_eq!(timestamp(3723.9), "01:02:03");
+}
+
+#[test]
+fn product_icon_comes_from_its_prototype() {
+    let world = crate::testing::world_with(PROTOTYPES);
+    let lamps = cargo_product(&world, "Lamps").unwrap();
+    assert_eq!(
+        lamps.icon.map(|i| i.ui_texture()),
+        Some(UiTexture::rsi("Objects/Power/lamp.rsi", "icon"))
+    );
+    assert_eq!(cargo_product(&world, "Bandages").unwrap().icon, None);
 }

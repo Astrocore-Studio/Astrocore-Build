@@ -4,11 +4,12 @@
 //! `PlantAnalyzerWindow`, `PlantTrayBoundUserInterface`, `PlantTrayWindow`,
 //! `BotanyMetricControl`, `PotencyVisualsSystem` клиента SS14 @ 2f4a2aad.
 //!
-//! Нет пока: картинки растения в окне и полос прогресса — значения выводятся текстом.
+//! Под именем — вид растения (лотка) 64×64; у здоровья, роста и ресурсов лотка — полосы
+//! прогресса цветами `BotanySheetlet`.
 
-use astrocore_client::{Sprite, UiStyle, WindowKinds, spawn_label};
+use astrocore_client::{Sprite, UiSpriteView, UiStyle, WindowKinds, spawn_label};
 use astrocore_ecs::EventWorldExt;
-use astrocore_net::{AppearanceChange, AppearanceValue, AppearanceWorldExt};
+use astrocore_net::{AppearanceChange, AppearanceValue, AppearanceWorldExt, NetEntities};
 use astrocore_ui::OpenUi;
 use bevy::prelude::*;
 use bevy_ecs::world::World as GameWorld;
@@ -131,6 +132,82 @@ fn trait_row(
     }
 }
 
+/// Цвета полос (`BotanySheetlet`).
+const HEALTH: Color = Color::srgb(0.878, 0.424, 0.459);
+const GROWTH: Color = Color::srgb(0.596, 0.765, 0.475);
+const WATER: Color = Color::srgb(0.337, 0.714, 0.761);
+const NUTRIENTS: Color = Color::srgb(0.898, 0.753, 0.482);
+const WEEDS: Color = Color::srgb(0.478, 0.671, 0.333);
+const PESTS: Color = Color::srgb(0.820, 0.604, 0.400);
+const TOXINS: Color = Color::srgb(0.776, 0.471, 0.867);
+
+/// Полоса прогресса метрики (`BotanyMetricControl.Progress`): доля от 0 до 1.
+fn progress_bar(commands: &mut Commands, parent: Entity, progress: f32, color: Color) {
+    let bar = commands
+        .spawn((
+            ChildOf(parent),
+            Node {
+                height: Val::Px(8.0),
+                min_width: Val::Px(200.0),
+                ..default()
+            },
+            BackgroundColor(Color::srgb(0.1, 0.1, 0.12)),
+        ))
+        .id();
+    commands.spawn((
+        ChildOf(bar),
+        Node {
+            width: Val::Percent(progress.clamp(0.0, 1.0) * 100.0),
+            ..default()
+        },
+        BackgroundColor(color),
+    ));
+}
+
+/// Вид сущности под именем (`SpriteView` 64×64, направление юг).
+fn sprite_view(
+    commands: &mut Commands,
+    parent: Entity,
+    world: &GameWorld,
+    entity: Option<bevy_ecs::entity::Entity>,
+) {
+    let Some(entity) = entity.filter(|entity| world.get_entity(*entity).is_ok()) else {
+        return;
+    };
+    commands.spawn((
+        ChildOf(parent),
+        Node {
+            width: Val::Px(64.0),
+            height: Val::Px(64.0),
+            ..default()
+        },
+        UiSpriteView {
+            entity,
+            direction: 0,
+        },
+    ));
+}
+
+/// Доли полос анализатора (`UpdatePlantStatus`): здоровье и рост.
+pub fn analyzer_progress(state: &PlantAnalyzerUiState) -> (f32, f32) {
+    let health = if state.endurance > 0.0 {
+        state.health / state.endurance
+    } else {
+        1.0
+    };
+    let growth = if state.ready_for_harvest || state.harvest_age <= 0.0 {
+        1.0
+    } else {
+        state.age as f32 / state.harvest_age
+    };
+    (health, growth)
+}
+
+/// Доля полосы ресурса лотка (`UpdateResource`).
+pub fn resource_progress((value, max): (f32, f32)) -> f32 {
+    if max > 0.0 { value / max } else { 0.0 }
+}
+
 fn condition(world: &GameWorld, range: (Option<f32>, Option<f32>), unit: &str) -> String {
     let unit = loc(world, unit, &[]);
     match range {
@@ -168,6 +245,11 @@ fn analyzer_window(
         return;
     };
     heading(commands, content, style, &state.name);
+    let target = state
+        .target
+        .and_then(|net| world.get_resource::<NetEntities>()?.entity(net));
+    sprite_view(commands, content, world, target);
+    let (health_progress, growth_progress) = analyzer_progress(&state);
     let body = commands
         .spawn((
             ChildOf(content),
@@ -193,6 +275,7 @@ fn analyzer_window(
         &format!("{} / {}", short(state.health), short(state.endurance)),
         None,
     );
+    progress_bar(commands, left, health_progress, HEALTH);
     let growth = if state.ready_for_harvest {
         loc(world, "botany-ui-harvest-ready", &[])
     } else {
@@ -211,6 +294,7 @@ fn analyzer_window(
         &growth,
         None,
     );
+    progress_bar(commands, left, growth_progress, GROWTH);
     heading(
         commands,
         left,
@@ -458,6 +542,7 @@ fn tray_window(
         return;
     };
     heading(commands, content, style, &state.name);
+    sprite_view(commands, content, world, Some(ui.entity));
     let body = column(commands, content, 300.0);
     heading(
         commands,
@@ -473,19 +558,21 @@ fn tray_window(
         &loc(world, "botany-ui-section-resources", &[]),
     );
     let resources = [
-        resource(world, "botany-ui-water", state.water, Some("units-u")),
-        resource(
-            world,
+        ("botany-ui-water", state.water, Some("units-u"), WATER),
+        (
             "botany-ui-nutrients",
             state.nutrients,
             Some("units-u"),
+            NUTRIENTS,
         ),
-        resource(world, "botany-ui-weeds", state.weeds, None),
-        resource(world, "botany-ui-pests", state.pests, None),
-        resource(world, "botany-ui-toxins", state.toxins, None),
+        ("botany-ui-weeds", state.weeds, None, WEEDS),
+        ("botany-ui-pests", state.pests, None, PESTS),
+        ("botany-ui-toxins", state.toxins, None, TOXINS),
     ];
-    for (title, value) in resources {
+    for (key, level, unit, color) in resources {
+        let (title, value) = resource(world, key, level, unit);
         trait_row(commands, body, style, &title, &value, None);
+        progress_bar(commands, body, resource_progress(level), color);
     }
     heading(
         commands,
@@ -561,6 +648,23 @@ impl Plugin for BotanyUiPlugin {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn progress_follows_the_ss14_metrics() {
+        let mut state = PlantAnalyzerUiState {
+            health: 50.0,
+            endurance: 100.0,
+            age: 3,
+            harvest_age: 12.0,
+            ..PlantAnalyzerUiState::default()
+        };
+        assert_eq!(analyzer_progress(&state), (0.5, 0.25));
+        state.endurance = 0.0;
+        state.ready_for_harvest = true;
+        assert_eq!(analyzer_progress(&state), (1.0, 1.0));
+        assert_eq!(resource_progress((30.0, 120.0)), 0.25);
+        assert_eq!(resource_progress((30.0, 0.0)), 0.0);
+    }
 
     #[test]
     fn numbers_and_deltas_read_like_the_ss14_window() {

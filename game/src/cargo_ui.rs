@@ -13,11 +13,15 @@
 //! `CargoBountyConsoleBoundUserInterface`, `CargoBountyMenu`, `BountyEntry`,
 //! `BountyHistoryEntry` клиента SS14 @ 2f4a2aad.
 //!
+//! Значки: у товара — свой значок (`Icon`), у заявки — значок прототипа товара; полоса под
+//! заголовком заявки — цвета счёта.
+//!
 //! Отличия: форма заказа — в том же окне, а не отдельным; выпадающие списки — ряды кнопок;
-//! без значков товаров и всплывающих описаний (описание — в форме заказа).
+//! без всплывающих описаний (описание — в форме заказа); цвет в тексте (разметка) не
+//! показывается.
 
 use astrocore_client::{
-    Game, KeyboardFocus, UiAction, UiStyle, WindowKinds, spawn_button, spawn_label,
+    Game, KeyboardFocus, UiAction, UiStyle, UiTexture, WindowKinds, spawn_button, spawn_label,
 };
 use astrocore_ecs::GameTime;
 use astrocore_loc::LocArg;
@@ -251,6 +255,27 @@ pub(crate) fn row(commands: &mut Commands, parent: Entity) -> Entity {
             },
         ))
         .id()
+}
+
+/// Значок 32×32 (`TextureRect` строк товаров и заявок); `first` — перед текстом кнопки.
+pub(crate) fn spawn_icon(commands: &mut Commands, parent: Entity, texture: UiTexture, first: bool) {
+    let icon = commands
+        .spawn((
+            Node {
+                width: Val::Px(32.0),
+                height: Val::Px(32.0),
+                flex_shrink: 0.0,
+                margin: UiRect::right(Val::Px(6.0)),
+                ..default()
+            },
+            texture,
+        ))
+        .id();
+    if first {
+        commands.entity(parent).insert_children(0, &[icon]);
+    } else {
+        commands.entity(parent).add_child(icon);
+    }
 }
 
 pub(crate) fn column(commands: &mut Commands, parent: Entity) -> Entity {
@@ -495,6 +520,9 @@ fn orders_tab(
                 redraw(world);
             }),
         );
+        if let Some(icon) = &product.icon {
+            spawn_icon(commands, button, icon.ui_texture(), true);
+        }
         if menu.product.as_deref() == Some(product.id.as_str()) {
             commands.entity(button).insert(BackgroundColor(SELECTED));
         }
@@ -647,6 +675,25 @@ fn requests(
                 ],
             ),
         );
+        let color = crate::cargo::cargo_account(world, &order.account)
+            .and_then(|a| a.color)
+            .unwrap_or(astrocore_math::Color::WHITE);
+        commands.spawn((
+            ChildOf(entry),
+            Node {
+                height: Val::Px(2.0),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(color.r, color.g, color.b, color.a)),
+        ));
+        let info = row(commands, entry);
+        spawn_icon(
+            commands,
+            info,
+            UiTexture::prototype(&product.product),
+            false,
+        );
+        let entry = column(commands, info);
         let requester = if order.requester.is_empty() {
             loc(
                 world,

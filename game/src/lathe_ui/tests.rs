@@ -33,6 +33,11 @@ const PROTOTYPES: &str = r#"
 - type: latheRecipe
   id: Crowbar
   name: crowbar
+  result: CrowbarEntity
+- type: latheRecipe
+  id: Beaker
+  result: BeakerEntity
+  icon: /Textures/beaker.png
 "#;
 
 fn recipes() -> Vec<String> {
@@ -109,4 +114,20 @@ fn amount_field_is_clamped() {
     assert!(batch_text(&world, 0, &batch).starts_with("lathe-menu-item-batch"));
     let single = LatheRecipeBatch::new("Wrench", 0, 1);
     assert!(batch_text(&world, 0, &single).starts_with("lathe-menu-item-single"));
+}
+
+#[test]
+fn recipe_icon_prefers_own_then_result() {
+    let world = crate::testing::world_with(PROTOTYPES);
+    let all = lathe_recipes_of(&world);
+    let texture = |id: &str| recipe_texture(&all.recipes[id]);
+    assert_eq!(
+        texture("Beaker"),
+        Some(UiTexture::path("/Textures/beaker.png"))
+    );
+    assert_eq!(
+        texture("Crowbar"),
+        Some(UiTexture::prototype("CrowbarEntity"))
+    );
+    assert_eq!(texture("Wrench"), None);
 }

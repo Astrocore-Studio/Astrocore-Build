@@ -1,11 +1,13 @@
 use bevy_ecs::world::World as GameWorld;
 
-use super::icons::listing_sprite;
+use super::icons::listing_texture;
 use super::listing::*;
 use super::withdraw::{clamp_amount, max_withdraw, withdraw_buttons};
 use crate::fixed_point::FixedPoint2;
-use crate::store::data::{Currencies, Listing, ListingIcon};
+use crate::sprite_specifier::SpriteSpecifier;
+use crate::store::data::{Currencies, Listing};
 use crate::testing::world_with;
+use astrocore_client::UiTexture;
 
 const PROTOTYPES: &str = r#"
 - type: currency
@@ -159,18 +161,18 @@ fn balance_and_withdraw_controls() {
 fn listing_icons_prefer_own_then_prototype() {
     let world = world();
     let pistol = listing("Pistol", "Pistol", 6, &["Weapons"]);
-    let sprite = listing_sprite(&world, &pistol).unwrap();
-    assert_eq!(sprite.state.as_deref(), Some("icon"));
-    assert_eq!(sprite.sprite.as_deref(), Some("Objects/Weapons/pistol.rsi"));
-    let knife = listing("Knife", "Knife", 2, &["Weapons"]);
-    let sprite = listing_sprite(&world, &knife).unwrap();
-    assert_eq!(sprite.sprite.as_deref(), Some("Objects/Weapons/knife.rsi"));
+    assert_eq!(
+        listing_texture(&world, &pistol),
+        Some(UiTexture::prototype("Pistol"))
+    );
     let mut own = pistol.clone();
-    own.icon = Some(ListingIcon::Rsi {
+    own.icon = Some(SpriteSpecifier::Rsi {
         sprite: "Objects/Misc/pens.rsi".to_owned(),
         state: "pen".to_owned(),
     });
-    let sprite = listing_sprite(&world, &own).unwrap();
-    assert_eq!(sprite.sprite.as_deref(), Some("Objects/Misc/pens.rsi"));
-    assert!(listing_sprite(&world, &Listing::default()).is_none());
+    assert_eq!(
+        listing_texture(&world, &own),
+        Some(UiTexture::rsi("Objects/Misc/pens.rsi", "pen"))
+    );
+    assert!(listing_texture(&world, &Listing::default()).is_none());
 }

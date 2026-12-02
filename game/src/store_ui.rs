@@ -166,7 +166,6 @@ impl Plugin for StoreUiPlugin {
             .register(KIND, menu::window);
         app.add_systems(Update, (keys, tick));
         // После перерисовки окон в `Update`: значки видны в том же кадре.
-        app.add_systems(PostUpdate, icons::load_listing_icons);
     }
 }
 

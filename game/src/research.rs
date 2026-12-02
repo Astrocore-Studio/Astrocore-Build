@@ -47,6 +47,7 @@ use crate::admin_logs::{LogImpact, LogType, add_admin_log};
 use crate::emag::{EmagType, GotEmagged, check_flag, interaction_applies};
 use crate::examine::loc;
 use crate::popups::{PopupType, PopupWorldExt};
+use crate::sprite_specifier::SpriteSpecifier;
 
 /// Ключ окна консоли (`ResearchConsoleUiKey.Key`).
 pub const CONSOLE_UI_KEY: &str = "enum.ResearchConsoleUiKey.Key";
@@ -185,6 +186,9 @@ pub struct Technology {
     pub recipe_unlocks: Vec<String>,
     #[serde(default)]
     pub generic_unlocks: Vec<GenericUnlock>,
+    /// Значок (`Icon`).
+    #[serde(default, deserialize_with = "SpriteSpecifier::deserialize_option")]
+    pub icon: Option<SpriteSpecifier>,
 }
 
 /// Прочее, что открывает технология (`GenericUnlock`).
@@ -201,6 +205,8 @@ pub struct TechDiscipline {
     pub id: String,
     pub name: String,
     pub color: String,
+    /// Значок (`Icon`).
+    pub icon: Option<SpriteSpecifier>,
     /// Уровень → доля изученного на предыдущем уровне.
     pub tier_prerequisites: BTreeMap<i32, f32>,
     pub lockout_tier: i32,
@@ -254,6 +260,7 @@ impl ResearchPrototypes {
                     id: id.to_owned(),
                     name: text("name").unwrap_or_default(),
                     color: text("color").unwrap_or_default(),
+                    icon: node.get("icon").and_then(SpriteSpecifier::parse),
                     tier_prerequisites,
                     lockout_tier: text("lockoutTier")
                         .and_then(|t| t.parse().ok())

@@ -1,10 +1,14 @@
 use super::*;
+use crate::sprite_specifier::SpriteSpecifier;
 
 const PROTOTYPES: &str = r##"
 - type: techDiscipline
   id: Industrial
   name: Industrial
   color: "#eeac34"
+  icon:
+    sprite: Interface/Misc/research_disciplines.rsi
+    state: industrial
   tierPrerequisites:
     1: 0
     2: 0.5
@@ -34,7 +38,13 @@ fn tiers_servers_and_colors_for_windows() {
     };
     assert_eq!(
         tier_lines(&world, &database),
-        ["Industrialresearch-console-tier-info-small"]
+        [(
+            Some(SpriteSpecifier::Rsi {
+                sprite: "Interface/Misc/research_disciplines.rsi".into(),
+                state: "industrial".into()
+            }),
+            "research-console-tier-info-small".to_owned()
+        )]
     );
     database.unlocked_technologies.push("Mining".into());
     let protos = research_prototypes_of(&world);

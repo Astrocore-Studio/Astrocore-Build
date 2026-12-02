@@ -5,7 +5,7 @@
 //! ударить по нему активным предметом или переложить его в пустую активную руку.
 
 use astrocore_client::{
-    Game, GameResources, LayerSource, Sprite as GameSprite, Textures, UiAction, UiStyle,
+    Game, GameResources, Sprite as GameSprite, Textures, UiAction, UiStyle, image_node,
 };
 use astrocore_loc::EntityNameWorldExt;
 use astrocore_net::{ClientNet, NetEventWorldExt};
@@ -72,6 +72,26 @@ pub(crate) fn icon(
     )
 }
 
+/// Картинка значка сущности для узла окна (`SpriteComponent.Icon`): первый слой её спрайта.
+pub(crate) fn entity_texture(
+    world: &bevy_ecs::world::World,
+    entity: bevy_ecs::entity::Entity,
+) -> Option<astrocore_client::UiTexture> {
+    let layer = world
+        .get::<GameSprite>(entity)?
+        .resolved_layers()
+        .into_iter()
+        .next()?;
+    Some(match layer.source {
+        astrocore_client::LayerSource::Rsi { rsi, state } => astrocore_client::UiTexture::Rsi {
+            rsi,
+            state,
+            direction: layer.direction.unwrap_or(0),
+        },
+        astrocore_client::LayerSource::Texture(path) => astrocore_client::UiTexture::Path(path),
+    })
+}
+
 /// Картинка спрайта: первый слой, первое направление и кадр.
 pub(crate) fn sprite_image(
     sprite: &GameSprite,
@@ -81,23 +101,7 @@ pub(crate) fn sprite_image(
     layouts: &mut Assets<TextureAtlasLayout>,
 ) -> Option<ImageNode> {
     let layer = sprite.resolved_layers().into_iter().next()?;
-    match layer.source {
-        LayerSource::Rsi { rsi, state } => {
-            let texture = textures.state(&resources.0, images, layouts, &rsi, &state)?;
-            let index = texture.state.sheet_index(0, 0);
-            Some(ImageNode::from_atlas_image(
-                texture.image.clone(),
-                TextureAtlas {
-                    layout: texture.layout.clone(),
-                    index,
-                },
-            ))
-        }
-        LayerSource::Texture(path) => {
-            let (image, _) = textures.single(&resources.0, images, &path)?;
-            Some(ImageNode::new(image))
-        }
-    }
+    image_node(resources, textures, images, layouts, &layer.source, 0)
 }
 
 #[allow(clippy::too_many_arguments)]

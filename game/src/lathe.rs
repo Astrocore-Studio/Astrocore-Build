@@ -53,6 +53,7 @@ use crate::popups::{PopupType, PopupWorldExt};
 use crate::power::PowerChanged;
 use crate::solution::{ReagentId, Solution};
 use crate::solution_container as containers;
+use crate::sprite_specifier::SpriteSpecifier;
 
 /// Ключ окна (`LatheUiKey.Key`).
 pub const UI_KEY: &str = "enum.LatheUiKey.Key";
@@ -210,6 +211,9 @@ pub struct LatheRecipe {
     pub description: Option<String>,
     #[serde(default)]
     pub result: Option<String>,
+    /// Значок в окне вместо вида результата (`Icon`).
+    #[serde(default, deserialize_with = "SpriteSpecifier::deserialize_option")]
+    pub icon: Option<SpriteSpecifier>,
     #[serde(default)]
     pub result_reagents: Option<BTreeMap<String, FixedPoint2>>,
     #[serde(

@@ -3,11 +3,11 @@
 //! Образец — `ChameleonBoundUserInterface`, `ChameleonMenu`, `ChameleonClothingSystem`
 //! клиента (`UpdateSprite`) SS14 @ 2f4a2aad.
 //!
-//! Отличие: кнопки с названиями вместо сетки картинок, без поиска (у нас ещё нет поля
-//! ввода в окнах).
+//! Отличие: кнопки со значком прототипа (`GetPrototypeIcon`) и названием списком вместо
+//! сетки видов (`EntityPrototypeView`), без поиска (у нас ещё нет поля ввода в окнах).
 //! Нет пока: цвета рамки КПК-хамелеона (`PdaBorderColor`).
 
-use astrocore_client::{Game, Sprite, UiAction, UiStyle, WindowKinds, spawn_button};
+use astrocore_client::{Game, Sprite, UiAction, UiStyle, UiTexture, WindowKinds, spawn_button};
 use astrocore_prototypes::Prototypes;
 use astrocore_ui::{OpenUi, UiWorldExt};
 use bevy::prelude::*;
@@ -54,6 +54,7 @@ fn window(
                 world.send_ui_message(uid, CHAMELEON_UI_KEY, &message);
             }),
         );
+        crate::cargo_ui::spawn_icon(commands, button, UiTexture::prototype(&id), true);
         if state.selected_id.as_deref() == Some(id.as_str()) {
             commands.entity(button).insert(BackgroundColor(SELECTED));
         }

@@ -15,6 +15,7 @@ use astrocore_audio::{AudioWorldExt, SoundSpecifier};
 use astrocore_ecs::{EventWorldExt, MetaData, RegistryWorldExt};
 use astrocore_loc::EntityNameWorldExt;
 use astrocore_map::EntGotInsertedIntoContainer;
+use astrocore_net::NetEntity;
 use astrocore_ui::{BoundUiClosed, UiWorldExt};
 use bevy_ecs::component::Component;
 use bevy_ecs::entity::Entity;
@@ -89,6 +90,8 @@ pub type TraitDeltas = [f32; 6];
 /// Состояние окна анализатора (по `BotanyAnalyzerState` и `PlantAnalyzerWindow`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct PlantAnalyzerUiState {
+    /// Сканируемая сущность — для вида в окне (`PlantSprite`).
+    pub target: Option<NetEntity>,
     pub name: String,
     pub health: f32,
     pub endurance: f32,
@@ -217,6 +220,7 @@ pub fn analyzer_state(
         None => Vec::new(),
     };
     Some(PlantAnalyzerUiState {
+        target: world.get::<NetEntity>(target).copied(),
         name: world.entity_name(target),
         health: holder.health,
         endurance: core.endurance,

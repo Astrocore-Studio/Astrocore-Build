@@ -265,6 +265,7 @@ pub mod speed_modifier_contacts;
 pub mod spillable;
 pub mod spray;
 pub mod spreader;
+pub mod sprite_specifier;
 pub mod stack;
 pub mod stamina;
 pub mod standing;

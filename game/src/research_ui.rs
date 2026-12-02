@@ -7,8 +7,10 @@
 //! `TechnologyCardControl`, `MiniTechnologyCardControl`, `ResearchClientBoundUserInterface`,
 //! `ResearchClientServerSelectionMenu`, `DiskConsoleBoundUserInterface`, `DiskConsoleMenu` клиента SS14 @ 2f4a2aad.
 //!
-//! Отличие: кнопка изучения не гаснет без доступа (проверка — на сервере), значков
-//! технологий и дисциплин пока нет.
+//! Значки: у уровня дисциплины — значок дисциплины, у карточки — значки технологии и её
+//! дисциплины, у строк доступных и изученных технологий — значок технологии.
+//!
+//! Отличие: кнопка изучения не гаснет без доступа (проверка — на сервере).
 
 use astrocore_client::{UiAction, UiStyle, WindowKinds, spawn_label};
 use astrocore_loc::LocArg;
@@ -25,6 +27,7 @@ use crate::research::{
     highest_discipline_tier, research_prototypes_of, technology_description,
 };
 use crate::research_disk::{DISK_CONSOLE_UI_KEY, DiskConsolePrintDisk, DiskConsoleState};
+use crate::sprite_specifier::SpriteSpecifier;
 
 const CONSOLE_KIND: &str = "ResearchConsoleBoundUserInterface";
 const CLIENT_KIND: &str = "ResearchClientBoundUserInterface";
@@ -57,8 +60,12 @@ pub fn technology_name(world: &GameWorld, technology: &Technology) -> String {
     loc(world, &technology.name, &[])
 }
 
-/// Уровни дисциплин для окна (`UpdateInformationPanel`): без нулевых.
-pub fn tier_lines(world: &GameWorld, database: &TechnologyDatabase) -> Vec<String> {
+/// Уровни дисциплин для окна (`UpdateInformationPanel`): без нулевых; значок дисциплины и
+/// уровень.
+pub fn tier_lines(
+    world: &GameWorld,
+    database: &TechnologyDatabase,
+) -> Vec<(Option<SpriteSpecifier>, String)> {
     let protos = research_prototypes_of(world);
     database
         .supported_disciplines
@@ -67,16 +74,29 @@ pub fn tier_lines(world: &GameWorld, database: &TechnologyDatabase) -> Vec<Strin
             let discipline = protos.disciplines.get(id)?;
             let tier = highest_discipline_tier(&protos, database, discipline);
             (tier != 0).then(|| {
-                let name = loc(world, &discipline.name, &[]);
                 let tier = text(
                     world,
                     "research-console-tier-info-small",
                     &[("tier", LocArg::from(tier))],
                 );
-                format!("{name}{tier}")
+                (discipline.icon.clone(), tier)
             })
         })
         .collect()
+}
+
+/// Значок заданного размера.
+fn icon(commands: &mut Commands, parent: Entity, sprite: &SpriteSpecifier, size: f32) {
+    commands.spawn((
+        ChildOf(parent),
+        Node {
+            width: Val::Px(size),
+            height: Val::Px(size),
+            flex_shrink: 0.0,
+            ..default()
+        },
+        sprite.ui_texture(),
+    ));
 }
 
 fn console_window(
@@ -140,7 +160,10 @@ fn console_window(
         ),
     );
     let tiers = row(commands, content);
-    for line in tier_lines(world, &database) {
+    for (sprite, line) in tier_lines(world, &database) {
+        if let Some(sprite) = &sprite {
+            icon(commands, tiers, sprite, 32.0);
+        }
         spawn_label(commands, tiers, style, &line);
     }
 
@@ -151,6 +174,17 @@ fn console_window(
             continue;
         };
         let card = column(commands, cards);
+        let head = row(commands, card);
+        if let Some(sprite) = &technology.icon {
+            icon(commands, head, sprite, 64.0);
+        }
+        if let Some(sprite) = protos
+            .disciplines
+            .get(&technology.discipline)
+            .and_then(|d| d.icon.as_ref())
+        {
+            icon(commands, head, sprite, 32.0);
+        }
         let label = commands
             .spawn((
                 ChildOf(card),
@@ -194,6 +228,9 @@ fn console_window(
     let available = column(commands, content);
     for technology in available_technologies(&protos, &database) {
         let line = row(commands, available);
+        if let Some(sprite) = &technology.icon {
+            icon(commands, line, sprite, 16.0);
+        }
         spawn_label(commands, line, style, &technology_name(world, &technology));
         let cost = text(
             world,
@@ -216,9 +253,13 @@ fn console_window(
         .iter()
         .filter_map(|id| protos.by_id.get(id))
     {
+        let line = row(commands, unlocked);
+        if let Some(sprite) = &technology.icon {
+            icon(commands, line, sprite, 16.0);
+        }
         commands
             .spawn((
-                ChildOf(unlocked),
+                ChildOf(line),
                 style.text(technology_name(world, technology), 13.0),
             ))
             .insert(TextColor(DIM));

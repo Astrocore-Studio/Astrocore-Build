@@ -16,7 +16,7 @@ use bevy::prelude::*;
 use bevy::ui::DeprecatedInteraction as Interaction;
 use bevy_ecs::world::World as GameWorld;
 
-use super::icons::{StoreListingIcon, listing_sprite};
+use super::icons::listing_texture;
 use super::listing::{
     balance_text, can_withdraw_any, categories, listing_row, search_listings, sorted_listings,
 };
@@ -218,8 +218,8 @@ pub(super) fn window(
                 },
             ))
             .id();
-        if let Some(sprite) = listing_sprite(world, &listing) {
-            commands.entity(icon).insert(StoreListingIcon(sprite));
+        if let Some(texture) = listing_texture(world, &listing) {
+            commands.entity(icon).insert(texture);
         }
         let text = commands
             .spawn((

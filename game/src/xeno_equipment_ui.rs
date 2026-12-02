@@ -14,14 +14,14 @@
 //! не растёт); триггеры без сведений подписаны строкой эффекта. Отличие: данные приходят
 //! состоянием окна от сервера ([`crate::xeno_equipment::AnalysisConsoleState`]); граф
 //! рисуется узлами интерфейса в поле постоянного размера; наведённый узел не подсвечивается
-//! заливкой. Нет пока: вида артефакта в окне (`SpriteView`).
+//! заливкой. Вид артефакта — слева сверху, 128×128 на тёмной панели (`ArtifactView`).
 
 use astrocore_audio::{AudioWorldExt, SoundSource, SoundSpecifier};
-use astrocore_client::{Sprite, UiAction, UiStyle, WindowKinds};
+use astrocore_client::{Sprite, UiAction, UiSpriteView, UiStyle, WindowKinds};
 use astrocore_ecs::{EventWorldExt, GameTime};
 use astrocore_loc::LocArg;
 use astrocore_math::Vec2;
-use astrocore_net::{AppearanceChange, AppearanceValue, AppearanceWorldExt};
+use astrocore_net::{AppearanceChange, AppearanceValue, AppearanceWorldExt, NetEntities};
 use astrocore_ui::{OpenUi, OpenUis, UiWorldExt};
 use bevy::prelude::*;
 use bevy::ui::DeprecatedInteraction as Interaction;
@@ -490,6 +490,37 @@ fn console_window(
             },
         ))
         .id();
+    // Вид артефакта (`ArtifactView`, масштаб 4).
+    let back = commands
+        .spawn((
+            ChildOf(left),
+            Node {
+                width: Val::Px(128.0),
+                height: Val::Px(128.0),
+                align_self: AlignSelf::Center,
+                ..default()
+            },
+            BackgroundColor(Color::srgb_u8(0x1b, 0x1b, 0x1e)),
+        ))
+        .id();
+    if let Some(artifact) = state
+        .artifact
+        .and_then(|net| world.get_resource::<NetEntities>()?.entity(net))
+        .filter(|e| world.get_entity(*e).is_ok())
+    {
+        commands.spawn((
+            ChildOf(back),
+            Node {
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                ..default()
+            },
+            UiSpriteView {
+                entity: artifact,
+                direction: 0,
+            },
+        ));
+    }
     let extracting = menu.extract_until.is_some_and(|until| now(world) < until);
     if extracting {
         let list = column(commands, left);

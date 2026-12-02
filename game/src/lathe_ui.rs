@@ -6,14 +6,20 @@
 //! `RecipeControl`, `QueuedRecipeControl`, `MaterialStorageControl`, `MaterialDisplay`
 //! клиента SS14 @ 2f4a2aad.
 //!
-//! Кнопка списка серверов исследований — у машин с наборами исследований. Отличие:
-//! подсказка рецепта показана строкой под ним (подсказок по наведению нет); значков
-//! рецептов пока нет.
+//! Кнопка списка серверов исследований — у машин с наборами исследований. Значок рецепта
+//! (`GetRecipeDisplayControl`) — свой значок рецепта, иначе вид результата — в списке, у
+//! печатаемого и в очереди.
+//!
+//! Отличия: подсказка рецепта показана строкой под ним (подсказок по наведению нет); вид
+//! результата — значок прототипа (`GetPrototypeIcon`), в SS14 — весь спрайт
+//! (`EntityPrototypeView`).
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use astrocore_client::{Game, KeyboardFocus, UiAction, UiStyle, WindowKinds, spawn_label};
+use astrocore_client::{
+    Game, KeyboardFocus, UiAction, UiStyle, UiTexture, WindowKinds, spawn_label,
+};
 use astrocore_loc::LocArg;
 use astrocore_net::NetEventWorldExt;
 use astrocore_ui::{OpenUi, OpenUis, UiWorldExt};
@@ -24,7 +30,7 @@ use bevy::ui::DeprecatedInteraction as Interaction;
 use bevy_ecs::entity::Entity as GameEntity;
 use bevy_ecs::world::World as GameWorld;
 
-use crate::cargo_ui::{button, column, redraw, row, text};
+use crate::cargo_ui::{button, column, redraw, row, spawn_icon, text};
 use crate::examine::loc;
 use crate::lathe::{
     LatheAbortFabrication, LatheDeleteRequest, LatheMoveRequest, LatheQueueRecipe, LatheRecipe,
@@ -218,6 +224,26 @@ pub fn tooltip(
 }
 
 /// Строка партии очереди (`PopulateQueueList`).
+/// Значок рецепта (`GetRecipeDisplayControl`): свой значок, иначе вид результата.
+pub fn recipe_texture(recipe: &LatheRecipe) -> Option<UiTexture> {
+    match (&recipe.icon, &recipe.result) {
+        (Some(icon), _) => Some(icon.ui_texture()),
+        (None, Some(result)) => Some(UiTexture::prototype(result)),
+        (None, None) => None,
+    }
+}
+
+/// Значок рецепта по номеру в начале строки.
+fn recipe_icon(commands: &mut Commands, parent: Entity, world: &GameWorld, id: &str) {
+    if let Some(texture) = lathe_recipes_of(world)
+        .recipes
+        .get(id)
+        .and_then(|r| recipe_texture(r))
+    {
+        spawn_icon(commands, parent, texture, true);
+    }
+}
+
 pub fn batch_text(world: &GameWorld, index: usize, batch: &LatheRecipeBatch) -> String {
     let name = lathe_recipes_of(world)
         .recipes
@@ -417,7 +443,7 @@ fn window(
         let can_produce = has_materials(&state.materials, &recipe, multiplier, quantity);
         let line = column(commands, list);
         let id = recipe.id.clone();
-        button(
+        let recipe_button = button(
             commands,
             line,
             style,
@@ -437,6 +463,9 @@ fn window(
                 );
             }),
         );
+        if let Some(texture) = recipe_texture(&recipe) {
+            spawn_icon(commands, recipe_button, texture, true);
+        }
         for tip in tooltip(world, &recipe, multiplier, &state.materials) {
             dim(commands, line, style, tip);
         }
@@ -456,6 +485,7 @@ fn window(
             .get(current)
             .map_or_else(|| current.clone(), |r| recipe_name(world, r));
         spawn_label(commands, line, style, &name);
+        recipe_icon(commands, line, world, current);
         button(
             commands,
             line,
@@ -476,6 +506,7 @@ fn window(
     let queue = column(commands, content);
     for (index, batch) in state.queue.iter().enumerate() {
         let line = row(commands, queue);
+        recipe_icon(commands, line, world, &batch.recipe);
         spawn_label(commands, line, style, &batch_text(world, index, batch));
         let index = index as i32;
         for (label, change) in [("▲", -1), ("▼", 1)] {

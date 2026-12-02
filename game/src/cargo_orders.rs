@@ -45,6 +45,7 @@ use crate::emag::{EmagType, GotEmagged, check_flag, interaction_applies};
 use crate::examine::loc;
 use crate::interaction::InteractUsing;
 use crate::popups::{PopupType, PopupWorldExt};
+use crate::sprite_specifier::SpriteSpecifier;
 
 /// Окно заказов (`CargoConsoleUiKey.Orders`).
 pub const ORDERS_UI_KEY: &str = "enum.CargoConsoleUiKey.Orders";
@@ -337,6 +338,8 @@ pub struct CargoProduct {
     pub cost: i32,
     pub category: String,
     pub group: String,
+    /// Значок в окне консоли (`Icon`); без него картинки нет.
+    pub icon: Option<SpriteSpecifier>,
 }
 
 /// Заказать (`CargoConsoleAddOrderMessage`).
@@ -471,6 +474,7 @@ pub fn cargo_product(world: &World, id: &str) -> Option<CargoProduct> {
         cost: text("cost").and_then(|c| c.parse().ok()).unwrap_or(0),
         category: text("category").unwrap_or_default(),
         group: text("group").unwrap_or_else(|| "market".into()),
+        icon: node.get("icon").and_then(SpriteSpecifier::parse),
     })
 }
 

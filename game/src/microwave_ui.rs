@@ -4,17 +4,22 @@
 //! на корпусе. Образец — `MicrowaveBoundUserInterface`, `MicrowaveMenu`,
 //! `MicrowaveCookTimeButton` клиента SS14 @ 2f4a2aad.
 //!
+//! У предметов содержимого — значок их спрайта (`GetEntityIcon`; компонента `Icon` у
+//! сущностей клиента нет — всегда первый слой спрайта).
+//!
 //! Как в SS14: кнопки 5–30 с отсылают номер кнопки 7 (общая переменная цикла в замыкании),
 //! поэтому подпись времени у них — число секунд, а подсвечивается нажатая по времени.
 
 use astrocore_client::{Game, UiAction, UiStyle, WindowKinds, spawn_button, spawn_label};
 use astrocore_ecs::GameTime;
-use astrocore_net::ClientNet;
+use astrocore_net::{ClientNet, NetEntities};
 use astrocore_ui::{OpenUi, OpenUis, UiWorldExt};
 use bevy::prelude::*;
 use bevy_ecs::world::World as GameWorld;
 
+use crate::cargo_ui::spawn_icon;
 use crate::examine::loc;
+use crate::hands_hud::entity_texture;
 use crate::microwave::{
     MicrowaveEject, MicrowaveEjectSolidIndexed, MicrowaveSelectCookTime, MicrowaveStartCook,
     MicrowaveUiState, UI_KEY,
@@ -38,7 +43,7 @@ fn server_now(world: &GameWorld) -> f64 {
     }
 }
 
-fn disabled_button(commands: &mut Commands, parent: Entity, style: &UiStyle, text: &str) {
+fn disabled_button(commands: &mut Commands, parent: Entity, style: &UiStyle, text: &str) -> Entity {
     let node = commands
         .spawn((
             ChildOf(parent),
@@ -53,6 +58,7 @@ fn disabled_button(commands: &mut Commands, parent: Entity, style: &UiStyle, tex
     commands
         .spawn((ChildOf(node), style.text(text, 14.0)))
         .insert(TextColor(DIM));
+    node
 }
 
 fn column(commands: &mut Commands, parent: Entity, width: f32) -> Entity {
@@ -115,8 +121,12 @@ fn window(
         }));
     for (net, name) in &state.contents {
         let net = *net;
-        if state.active {
-            disabled_button(commands, ingredients, style, name);
+        let texture = world
+            .get_resource::<NetEntities>()
+            .and_then(|n| n.entity(net))
+            .and_then(|e| entity_texture(world, e));
+        let button = if state.active {
+            disabled_button(commands, ingredients, style, name)
         } else {
             spawn_button(
                 commands,
@@ -130,7 +140,10 @@ fn window(
                         &MicrowaveEjectSolidIndexed { entity_id: net },
                     );
                 }),
-            );
+            )
+        };
+        if let Some(texture) = texture {
+            spawn_icon(commands, button, texture, true);
         }
     }
     let controls = column(commands, body, 180.0);
