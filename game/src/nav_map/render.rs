@@ -8,8 +8,11 @@
 //! @ 2f4a2aad.
 //!
 //! Отличие: картинка рисуется по пикселям (линии без сглаживания), надписи маяков —
-//! метками поверх неё; середина карты — середина клеток пола, а не центр масс грида;
-//! отметки — кружки, а не картинки.
+//! метками поверх неё; середина карты — середина клеток пола, а не центр масс грида.
+//! Отметки — картинки (`DrawTextureRect`), растянутые по ближайшему пикселю; картинки
+//! даёт окно ([`BlipImages`]), без картинки отметка не рисуется (как в SS14).
+
+use std::collections::HashMap;
 
 use astrocore_map::TransformWorldExt;
 use astrocore_math::Vec2;
@@ -34,13 +37,49 @@ const LABEL_BACKGROUND: [u8; 4] = [30, 67, 30, 230];
 /// Своё место (`Color.Cyan`).
 const CYAN: [u8; 4] = [0, 255, 255, 255];
 
-/// Отметка на карте (`NavMapBlip`): место на гриде карты, цвет, мигает ли.
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// Картинки отметок (`/Textures/Interface/NavMap`).
+pub const BEVELED_CIRCLE: &str = "/Textures/Interface/NavMap/beveled_circle.png";
+pub const BEVELED_TRIANGLE: &str = "/Textures/Interface/NavMap/beveled_triangle.png";
+pub const BEVELED_SQUARE: &str = "/Textures/Interface/NavMap/beveled_square.png";
+pub const BEVELED_HEXAGON: &str = "/Textures/Interface/NavMap/beveled_hexagon.png";
+
+/// Размер отметки относительно масштаба карты (`MinmapScaleModifier`).
+const BLIP_SCALE_MODIFIER: f32 = 0.075;
+
+/// Отметка на карте (`NavMapBlip`): место на гриде карты, картинка (путь из данных), цвет,
+/// мигает ли, масштаб.
+#[derive(Debug, Clone, PartialEq)]
 pub struct NavMapBlip {
     pub local: Vec2,
+    pub texture: String,
     pub color: [u8; 4],
     pub blinks: bool,
+    pub scale: f32,
 }
+
+impl NavMapBlip {
+    /// Отметка с картинкой и масштабом 1.
+    pub fn new(local: Vec2, texture: &str, color: [u8; 4], blinks: bool) -> Self {
+        Self {
+            local,
+            texture: texture.to_owned(),
+            color,
+            blinks,
+            scale: 1.0,
+        }
+    }
+}
+
+/// Картинка отметки: размер и пиксели RGBA.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct BlipImage {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
+/// Картинки отметок по пути из данных.
+pub type BlipImages = HashMap<String, BlipImage>;
 
 /// Как смотреть на карту: сдвиг от середины и дальность.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -135,6 +174,7 @@ pub fn render_nav_map(
     view: &NavMapView,
     tracked: Option<Entity>,
     blips: &[NavMapBlip],
+    images: &BlipImages,
     layers: &NavMapLayers,
     lit: bool,
 ) -> RadarFrame {
@@ -220,10 +260,17 @@ pub fn render_nav_map(
         if blip.blinks && !lit {
             continue;
         }
+        let Some(image) = images.get(&blip.texture) else {
+            continue;
+        };
         let local = blip.local - offset;
         let position = to_screen(Vec2::new(local.x, -local.y));
-        let radius = scale.sqrt() * 1.5;
-        frame.circle(position, radius, blip.color, Some(blip.color));
+        let coefficient = BLIP_SCALE_MODIFIER * scale.sqrt() * blip.scale;
+        let half = Vec2::new(
+            coefficient * image.width as f32,
+            coefficient * image.height as f32,
+        );
+        frame.texture(position - half, position + half, image, blip.color);
     }
     // Маяки.
     if view.show_beacons {

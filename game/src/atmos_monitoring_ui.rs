@@ -179,7 +179,17 @@ pub fn decoded_pipe_lines(
 }
 
 /// Прототип отметки (`NavMapBlipPrototype`): цвет, мигает ли, смещение слоя.
-fn blip_prototype(world: &GameWorld, id: &str) -> Option<([u8; 4], bool, bool)> {
+/// Запись отметки (`NavMapBlipPrototype`): цвет, мигает ли, со сдвигом слоя, картинки
+/// по сторонам, масштаб.
+struct BlipPrototype {
+    color: [u8; 4],
+    blinks: bool,
+    offset: bool,
+    textures: Vec<String>,
+    scale: f32,
+}
+
+fn blip_prototype(world: &GameWorld, id: &str) -> Option<BlipPrototype> {
     let node = world
         .get_resource::<astrocore_prototypes::Prototypes>()?
         .resolved_node("navMapBlip", id)?;
@@ -196,7 +206,27 @@ fn blip_prototype(world: &GameWorld, id: &str) -> Option<([u8; 4], bool, bool)> 
         .get("placement")
         .and_then(|p| p.as_str())
         .is_some_and(|p| p == "Offset");
-    Some((color, blinks, offset))
+    let textures = node
+        .get("texturePaths")
+        .and_then(|t| t.as_seq())
+        .map(|list| {
+            list.iter()
+                .filter_map(|t| t.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default();
+    let scale = node
+        .get("scale")
+        .and_then(|s| s.as_str())
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(1.0);
+    Some(BlipPrototype {
+        color,
+        blinks,
+        offset,
+        textures,
+        scale,
+    })
 }
 
 /// Отметка устройства (`AddTrackedEntityToNavMap`).
@@ -206,7 +236,11 @@ fn device_blip(
     device: &AtmosDeviceNavMapData,
     view: &AtmosMonitoringView,
 ) -> Option<NavMapBlip> {
-    let (proto_color, proto_blinks, offset) = blip_prototype(world, &device.nav_map_blip)?;
+    let proto = blip_prototype(world, &device.nav_map_blip)?;
+    // Картинка по стороне света: юг, восток, север, запад (`(int)Direction / 2`).
+    let index = usize::from(device.direction / 2).min(proto.textures.len().checked_sub(1)?);
+    let texture = proto.textures[index].clone();
+    let (proto_color, proto_blinks, offset) = (proto.color, proto.blinks, proto.offset);
     let sensor = device.nav_map_blip == SENSOR_BLIP;
     let mut color = if sensor {
         proto_color
@@ -223,8 +257,10 @@ fn device_blip(
     }
     Some(NavMapBlip {
         local,
+        texture,
         color,
         blinks: proto_blinks || view.focus.is_some_and(|(f, _)| f == net),
+        scale: proto.scale,
     })
 }
 
@@ -391,16 +427,18 @@ fn window(
                 blips.push(blip);
             }
         }
-        if let (Some(at), Some(grid_at), Some((color, blinks, _))) = (
+        if let (Some(at), Some(grid_at), Some(proto)) = (
             astrocore_map::TransformWorldExt::world_transform(world, console),
             astrocore_map::TransformWorldExt::world_transform(world, grid),
             blip_prototype(world, CONSOLE_BLIP),
-        ) {
-            blips.push(NavMapBlip {
-                local: grid_at.to_local(at.position),
-                color,
-                blinks,
-            });
+        ) && let Some(texture) = proto.textures.first()
+        {
+            blips.push(NavMapBlip::new(
+                grid_at.to_local(at.position),
+                texture,
+                proto.color,
+                proto.blinks,
+            ));
         }
         let overlay_lines = if view.show_pipes {
             decoded_pipe_lines(comp, view.focus.map(|(_, net)| net))

@@ -123,6 +123,35 @@ impl RadarFrame {
 }
 
 impl RadarFrame {
+    /// Картинка в прямоугольнике `min..max` с умножением на цвет (`DrawTextureRect`),
+    /// по ближайшему пикселю.
+    pub(crate) fn texture(
+        &mut self,
+        min: Vec2,
+        max: Vec2,
+        image: &crate::nav_map::render::BlipImage,
+        tint: [u8; 4],
+    ) {
+        let size = max - min;
+        if image.width == 0 || image.height == 0 || size.x <= 0.0 || size.y <= 0.0 {
+            return;
+        }
+        for y in min.y.floor() as i32..max.y.ceil() as i32 {
+            for x in min.x.floor() as i32..max.x.ceil() as i32 {
+                let u = ((x as f32 + 0.5 - min.x) / size.x).clamp(0.0, 0.999);
+                let v = ((y as f32 + 0.5 - min.y) / size.y).clamp(0.0, 0.999);
+                let tx = (u * image.width as f32) as usize;
+                let ty = (v * image.height as f32) as usize;
+                let i = (ty * image.width as usize + tx) * 4;
+                let Some(texel) = image.rgba.get(i..i + 4) else {
+                    continue;
+                };
+                let texel = [texel[0], texel[1], texel[2], texel[3]];
+                self.blend(x, y, crate::nav_map::render::multiply_color(texel, tint));
+            }
+        }
+    }
+
     /// Окружность по точкам; при `fill` — с заливкой.
     pub(crate) fn circle(
         &mut self,

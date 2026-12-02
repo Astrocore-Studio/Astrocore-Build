@@ -112,20 +112,23 @@ pub fn marker_blips(
         .iter()
         .filter(|(_, m)| m.visible && state.subnets.contains(&m.subnet))
         .map(|(_, m)| {
-            let color = if m.address == 0 {
-                INVALID
+            use crate::nav_map::render::{BEVELED_CIRCLE, BEVELED_SQUARE, BEVELED_TRIANGLE};
+            // Выбранная — та же картинка, что у включённой (`_selectedTexture = _activeTexture`).
+            let (color, texture) = if m.address == 0 {
+                (INVALID, BEVELED_SQUARE)
             } else if m.address == state.active_address {
-                SELECTED_MARKER
+                (SELECTED_MARKER, BEVELED_TRIANGLE)
             } else if m.active {
-                ACTIVE
+                (ACTIVE, BEVELED_TRIANGLE)
             } else {
-                INACTIVE
+                (INACTIVE, BEVELED_CIRCLE)
             };
-            NavMapBlip {
-                local: astrocore_math::Vec2::new(m.position.0, m.position.1),
+            NavMapBlip::new(
+                astrocore_math::Vec2::new(m.position.0, m.position.1),
+                texture,
                 color,
-                blinks: false,
-            }
+                false,
+            )
         })
         .collect()
 }

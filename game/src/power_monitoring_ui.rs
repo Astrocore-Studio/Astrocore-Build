@@ -65,6 +65,21 @@ const GROUP_COLORS: [(PowerMonitoringConsoleGroup, [u8; 4]); 4] = [
     (PowerMonitoringConsoleGroup::Substation, [255, 255, 0, 255]),
     (PowerMonitoringConsoleGroup::APC, [50, 205, 50, 255]),
 ];
+/// Картинка отметки группы (`_groupBlips`).
+fn group_texture(group: PowerMonitoringConsoleGroup) -> &'static str {
+    use crate::nav_map::render::{
+        BEVELED_CIRCLE, BEVELED_HEXAGON, BEVELED_SQUARE, BEVELED_TRIANGLE,
+    };
+    match group {
+        PowerMonitoringConsoleGroup::Generator => BEVELED_CIRCLE,
+        PowerMonitoringConsoleGroup::SMES => BEVELED_HEXAGON,
+        PowerMonitoringConsoleGroup::Substation => BEVELED_SQUARE,
+        PowerMonitoringConsoleGroup::APC => BEVELED_TRIANGLE,
+        // У потребителей отметки нет: для них нет и цвета группы.
+        PowerMonitoringConsoleGroup::Consumer => BEVELED_CIRCLE,
+    }
+}
+
 const TABS: [(PowerMonitoringConsoleGroup, &str); 4] = [
     (
         PowerMonitoringConsoleGroup::Generator,
@@ -439,11 +454,12 @@ fn window(
                 color = multiply_color(color, DIM_GRAY);
             }
             let local = Vec2::new(meta.position.0, meta.position.1);
-            blips.push(NavMapBlip {
+            blips.push(NavMapBlip::new(
                 local,
+                group_texture(meta.group),
                 color,
-                blinks: view.focus == Some(used),
-            });
+                view.focus == Some(used),
+            ));
             // Щелчок выбирает устройство (главное — вместо ребёнка набора) и его вкладку
             // (`SetTrackedEntityFromNavMap`).
             let group = meta.group;
@@ -462,11 +478,12 @@ fn window(
             astrocore_map::TransformWorldExt::world_transform(world, console),
             astrocore_map::TransformWorldExt::world_transform(world, grid),
         ) {
-            blips.push(NavMapBlip {
-                local: grid_at.to_local(at.position),
-                color: CYAN,
-                blinks: true,
-            });
+            blips.push(NavMapBlip::new(
+                grid_at.to_local(at.position),
+                crate::nav_map::render::BEVELED_CIRCLE,
+                CYAN,
+                true,
+            ));
         }
         spawn_view_controls(commands, content, world, style, console);
         spawn_map_canvas_with(

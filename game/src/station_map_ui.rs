@@ -14,7 +14,10 @@
 
 use std::collections::HashMap;
 
-use astrocore_client::{Game, UiAction, UiStyle, WindowKinds, spawn_button, spawn_label};
+use astrocore_client::{
+    Game, GameResources, Textures, UiAction, UiStyle, UiTexture, WindowKinds, spawn_button,
+    spawn_label,
+};
 use astrocore_console::ConfigWorldExt;
 use astrocore_loc::{EntityNameWorldExt, LocArg};
 use astrocore_map::Transform;
@@ -27,8 +30,8 @@ use bevy_ecs::world::World as GameWorld;
 
 use crate::examine::loc;
 use crate::nav_map::render::{
-    DEFAULT_DISPLAYED_RANGE, MAX_DISPLAYED_RANGE, MIN_DISPLAYED_RANGE, NavMapBlip, NavMapLayers,
-    NavMapView, map_center, render_nav_map,
+    BlipImage, BlipImages, DEFAULT_DISPLAYED_RANGE, MAX_DISPLAYED_RANGE, MIN_DISPLAYED_RANGE,
+    NavMapBlip, NavMapLayers, NavMapView, map_center, render_nav_map,
 };
 use crate::nav_map::{
     NAV_MAP_BEACON_UI_KEY, NavMap, NavMapBeacon, NavMapBeaconConfigure, NavMapBeaconData,
@@ -398,6 +401,41 @@ fn flood_regions(mut game: ResMut<Game>) {
     crate::nav_map::regions::update_client(&mut game.0);
 }
 
+/// Картинки отметок: пиксели RGBA из загрузчика текстур клиента (`Frame0`).
+fn load_blip_images(
+    blips: &[NavMapBlip],
+    loaded: &mut BlipImages,
+    resources: &GameResources,
+    textures: &mut Textures,
+    images: &mut Assets<Image>,
+) {
+    for blip in blips {
+        if loaded.contains_key(&blip.texture) {
+            continue;
+        }
+        let UiTexture::Path(path) = UiTexture::path(&blip.texture) else {
+            continue;
+        };
+        let Some((handle, _)) = textures.single(&resources.0, images, &path) else {
+            continue;
+        };
+        let Some(image) = images.get(&handle) else {
+            continue;
+        };
+        let Some(rgba) = image.data.clone() else {
+            continue;
+        };
+        loaded.insert(
+            blip.texture.clone(),
+            BlipImage {
+                width: image.width(),
+                height: image.height(),
+                rgba,
+            },
+        );
+    }
+}
+
 /// Перерисовать карты открытых окон четыре раза в секунду.
 #[allow(clippy::too_many_arguments)]
 fn draw_maps(
@@ -409,6 +447,9 @@ fn draw_maps(
     style: Res<UiStyle>,
     time: Res<Time>,
     mut since: Local<f32>,
+    resources: Option<Res<GameResources>>,
+    mut textures: ResMut<Textures>,
+    mut loaded: Local<BlipImages>,
 ) {
     *since += time.delta_secs();
     if *since < 0.25 {
@@ -417,6 +458,15 @@ fn draw_maps(
     *since = 0.0;
     let lit = time.elapsed_secs() % 1.0 > 0.5;
     for (entity, canvas, image, children) in &canvases {
+        if let Some(resources) = &resources {
+            load_blip_images(
+                &canvas.contents.blips,
+                &mut loaded,
+                resources,
+                &mut textures,
+                &mut images,
+            );
+        }
         let view = view_of(&game.0, canvas.owner);
         let frame = render_nav_map(
             &game.0,
@@ -425,6 +475,7 @@ fn draw_maps(
             &view,
             canvas.contents.tracked,
             &canvas.contents.blips,
+            &loaded,
             &canvas.contents.layers,
             lit,
         );

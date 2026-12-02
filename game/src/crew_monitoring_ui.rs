@@ -241,11 +241,12 @@ fn window(
                     } else {
                         DIMMED
                     };
-                    blips.push(NavMapBlip {
+                    blips.push(NavMapBlip::new(
                         local,
+                        crate::nav_map::render::BEVELED_CIRCLE,
                         color,
-                        blinks: focus == Some(sensor_uid),
-                    });
+                        focus == Some(sensor_uid),
+                    ));
                     // Щелчок по отметке выбирает человека (`SetTrackedEntityFromNavMap`).
                     picks.push(NavMapPick {
                         local,

@@ -189,6 +189,7 @@ fn the_rendered_map_shows_walls_and_beacon_labels() {
         &view,
         None,
         &[],
+        &render::BlipImages::default(),
         &render::NavMapLayers::default(),
         false,
     );
@@ -346,4 +347,49 @@ fn merged_rectangles_cover_an_l_shape() {
     let tiles = [(0, 0), (1, 0), (2, 0), (0, 1)].into_iter().collect();
     let rects = regions::merged_region_tiles(&tiles);
     assert_eq!(rects, vec![((0, 0), (2, 0)), ((0, 1), (0, 1))]);
+}
+
+#[test]
+fn blips_are_tinted_pictures_and_skipped_without_one() {
+    let mut world = crate::testing::world_with(PROTOTYPES);
+    let grid = crate::testing::station(&mut world);
+    crate::testing::spawn_at(&mut world, "TestWall", grid, 8, 8);
+    let station = world.spawn(crate::stations::StationData::default()).id();
+    crate::stations::add_grid_to_station(&mut world, station, grid, None);
+    let view = render::NavMapView {
+        range: 8.0,
+        show_beacons: false,
+        ..Default::default()
+    };
+    let center = render::map_center(&super::geometry::build(world.get::<NavMap>(grid).unwrap()));
+    let red = [255, 0, 0, 255];
+    let blip = render::NavMapBlip::new(center, render::BEVELED_CIRCLE, red, false);
+    let draw = |images: &render::BlipImages| {
+        render::render_nav_map(
+            &world,
+            grid,
+            64,
+            &view,
+            None,
+            std::slice::from_ref(&blip),
+            images,
+            &render::NavMapLayers::default(),
+            false,
+        )
+    };
+    // Без картинки — только стена.
+    assert_eq!(
+        draw(&render::BlipImages::default()).pixel(32, 32),
+        [102, 217, 102, 255]
+    );
+    let mut images = render::BlipImages::default();
+    images.insert(
+        render::BEVELED_CIRCLE.to_owned(),
+        render::BlipImage {
+            width: 64,
+            height: 64,
+            rgba: [255u8; 64 * 64 * 4].to_vec(),
+        },
+    );
+    assert_eq!(draw(&images).pixel(32, 32), red);
 }

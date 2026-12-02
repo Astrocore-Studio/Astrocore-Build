@@ -101,6 +101,17 @@ fn change(f: impl Fn(&mut AtmosAlertsView) + Send + Sync + 'static) -> UiAction 
 }
 
 /// Цвет отметки уровня (`GetBlipTexture`); у «взломана» отметки нет.
+/// Картинка отметки по тревоге (`GetBlipTexture`).
+pub fn blip_texture(state: AtmosAlarmType) -> Option<&'static str> {
+    use crate::nav_map::render::{BEVELED_CIRCLE, BEVELED_SQUARE, BEVELED_TRIANGLE};
+    match state {
+        AtmosAlarmType::Invalid | AtmosAlarmType::Normal => Some(BEVELED_CIRCLE),
+        AtmosAlarmType::Warning => Some(BEVELED_TRIANGLE),
+        AtmosAlarmType::Danger => Some(BEVELED_SQUARE),
+        AtmosAlarmType::Emagged => None,
+    }
+}
+
 pub fn blip_color(state: AtmosAlarmType) -> Option<[u8; 4]> {
     match state {
         AtmosAlarmType::Invalid => Some(INACTIVE),
@@ -470,18 +481,19 @@ fn window(
                     continue;
                 }
             }
-            let Some(mut color) = blip_color(alarm) else {
+            let (Some(mut color), Some(texture)) = (blip_color(alarm), blip_texture(alarm)) else {
                 continue;
             };
             if view.tracked.is_some_and(|t| t != net) {
                 color = multiply_color(color, DIM_GRAY);
             }
             let local = astrocore_math::Vec2::new(device.position.0, device.position.1);
-            blips.push(NavMapBlip {
+            blips.push(NavMapBlip::new(
                 local,
+                texture,
                 color,
-                blinks: view.tracked == Some(net),
-            });
+                view.tracked == Some(net),
+            ));
             // Щелчок по отметке выбирает тревогу и её вкладку (`SetTrackedEntityFromNavMap`).
             let switch_tab = view.tab != 0 || !active_nets.contains(&net);
             let group = device.group;
@@ -512,11 +524,12 @@ fn window(
             astrocore_map::TransformWorldExt::world_transform(world, console),
             astrocore_map::TransformWorldExt::world_transform(world, grid),
         ) {
-            blips.push(NavMapBlip {
-                local: grid_at.to_local(at.position),
-                color: CYAN,
-                blinks: true,
-            });
+            blips.push(NavMapBlip::new(
+                grid_at.to_local(at.position),
+                crate::nav_map::render::BEVELED_CIRCLE,
+                CYAN,
+                true,
+            ));
         }
         let mut regions: Vec<(i32, crate::nav_map::regions::NavMapRegionOverlay)> = Vec::new();
         if let Some(nav) = world.get::<NavMap>(grid) {
