@@ -253,7 +253,12 @@ fn categories_are_read_from_the_pack() {
     let categories = inventory_categories(&world, "SnackInventory");
     assert_eq!(categories.len(), 2);
     assert_eq!(categories[0].name, "vending-machine-category-snacks");
-    assert_eq!(categories[0].icon_entity.as_deref(), Some("Chips"));
+    assert_eq!(
+        categories[0].icon,
+        Some(crate::sprite_specifier::SpriteSpecifier::EntityPrototype(
+            "Chips".into()
+        ))
+    );
     assert_eq!(categories[1].contraband, vec![("Shotgun".to_owned(), 1)]);
 }
 

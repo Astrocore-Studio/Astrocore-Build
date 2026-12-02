@@ -5,12 +5,19 @@
 //! прислал сервер. Образец — `VendingMachineBoundUserInterface`, `VendingMachineMenu`,
 //! `VendingMachineSystem` (вид) клиента SS14 @ 2f4a2aad.
 //!
-//! Отличия: вкладки категорий — кнопки без значков; анимации выдачи и отказа — смена
+//! Значки: у вкладок категорий — значок категории («Все» — сетка `grid.svg`), у товаров —
+//! значок прототипа (`EntityPrototypeView` в SS14 — весь спрайт).
+//!
+//! Отличия: вкладки категорий — кнопки; анимации выдачи и отказа — смена
 //! состояния слоя на время вида (сервер сам возвращает обычный вид).
 
 use astrocore_client::{
-    Game, KeyboardFocus, Sprite, UiAction, UiStyle, WindowKinds, spawn_button, spawn_label,
+    Game, KeyboardFocus, Sprite, UiAction, UiStyle, UiTexture, WindowKinds, spawn_button,
+    spawn_label,
 };
+
+/// Значок вкладки «Все» (`VendingAllCategoryIcon`).
+const ALL_CATEGORY_ICON: &str = "/Textures/Interface/grid.svg.96dpi.png";
 use astrocore_ecs::EventWorldExt;
 use astrocore_loc::EntityNames;
 use astrocore_net::{AppearanceChange, AppearanceValue, AppearanceWorldExt};
@@ -243,14 +250,20 @@ fn window(
                 },
             ))
             .id();
-        let mut entries: Vec<(Option<String>, String)> =
-            vec![(None, loc(world, "vending-machine-category-all", &[]))];
-        entries.extend(
-            visible
-                .iter()
-                .map(|c| (Some(c.name.clone()), loc(world, &c.name, &[]))),
-        );
-        for (category, name) in entries {
+        type Tab = (Option<String>, String, Option<UiTexture>);
+        let mut entries: Vec<Tab> = vec![(
+            None,
+            loc(world, "vending-machine-category-all", &[]),
+            Some(UiTexture::path(ALL_CATEGORY_ICON)),
+        )];
+        entries.extend(visible.iter().map(|c| {
+            (
+                Some(c.name.clone()),
+                loc(world, &c.name, &[]),
+                c.icon.as_ref().map(|i| i.ui_texture()),
+            )
+        }));
+        for (category, name, icon) in entries {
             let chosen = selected.map(|c| c.name.clone()) == category;
             let button = spawn_button(
                 commands,
@@ -269,6 +282,9 @@ fn window(
                     redraw(world);
                 }),
             );
+            if let Some(icon) = icon {
+                crate::cargo_ui::spawn_icon(commands, button, icon, true);
+            }
             if chosen {
                 commands.entity(button).insert(BackgroundColor(SELECTED));
             }
@@ -299,6 +315,7 @@ fn window(
                     BackgroundColor(DISABLED),
                 ))
                 .id();
+            crate::cargo_ui::spawn_icon(commands, node, UiTexture::prototype(&entry.id), false);
             commands
                 .spawn((ChildOf(node), style.text(text, 14.0)))
                 .insert(TextColor(DIM));
@@ -308,13 +325,15 @@ fn window(
             kind: entry.kind,
             id: entry.id.clone(),
         };
-        spawn_button(
+        let icon = UiTexture::prototype(&entry.id);
+        let button = spawn_button(
             commands,
             list,
             style,
             &text,
             UiAction::new(move |world| world.send_ui_message(machine, UI_KEY, &message)),
         );
+        crate::cargo_ui::spawn_icon(commands, button, icon, true);
     }
 }
 

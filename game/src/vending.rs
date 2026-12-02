@@ -87,8 +87,8 @@ pub struct VendingMachineInventoryEntry {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct InventoryCategory {
     pub name: String,
-    /// Значок: прототип сущности (`SpriteSpecifier.EntityPrototype`) или `None`.
-    pub icon_entity: Option<String>,
+    /// Значок вкладки (`Icon`).
+    pub icon: Option<crate::sprite_specifier::SpriteSpecifier>,
     pub starting: Vec<(String, u32)>,
     pub emagged: Vec<(String, u32)>,
     pub contraband: Vec<(String, u32)>,
@@ -132,11 +132,9 @@ pub fn inventory_categories(world: &World, pack: &str) -> Vec<InventoryCategory>
                 .and_then(DataNode::as_str)
                 .unwrap_or_default()
                 .to_owned(),
-            icon_entity: category
+            icon: category
                 .get("icon")
-                .and_then(|icon| icon.get("entity"))
-                .and_then(DataNode::as_str)
-                .map(str::to_owned),
+                .and_then(crate::sprite_specifier::SpriteSpecifier::parse),
             starting: amounts(category.get("startingInventory")),
             emagged: amounts(category.get("emaggedInventory")),
             contraband: amounts(category.get("contrabandInventory")),
